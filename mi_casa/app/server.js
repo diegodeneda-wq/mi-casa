@@ -241,6 +241,11 @@ function go2rtcConfig() {
     streams[d.id] = [`rtsp://${cred}@${d.ip}:554/h264Preview_${ch}_sub`];
     streams[d.id + "_hd"] = [`rtsp://${cred}@${d.ip}:554/h264Preview_${ch}_main`];
   }
+  // Ring en directo (go2rtc 1.9.13+ trae fuente Ring); usa el mismo permiso que la app
+  if (secretos.ring_token) for (const d of dispositivos.filter((x) => x.marca === "ring")) {
+    const c = ring.camaras.get(String(d.ringId)); const devId = c?.data?.device_id;
+    if (devId) streams[d.id] = [`ring:?device_id=${encodeURIComponent(devId)}&refresh_token=${encodeURIComponent(secretos.ring_token)}`];
+  }
   const y = ["api:", '  listen: "127.0.0.1:1984"', '  base_path: "/go2rtc"', "rtsp:", '  listen: ""', "webrtc:", '  listen: ""', "streams:"];
   for (const [k, v] of Object.entries(streams)) y.push(`  ${k}:`, ...v.map((u) => `    - "${u}"`));
   if (!Object.keys(streams).length) y.push("  {}");
@@ -265,14 +270,14 @@ async function ringConectar() {
   try {
     const { RingApi } = await import("ring-client-api");
     const api = new RingApi({ refreshToken: secretos.ring_token, cameraStatusPollingSeconds: 30, avoidSnapshotBatteryDrain: true });
-    api.onRefreshTokenUpdated.subscribe(({ newRefreshToken }) => { secretos.ring_token = newRefreshToken; save("secretos.json", secretos); });
+    api.onRefreshTokenUpdated.subscribe(({ newRefreshToken }) => { secretos.ring_token = newRefreshToken; save("secretos.json", secretos); clearTimeout(ring.reinicio); ring.reinicio = setTimeout(go2rtcArrancar, 10000); });
     const cams = await api.getCameras();
     ring.api = api; ring.camaras = new Map(cams.map((c) => [String(c.id), c])); ring.estado = "conectado";
     for (const c of cams) {
       c.onDoorbellPressed.subscribe(() => { const d = dispositivos.find((x) => x.marca === "ring" && x.ringId === String(c.id)); evento({ tipo: "timbre", disp: d?.id, ubic: d?.ubicacion, texto: `🔔 Han llamado al timbre (${d?.nombre || c.name})` }); });
       c.onMotionStarted.subscribe(() => { const d = dispositivos.find((x) => x.marca === "ring" && x.ringId === String(c.id)); evento({ tipo: "movimiento", disp: d?.id, ubic: d?.ubicacion, texto: `Movimiento en ${d?.nombre || c.name}` }); });
     }
-    log(`Ring conectado: ${cams.length} cámaras`);
+    log(`Ring conectado: ${cams.length} cámaras`); go2rtcArrancar();
   } catch (e) { ring.estado = "error: " + e.message; log("Ring:", e.message); }
 }
 async function ringLoginPaso(email, password, codigo) {
@@ -419,7 +424,7 @@ app.post("/api/dispositivos", (req, res) => {
   const d = { id: crypto.randomBytes(5).toString("hex"), ...limpiar(req.body || {}) };
   if (!d.nombre || !d.marca || !d.tipo || !d.ubicacion) return res.status(400).json({ error: "Faltan datos" });
   dispositivos.push(d); save("dispositivos.json", dispositivos);
-  if (d.marca === "reolink") go2rtcArrancar();
+  if (d.marca === "reolink" || d.marca === "ring") go2rtcArrancar();
   leerEstado(d); res.json(d);
 });
 app.put("/api/dispositivos/:id", (req, res) => {
@@ -431,7 +436,7 @@ app.put("/api/dispositivos/:id", (req, res) => {
 app.delete("/api/dispositivos/:id", (req, res) => {
   const d = dispositivos.find((x) => x.id === req.params.id);
   dispositivos = dispositivos.filter((x) => x.id !== req.params.id); save("dispositivos.json", dispositivos); estados.delete(req.params.id);
-  if (d?.marca === "reolink") go2rtcArrancar();
+  if (d?.marca === "reolink" || d?.marca === "ring") go2rtcArrancar();
   res.json({ ok: true });
 });
 app.put("/api/ubicaciones", (req, res) => {

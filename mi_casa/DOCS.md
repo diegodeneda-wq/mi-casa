@@ -51,6 +51,6 @@ Si no dices ninguna ubicación, se entiende la primera (Casa).
 
 ## Notas
 
-- Las cámaras Reolink se ven en directo. Ring solo da fotos, porque no tiene API oficial; la conexión con Ring usa una librería no oficial y Ring podría cambiarla.
+- Reolink y Ring se ven en directo. Las Reolink, al instante y con botón de alta calidad. Las Ring tardan unos segundos en arrancar y, si son de batería, el directo la gasta. La conexión con Ring no es oficial y Ring podría cambiarla.
 - En **Avisos** salen: timbre, movimiento (Reolink y Ring), quién abre o cierra la Nuki y lo que haces desde la app.
 - Si cambias la configuración, reinicia el complemento.

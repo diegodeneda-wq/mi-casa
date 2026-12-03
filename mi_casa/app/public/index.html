@@ -323,7 +323,7 @@ let fotoTimer = null;
 function vCamaras() {
   const cs = disp().filter((d) => d.tipo === "camara" || d.tipo === "timbre");
   if (!cs.length) return `<div class="card"><div class="nada">No hay cámaras en ${esc(ubicDe(S.ubic).nombre)}.</div></div>`;
-  return `<div class="cams">${cs.map((d) => `<button class="cam" data-d="${esc(d.id)}"><img data-foto="${esc(d.id)}" alt=""><div class="ov">${icono(d.tipo, 26)}<span>${esc(d.nombre)}</span>${d.estado?.movimiento ? '<i class="chip mov">Movimiento</i>' : ""}${d.marca === "reolink" ? '<i class="chip">▶ En directo</i>' : ""}</div></button>`).join("")}</div>
+  return `<div class="cams">${cs.map((d) => `<button class="cam" data-d="${esc(d.id)}"><img data-foto="${esc(d.id)}" alt=""><div class="ov">${icono(d.tipo, 26)}<span>${esc(d.nombre)}</span>${d.estado?.movimiento ? '<i class="chip mov">Movimiento</i>' : ""}<i class="chip">▶ En directo</i></div></button>`).join("")}</div>
   <p class="note" style="text-align:center">Las fotos se actualizan solas cada 10 segundos. Toca una cámara para verla en directo.</p>`;
 }
 function cargarFotos() {
@@ -388,9 +388,9 @@ function hojaDispositivo(id) {
   const s = d.estado || {}, e = textoEstado(d);
   let ctl = "";
   if (d.tipo === "camara" || d.tipo === "timbre") {
-    ctl = d.marca === "reolink" && !S.demo
-      ? `<iframe class="live" src="/go2rtc/stream.html?src=${encodeURIComponent(d.id)}&mode=mse" allow="autoplay; fullscreen"></iframe><div class="btns"><button class="btn ghost" data-hd="${esc(d.id)}">Ver en alta calidad</button></div>`
-      : `<img class="foto" src="${S.demo ? fotoDemo(d) : `/api/foto/${d.id}?t=${Date.now()}`}" alt=""><div class="btns"><button class="btn ghost" data-refoto="${esc(d.id)}">Actualizar foto</button></div>${d.marca === "ring" ? '<p class="note">Ring no permite vídeo en directo desde apps de terceros de forma fiable; aquí ves la última foto.</p>' : ""}`;
+    ctl = (d.marca === "reolink" || d.marca === "ring") && !S.demo
+      ? `<iframe class="live" src="/go2rtc/stream.html?src=${encodeURIComponent(d.id)}&mode=mse" allow="autoplay; fullscreen"></iframe>${d.marca === "reolink" ? `<div class="btns"><button class="btn ghost" data-hd="${esc(d.id)}">Ver en alta calidad</button></div>` : '<p class="note">Las Ring tardan unos segundos en arrancar el directo. Si es de batería, el directo la gasta: ciérralo cuando termines.</p>'}`
+      : `<img class="foto" src="${S.demo ? fotoDemo(d) : `/api/foto/${d.id}?t=${Date.now()}`}" alt=""><div class="btns"><button class="btn ghost" data-refoto="${esc(d.id)}">Actualizar foto</button></div>`;
   } else if (d.tipo === "cerradura" || d.tipo === "portal") ctl = tarjetaAcceso(d);
   else if (d.tipo === "persiana") ctl = `<div class="btns"><button class="btn" data-act="abrir" data-id="${esc(d.id)}">▲ Subir</button><button class="btn ghost" data-act="parar" data-id="${esc(d.id)}">■ Parar</button><button class="btn" data-act="cerrar" data-id="${esc(d.id)}">▼ Bajar</button></div>
     <label class="f">Posición: <span id="posv">${s.posicion ?? "—"} %</span><input type="range" min="0" max="100" step="5" value="${s.posicion ?? 50}" id="pos" data-id="${esc(d.id)}"></label>`;
