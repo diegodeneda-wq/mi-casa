@@ -1,0 +1,463 @@
+// Mi Casa — servidor propio para controlar Nuki, Reolink, Shelly y Ring sin Home Assistant.
+// Corre como complemento (add-on) en el Home Assistant Green, pero no usa HA para nada.
+import express from "express";
+import httpProxy from "http-proxy";
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+import crypto from "node:crypto";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DATA = process.env.DATA_DIR || "/data";
+const PORT = Number(process.env.PORT || 8099);
+const GO2RTC_BIN = process.env.GO2RTC_BIN || "/usr/local/bin/go2rtc";
+fs.mkdirSync(DATA, { recursive: true });
+
+/* ---------------- almacenamiento sencillo en /data ---------------- */
+const file = (n) => path.join(DATA, n);
+function load(n, def) { try { return JSON.parse(fs.readFileSync(file(n), "utf8")); } catch { return def; } }
+function save(n, v) { const tmp = file(n) + ".tmp"; fs.writeFileSync(tmp, JSON.stringify(v, null, 2)); fs.renameSync(tmp, file(n)); }
+
+const opts = Object.assign({
+  pin: "", nuki_token: "", shelly_cloud_server: "", shelly_cloud_key: "",
+  reolink_user: "admin", reolink_password: "", demo: false,
+}, load("options.json", {}));
+
+let ubicaciones = load("ubicaciones.json", [
+  { id: "casa", nombre: "Casa", emoji: "🏠" },
+  { id: "caravana", nombre: "Caravana", emoji: "🚐" },
+  { id: "carino", nombre: "Cariño", emoji: "🏢" },
+]);
+let dispositivos = load("dispositivos.json", []);
+let eventos = load("eventos.json", []);
+let sesiones = load("sesiones.json", {});
+let secretos = load("secretos.json", {}); // token de Ring (se renueva solo)
+
+const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
+
+function evento(e) {
+  eventos.unshift({ id: crypto.randomUUID(), ts: Date.now(), ...e });
+  eventos = eventos.slice(0, 400);
+  save("eventos.json", eventos);
+}
+
+/* ---------------- utilidades HTTP ---------------- */
+async function fetchT(url, init = {}, ms = 6000) {
+  const ac = new AbortController(); const t = setTimeout(() => ac.abort(), ms);
+  try { return await fetch(url, { ...init, signal: ac.signal }); } finally { clearTimeout(t); }
+}
+async function getJson(url, init, ms) {
+  const r = await fetchT(url, init, ms);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  return r.json();
+}
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* ================================================================
+   SHELLY — local (Gen1 y Gen2/3/4) y nube (Shelly Cloud)
+   ================================================================ */
+const shellyGen = new Map(); // ip -> 1|2
+async function shellyDetect(ip) {
+  if (shellyGen.has(ip)) return shellyGen.get(ip);
+  const j = await getJson(`http://${ip}/shelly`, {}, 4000);
+  const g = j.gen && j.gen >= 2 ? 2 : 1;
+  shellyGen.set(ip, g); return g;
+}
+const esPersiana = (d) => d.tipo === "persiana";
+
+async function shellyLocalEstado(d) {
+  const c = Number(d.canal || 0), g = await shellyDetect(d.ip);
+  if (g === 2) {
+    if (esPersiana(d)) {
+      const s = await getJson(`http://${d.ip}/rpc/Cover.GetStatus?id=${c}`);
+      return { online: true, posicion: s.current_pos ?? null, movimiento: s.state, potencia: s.apower ?? null };
+    }
+    const s = await getJson(`http://${d.ip}/rpc/Switch.GetStatus?id=${c}`);
+    return { online: true, on: !!s.output, potencia: s.apower ?? null, temperatura: s.temperature?.tC ?? null };
+  }
+  const s = await getJson(`http://${d.ip}/status`);
+  if (esPersiana(d)) {
+    const r = (s.rollers || [])[c] || {};
+    return { online: true, posicion: r.current_pos ?? null, movimiento: r.state, potencia: r.power ?? null };
+  }
+  const r = (s.relays || [])[c] || {}, m = (s.meters || s.emeters || [])[c] || {};
+  return { online: true, on: !!r.ison, potencia: m.power ?? null };
+}
+async function shellyLocalAccion(d, a, v) {
+  const c = Number(d.canal || 0), g = await shellyDetect(d.ip);
+  let url;
+  if (g === 2) {
+    if (esPersiana(d)) url = a === "posicion" ? `Cover.GoToPosition?id=${c}&pos=${Number(v)}` : `Cover.${{ abrir: "Open", cerrar: "Close", parar: "Stop" }[a]}?id=${c}`;
+    else url = a === "alternar" ? `Switch.Toggle?id=${c}` : `Switch.Set?id=${c}&on=${a === "encender"}`;
+    url = `http://${d.ip}/rpc/${url}`;
+  } else {
+    if (esPersiana(d)) url = a === "posicion" ? `roller/${c}?go=to_pos&roller_pos=${Number(v)}` : `roller/${c}?go=${{ abrir: "open", cerrar: "close", parar: "stop" }[a]}`;
+    else url = `relay/${c}?turn=${{ encender: "on", apagar: "off", alternar: "toggle" }[a]}`;
+    url = `http://${d.ip}/${url}`;
+  }
+  const r = await fetchT(url); if (!r.ok) throw new Error(`Shelly respondió ${r.status}`);
+}
+
+// Nube: la API de Shelly Cloud permite ~1 petición por segundo, así que van en cola.
+let cloudCola = Promise.resolve();
+function shellyCloud(ruta, params) {
+  const run = async () => {
+    if (!opts.shelly_cloud_server || !opts.shelly_cloud_key) throw new Error("Falta la clave de Shelly Cloud en la configuración");
+    const base = opts.shelly_cloud_server.startsWith("http") ? opts.shelly_cloud_server : `https://${opts.shelly_cloud_server}`;
+    const body = new URLSearchParams({ ...params, auth_key: opts.shelly_cloud_key });
+    const j = await getJson(`${base.replace(/\/$/, "")}${ruta}`, { method: "POST", body }, 8000);
+    await sleep(1100);
+    if (!j.isok) throw new Error("Shelly Cloud: " + JSON.stringify(j.errors || j));
+    return j.data;
+  };
+  const p = cloudCola.then(run, run); cloudCola = p.catch(() => {}); return p;
+}
+const cloudCache = new Map();
+async function shellyCloudEstado(d) {
+  const hit = cloudCache.get(d.cloudId);
+  let ds = hit && Date.now() - hit.t < 15000 ? hit.v : null;
+  if (!ds) { const data = await shellyCloud("/device/status", { id: d.cloudId }); ds = data.device_status; cloudCache.set(d.cloudId, { t: Date.now(), v: ds }); }
+  const c = Number(d.canal || 0), online = ds.cloud?.connected !== false;
+  if (ds[`cover:${c}`]) { const s = ds[`cover:${c}`]; return { online, posicion: s.current_pos ?? null, movimiento: s.state, potencia: s.apower ?? null }; }
+  if (ds[`switch:${c}`]) { const s = ds[`switch:${c}`]; return { online, on: !!s.output, potencia: s.apower ?? null }; }
+  if (ds.rollers) { const r = ds.rollers[c] || {}; return { online, posicion: r.current_pos ?? null, movimiento: r.state, potencia: r.power ?? null }; }
+  const r = (ds.relays || [])[c] || {}, m = (ds.meters || [])[c] || {};
+  return { online, on: !!r.ison, potencia: m.power ?? null };
+}
+async function shellyCloudAccion(d, a, v) {
+  const c = String(d.canal || 0); cloudCache.delete(d.cloudId);
+  if (esPersiana(d)) {
+    if (a === "posicion") return shellyCloud("/device/relay/roller/settings/topos", { id: d.cloudId, channel: c, pos: String(Number(v)) });
+    return shellyCloud("/device/relay/roller/control", { id: d.cloudId, channel: c, direction: { abrir: "open", cerrar: "close", parar: "stop" }[a] });
+  }
+  let turn = { encender: "on", apagar: "off" }[a];
+  if (a === "alternar") turn = (await shellyCloudEstado(d)).on ? "off" : "on";
+  return shellyCloud("/device/relay/control", { id: d.cloudId, channel: c, turn });
+}
+async function shellyCloudDescubrir() {
+  const data = await shellyCloud("/interface/device/get_all_lists", {});
+  return Object.entries(data.devices || {}).map(([id, x]) => ({
+    marca: "shelly", conexion: "nube", cloudId: id, nombre: x.name || id, modelo: x.type || "", canal: Number(x.channel || 0),
+  }));
+}
+
+/* ================================================================
+   NUKI — Nuki Web API (oficial, gratis)
+   ================================================================ */
+const NUKI = "https://api.nuki.io";
+const nukiH = () => ({ Authorization: `Bearer ${opts.nuki_token}`, Accept: "application/json", "Content-Type": "application/json" });
+const NUKI_ESTADOS = { 0: "Sin calibrar", 1: "Cerrada", 2: "Abriendo…", 3: "Abierta", 4: "Cerrando…", 5: "Pestillo abierto", 6: "Abierta", 7: "Abriendo pestillo…", 254: "Motor bloqueado", 255: "Desconocido" };
+let nukiCache = { t: 0, v: [] };
+async function nukiLista(force) {
+  if (!opts.nuki_token) throw new Error("Falta el token de Nuki en la configuración");
+  if (!force && Date.now() - nukiCache.t < 10000) return nukiCache.v;
+  const v = await getJson(`${NUKI}/smartlock`, { headers: nukiH() }, 8000);
+  nukiCache = { t: Date.now(), v }; return v;
+}
+async function nukiEstado(d) {
+  const l = (await nukiLista()).find((x) => String(x.smartlockId) === String(d.nukiId));
+  if (!l) return { online: false };
+  const s = l.state || {};
+  return {
+    online: l.serverState === undefined || l.serverState === 0, // 4 = sin conexión
+    cerrada: s.state === 1, texto: NUKI_ESTADOS[s.state] ?? "—",
+    puerta: s.doorState === 2 ? "cerrada" : s.doorState === 3 ? "abierta" : null,
+    bateria: s.batteryCharge ?? null, bateriaBaja: !!s.batteryCritical,
+  };
+}
+async function nukiAccion(d, a) {
+  const action = { abrir: 1, cerrar: 2, pestillo: 3 }[a];
+  if (!action) throw new Error("Acción no válida");
+  const r = await fetchT(`${NUKI}/smartlock/${d.nukiId}/action`, { method: "POST", headers: nukiH(), body: JSON.stringify({ action }) }, 10000);
+  if (!r.ok && r.status !== 204) throw new Error(`Nuki respondió ${r.status}`);
+  nukiCache.t = 0;
+}
+async function nukiDescubrir() {
+  return (await nukiLista(true)).map((x) => ({ marca: "nuki", conexion: "nube", nukiId: String(x.smartlockId), nombre: x.name, tipo: "cerradura" }));
+}
+// El historial de Nuki entra en "Avisos"
+let nukiVisto = load("nuki-visto.json", {});
+async function nukiHistorial() {
+  for (const d of dispositivos.filter((x) => x.marca === "nuki")) {
+    try {
+      const logs = await getJson(`${NUKI}/smartlock/${d.nukiId}/log?limit=10`, { headers: nukiH() }, 8000);
+      const ult = nukiVisto[d.id] || 0; let max = ult;
+      for (const l of logs.reverse()) {
+        const t = Date.parse(l.date); if (!(t > ult)) continue; max = Math.max(max, t);
+        if (!ult) continue; // primera lectura: no llenar avisos con lo antiguo
+        const acc = { 1: "abrió", 2: "cerró", 3: "abrió el pestillo de", 4: "cerró (lock'n'go)", 5: "cerró (lock'n'go)" }[l.action] || "usó";
+        evento({ tipo: "cerradura", disp: d.id, ubic: d.ubicacion, texto: `${l.name || "Alguien"} ${acc} ${d.nombre}`, ts: t });
+      }
+      if (max !== ult) { nukiVisto[d.id] = max; save("nuki-visto.json", nukiVisto); }
+    } catch (e) { /* sin conexión: se reintenta */ }
+  }
+}
+
+/* ================================================================
+   REOLINK — API local: fotos, movimiento y vídeo en directo (go2rtc)
+   ================================================================ */
+const rlUser = (d) => d.usuario || opts.reolink_user || "admin";
+const rlPass = (d) => d.clave || opts.reolink_password || "";
+const rlAuth = (d) => `user=${encodeURIComponent(rlUser(d))}&password=${encodeURIComponent(rlPass(d))}`;
+async function reolinkFoto(d) {
+  const r = await fetchT(`http://${d.ip}/cgi-bin/api.cgi?cmd=Snap&channel=${Number(d.canal || 0)}&rs=${Date.now()}&${rlAuth(d)}`, {}, 8000);
+  const ct = r.headers.get("content-type") || "";
+  if (!r.ok || !ct.includes("image")) throw new Error("Reolink no devolvió foto (¿usuario o contraseña?)");
+  return Buffer.from(await r.arrayBuffer());
+}
+async function reolinkMovimiento(d) {
+  const j = await getJson(`http://${d.ip}/cgi-bin/api.cgi?cmd=GetMdState&${rlAuth(d)}`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify([{ cmd: "GetMdState", action: 0, param: { channel: Number(d.canal || 0) } }]),
+  }, 4000);
+  return j?.[0]?.value?.state === 1;
+}
+const rlMov = new Map();
+async function reolinkVigilar() {
+  for (const d of dispositivos.filter((x) => x.marca === "reolink")) {
+    try {
+      const m = await reolinkMovimiento(d), antes = rlMov.get(d.id);
+      rlMov.set(d.id, { m, online: true, t: Date.now() });
+      if (m && !(antes && antes.m)) {
+        const last = antes?.ultimoAviso || 0;
+        if (Date.now() - last > 60000) { evento({ tipo: "movimiento", disp: d.id, ubic: d.ubicacion, texto: `Movimiento en ${d.nombre}` }); rlMov.get(d.id).ultimoAviso = Date.now(); }
+        else rlMov.get(d.id).ultimoAviso = last;
+      } else if (antes) rlMov.get(d.id).ultimoAviso = antes.ultimoAviso;
+    } catch { rlMov.set(d.id, { ...(rlMov.get(d.id) || {}), online: false }); }
+  }
+}
+
+// go2rtc convierte el vídeo RTSP de las cámaras a algo que el móvil reproduce.
+let go2rtc = null;
+function go2rtcConfig() {
+  const streams = {};
+  for (const d of dispositivos.filter((x) => x.marca === "reolink")) {
+    const ch = String(Number(d.canal || 0) + 1).padStart(2, "0");
+    const cred = `${encodeURIComponent(rlUser(d))}:${encodeURIComponent(rlPass(d))}`;
+    streams[d.id] = [`rtsp://${cred}@${d.ip}:554/h264Preview_${ch}_sub`];
+    streams[d.id + "_hd"] = [`rtsp://${cred}@${d.ip}:554/h264Preview_${ch}_main`];
+  }
+  const y = ["api:", '  listen: "127.0.0.1:1984"', '  base_path: "/go2rtc"', "rtsp:", '  listen: ""', "webrtc:", '  listen: ""', "streams:"];
+  for (const [k, v] of Object.entries(streams)) y.push(`  ${k}:`, ...v.map((u) => `    - "${u}"`));
+  if (!Object.keys(streams).length) y.push("  {}");
+  fs.writeFileSync(file("go2rtc.yaml"), y.join("\n").replace("streams:\n  {}", "streams: {}") + "\n");
+}
+function go2rtcArrancar() {
+  if (!fs.existsSync(GO2RTC_BIN)) return;
+  go2rtcConfig();
+  if (go2rtc) { go2rtc.removeAllListeners("exit"); go2rtc.kill(); }
+  go2rtc = spawn(GO2RTC_BIN, ["-config", file("go2rtc.yaml")], { stdio: ["ignore", "ignore", "pipe"] });
+  go2rtc.stderr.on("data", () => {});
+  go2rtc.on("exit", () => { go2rtc = null; setTimeout(go2rtcArrancar, 5000); });
+  log("go2rtc arrancado");
+}
+
+/* ================================================================
+   RING — librería no oficial ring-client-api (fotos, timbre, movimiento)
+   ================================================================ */
+let ring = { api: null, camaras: new Map(), estado: "sin conectar", pendiente: null };
+async function ringConectar() {
+  if (!secretos.ring_token) { ring.estado = "sin conectar"; return; }
+  try {
+    const { RingApi } = await import("ring-client-api");
+    const api = new RingApi({ refreshToken: secretos.ring_token, cameraStatusPollingSeconds: 30, avoidSnapshotBatteryDrain: true });
+    api.onRefreshTokenUpdated.subscribe(({ newRefreshToken }) => { secretos.ring_token = newRefreshToken; save("secretos.json", secretos); });
+    const cams = await api.getCameras();
+    ring.api = api; ring.camaras = new Map(cams.map((c) => [String(c.id), c])); ring.estado = "conectado";
+    for (const c of cams) {
+      c.onDoorbellPressed.subscribe(() => { const d = dispositivos.find((x) => x.marca === "ring" && x.ringId === String(c.id)); evento({ tipo: "timbre", disp: d?.id, ubic: d?.ubicacion, texto: `🔔 Han llamado al timbre (${d?.nombre || c.name})` }); });
+      c.onMotionStarted.subscribe(() => { const d = dispositivos.find((x) => x.marca === "ring" && x.ringId === String(c.id)); evento({ tipo: "movimiento", disp: d?.id, ubic: d?.ubicacion, texto: `Movimiento en ${d?.nombre || c.name}` }); });
+    }
+    log(`Ring conectado: ${cams.length} cámaras`);
+  } catch (e) { ring.estado = "error: " + e.message; log("Ring:", e.message); }
+}
+async function ringLoginPaso(email, password, codigo) {
+  const { RingRestClient } = await import("ring-client-api/rest-client");
+  if (!codigo || !ring.pendiente) ring.pendiente = new RingRestClient({ email, password });
+  try {
+    const auth = await ring.pendiente.getAuth(codigo || undefined);
+    secretos.ring_token = auth.refresh_token; save("secretos.json", secretos); ring.pendiente = null;
+    await ringConectar();
+    return { ok: true };
+  } catch (e) {
+    if (ring.pendiente?.using2fa) return { ok: false, pide2fa: true, mensaje: "Escribe el código que te ha llegado por SMS, correo o app de autenticación." };
+    ring.pendiente = null; return { ok: false, mensaje: e.message };
+  }
+}
+function ringEstado(d) {
+  const c = ring.camaras.get(String(d.ringId));
+  if (!c) return { online: false };
+  return { online: true, bateria: c.batteryLevel ?? null, timbre: c.isDoorbot };
+}
+async function ringFoto(d) {
+  const c = ring.camaras.get(String(d.ringId)); if (!c) throw new Error("Ring no conectado");
+  return c.getSnapshot();
+}
+function ringDescubrir() {
+  return [...ring.camaras.values()].map((c) => ({ marca: "ring", conexion: "nube", ringId: String(c.id), nombre: c.name, tipo: c.isDoorbot ? "timbre" : "camara" }));
+}
+
+/* ================================================================
+   Capa común
+   ================================================================ */
+const estados = new Map(); // id -> {..., t}
+async function leerEstado(d) {
+  try {
+    let s;
+    if (d.marca === "shelly") s = d.conexion === "nube" ? await shellyCloudEstado(d) : await shellyLocalEstado(d);
+    else if (d.marca === "nuki") s = await nukiEstado(d);
+    else if (d.marca === "reolink") { const m = rlMov.get(d.id); s = { online: m ? m.online !== false : true, movimiento: !!m?.m }; }
+    else if (d.marca === "ring") s = ringEstado(d);
+    else s = { online: false };
+    estados.set(d.id, { ...s, t: Date.now() }); return s;
+  } catch (e) { const s = { online: false, error: e.message }; estados.set(d.id, { ...s, t: Date.now() }); return s; }
+}
+async function refrescarTodo() {
+  await Promise.all(dispositivos.filter((d) => d.marca !== "shelly" || d.conexion !== "nube").map(leerEstado));
+  for (const d of dispositivos.filter((d) => d.marca === "shelly" && d.conexion === "nube")) await leerEstado(d);
+}
+
+async function accion(d, a, v) {
+  if (d.marca === "shelly") await (d.conexion === "nube" ? shellyCloudAccion(d, a, v) : shellyLocalAccion(d, a, v));
+  else if (d.marca === "nuki") await nukiAccion(d, a);
+  else throw new Error("Este dispositivo no tiene acciones");
+  const txt = { abrir: "Abriste", cerrar: "Cerraste", pestillo: "Abriste el pestillo de", encender: "Encendiste", apagar: "Apagaste", alternar: "Cambiaste", parar: "Paraste", posicion: "Moviste" }[a] || "Usaste";
+  if (d.marca !== "nuki") evento({ tipo: "accion", disp: d.id, ubic: d.ubicacion, texto: `${txt} ${d.nombre}` });
+  setTimeout(() => leerEstado(d), 1500);
+}
+
+/* ---------------- sesión con PIN ---------------- */
+const intentos = { n: 0, hasta: 0 };
+function cookie(req, k) { const m = (req.headers.cookie || "").match(new RegExp(`(?:^|; )${k}=([^;]+)`)); return m ? decodeURIComponent(m[1]) : null; }
+function autenticado(req) { if (!opts.pin) return true; const t = cookie(req, "mc"); return !!(t && sesiones[t]); }
+
+/* ---------------- servidor web ---------------- */
+const app = express();
+app.disable("x-powered-by");
+app.use(express.json({ limit: "200kb" }));
+app.use(express.static(path.join(__dirname, "public"), { index: "index.html", maxAge: 0 }));
+
+app.get("/api/sesion", (req, res) => res.json({ ok: autenticado(req), conPin: !!opts.pin }));
+app.post("/api/login", (req, res) => {
+  if (Date.now() < intentos.hasta) return res.status(429).json({ error: "Demasiados intentos. Espera unos minutos." });
+  if (!opts.pin || String(req.body?.pin || "") === String(opts.pin)) {
+    intentos.n = 0; const t = crypto.randomBytes(24).toString("hex");
+    sesiones[t] = { creada: Date.now(), ua: (req.headers["user-agent"] || "").slice(0, 120) }; save("sesiones.json", sesiones);
+    res.setHeader("Set-Cookie", `mc=${t}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 365}`);
+    return res.json({ ok: true });
+  }
+  if (++intentos.n >= 5) { intentos.hasta = Date.now() + 5 * 60000; intentos.n = 0; }
+  res.status(401).json({ error: "PIN incorrecto" });
+});
+app.post("/api/salir", (req, res) => { const t = cookie(req, "mc"); if (t) { delete sesiones[t]; save("sesiones.json", sesiones); } res.setHeader("Set-Cookie", "mc=; Path=/; Max-Age=0"); res.json({ ok: true }); });
+
+app.use("/api", (req, res, next) => autenticado(req) ? next() : res.status(401).json({ error: "Entra con tu PIN" }));
+
+app.get("/api/estado", async (req, res) => {
+  // devuelve lo último leído; si es viejo, refresca en segundo plano
+  const viejo = dispositivos.some((d) => !estados.has(d.id) || Date.now() - estados.get(d.id).t > 8000);
+  if (viejo) { const p = refrescarTodo(); if (![...estados.keys()].length) await p; }
+  res.json({
+    ubicaciones,
+    dispositivos: dispositivos.map((d) => ({ ...d, clave: undefined, estado: estados.get(d.id) || null })),
+    conexiones: {
+      nuki: opts.nuki_token ? "configurado" : "sin token",
+      shellyNube: opts.shelly_cloud_key ? "configurado" : "sin clave",
+      reolink: opts.reolink_password ? "configurado" : "sin contraseña",
+      ring: ring.estado, video: fs.existsSync(GO2RTC_BIN) ? "activo" : "no disponible",
+    },
+  });
+});
+app.get("/api/eventos", (req, res) => res.json(eventos.slice(0, Number(req.query.n || 100))));
+
+app.post("/api/accion", async (req, res) => {
+  const d = dispositivos.find((x) => x.id === req.body?.id);
+  if (!d) return res.status(404).json({ error: "No existe ese dispositivo" });
+  try { await accion(d, req.body.accion, req.body.valor); res.json({ ok: true }); }
+  catch (e) { res.status(502).json({ error: e.message }); }
+});
+
+app.get("/api/foto/:id", async (req, res) => {
+  const d = dispositivos.find((x) => x.id === req.params.id);
+  if (!d) return res.status(404).end();
+  try {
+    const img = d.marca === "reolink" ? await reolinkFoto(d) : d.marca === "ring" ? await ringFoto(d) : null;
+    if (!img) return res.status(404).end();
+    res.setHeader("Content-Type", "image/jpeg"); res.setHeader("Cache-Control", "no-store"); res.end(img);
+  } catch (e) { res.status(502).json({ error: e.message }); }
+});
+
+app.get("/api/descubrir", async (req, res) => {
+  const out = [], errores = {};
+  const ya = (x) => dispositivos.some((d) => (x.nukiId && d.nukiId === x.nukiId) || (x.ringId && d.ringId === x.ringId) || (x.cloudId && d.cloudId === x.cloudId && Number(d.canal || 0) === Number(x.canal || 0)));
+  if (opts.nuki_token) try { out.push(...await nukiDescubrir()); } catch (e) { errores.nuki = e.message; }
+  if (opts.shelly_cloud_key) try { out.push(...await shellyCloudDescubrir()); } catch (e) { errores.shelly = e.message; }
+  out.push(...ringDescubrir());
+  res.json({ encontrados: out.filter((x) => !ya(x)), errores });
+});
+app.post("/api/probar", async (req, res) => {
+  const d = { ...req.body, id: "prueba" };
+  try {
+    if (d.marca === "shelly" && d.conexion !== "nube") { shellyGen.delete(d.ip); const g = await shellyDetect(d.ip); return res.json({ ok: true, texto: `Shelly encontrado (Gen${g === 2 ? "2 o superior" : "1"})` }); }
+    if (d.marca === "reolink") { await reolinkFoto(d); return res.json({ ok: true, texto: "Cámara encontrada y contraseña correcta" }); }
+    res.json({ ok: true, texto: "OK" });
+  } catch (e) { res.json({ ok: false, texto: "No responde: " + e.message }); }
+});
+
+const limpiar = (b) => {
+  const d = {};
+  for (const k of ["nombre", "tipo", "marca", "ubicacion", "conexion", "ip", "canal", "cloudId", "nukiId", "ringId", "usuario", "clave", "icono"]) if (b[k] !== undefined && b[k] !== "") d[k] = typeof b[k] === "string" ? b[k].trim().slice(0, 120) : b[k];
+  if (d.canal !== undefined) d.canal = Number(d.canal) || 0;
+  return d;
+};
+app.post("/api/dispositivos", (req, res) => {
+  const d = { id: crypto.randomBytes(5).toString("hex"), ...limpiar(req.body || {}) };
+  if (!d.nombre || !d.marca || !d.tipo || !d.ubicacion) return res.status(400).json({ error: "Faltan datos" });
+  dispositivos.push(d); save("dispositivos.json", dispositivos);
+  if (d.marca === "reolink") go2rtcArrancar();
+  leerEstado(d); res.json(d);
+});
+app.put("/api/dispositivos/:id", (req, res) => {
+  const i = dispositivos.findIndex((x) => x.id === req.params.id); if (i < 0) return res.status(404).end();
+  dispositivos[i] = { ...dispositivos[i], ...limpiar(req.body || {}) }; save("dispositivos.json", dispositivos);
+  if (dispositivos[i].marca === "reolink") go2rtcArrancar();
+  leerEstado(dispositivos[i]); res.json(dispositivos[i]);
+});
+app.delete("/api/dispositivos/:id", (req, res) => {
+  const d = dispositivos.find((x) => x.id === req.params.id);
+  dispositivos = dispositivos.filter((x) => x.id !== req.params.id); save("dispositivos.json", dispositivos); estados.delete(req.params.id);
+  if (d?.marca === "reolink") go2rtcArrancar();
+  res.json({ ok: true });
+});
+app.put("/api/ubicaciones", (req, res) => {
+  if (!Array.isArray(req.body)) return res.status(400).end();
+  ubicaciones = req.body.map((u) => ({ id: String(u.id).slice(0, 30), nombre: String(u.nombre).slice(0, 30), emoji: String(u.emoji || "🏠").slice(0, 4) }));
+  save("ubicaciones.json", ubicaciones); res.json(ubicaciones);
+});
+app.post("/api/ring/login", async (req, res) => {
+  const { email, password, codigo } = req.body || {};
+  res.json(await ringLoginPaso(email, password, codigo));
+});
+app.post("/api/ring/salir", (req, res) => { delete secretos.ring_token; save("secretos.json", secretos); ring = { api: null, camaras: new Map(), estado: "sin conectar", pendiente: null }; res.json({ ok: true }); });
+
+/* vídeo en directo: go2rtc detrás de nuestro PIN */
+const proxy = httpProxy.createProxyServer({ target: "http://127.0.0.1:1984", ws: true });
+proxy.on("error", (e, req, res) => { try { res.writeHead?.(502); res.end?.("Vídeo no disponible"); } catch {} });
+app.use("/go2rtc", (req, res) => { if (!autenticado(req)) return res.status(401).end(); req.url = req.originalUrl; proxy.web(req, res); });
+
+const server = http.createServer(app);
+server.on("upgrade", (req, socket, head) => {
+  if (req.url.startsWith("/go2rtc/") && autenticado(req)) proxy.ws(req, socket, head);
+  else socket.destroy();
+});
+
+server.listen(PORT, () => {
+  log(`Mi Casa escuchando en el puerto ${PORT}`);
+  if (!opts.pin) log("AVISO: no hay PIN configurado. Ponlo en la pestaña Configuración del complemento.");
+  go2rtcArrancar(); ringConectar(); refrescarTodo();
+  setInterval(reolinkVigilar, 5000);
+  setInterval(nukiHistorial, 60000); nukiHistorial();
+  setInterval(() => refrescarTodo().catch(() => {}), 30000);
+});

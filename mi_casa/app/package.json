@@ -1,0 +1,13 @@
+{
+  "name": "mi-casa",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "dependencies": {
+    "express": "^4.21.2",
+    "http-proxy": "^1.18.1",
+    "ring-client-api": "^14.0.0"
+  }
+}
