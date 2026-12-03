@@ -466,6 +466,8 @@ app.post("/api/voz", async (req, res) => {
     if (dispositivos.some((d) => !estados.has(d.id))) await refrescarTodo();
     const r = interpretar(texto, dispositivos, estados, ubicaciones);
     log("voz:", JSON.stringify(texto), "→", r.pregunta || r.respuesta);
+    // atajos fijos ("Oye Siri, abre el portal"): la propia frase ya es la confirmación
+    if (r.pregunta && req.body?.directo === true) return res.json({ respuesta: await ejecutarVoz(r.acciones) });
     if (r.pregunta) {
       const c = crypto.randomBytes(6).toString("hex");
       pendientes.set(c, { acciones: r.acciones, hasta: Date.now() + 60000 }); ultimoPendiente = c;

@@ -481,6 +481,12 @@ async function hojaSiri() {
     <li>Añade <b>Obtener valor del diccionario</b> → clave <b>respuesta</b>.</li>
     <li>Añade <b>Leer texto</b> con el <b>Valor del diccionario</b>.</li>
   </ol></div>
+  <h3 class="sec">Atajos directos (sin decir "Casa")</h3>
+  <div class="card" style="padding:4px 14px 10px"><p class="note" style="margin:8px 0">Para las órdenes que más uses, crea un atajo con el nombre de la frase, por ejemplo <b>Abre el portal</b>. Así basta con <b>"Oye Siri, abre el portal"</b> y se hace a la primera, sin preguntar.</p><ol style="margin:4px 0;padding-left:20px;display:flex;flex-direction:column;gap:9px;font-size:14px">
+    <li>Nuevo atajo con el nombre de la frase: <b>Abre el portal</b>.</li>
+    <li><b>Obtener contenido de URL</b> igual que arriba, pero en el JSON pon <b>texto</b> = <i>abre el portal</i> (escrito) y añade un campo <b>Booleano</b> <b>directo</b> = <b>Verdadero</b>.</li>
+    <li><b>Obtener valor del diccionario</b> → <b>respuesta</b> y <b>Leer texto</b>.</li>
+  </ol></div>
   <p class="note">Para abrir la puerta o el portal, Siri te preguntará "¿Abro…?". Vuelve a decir <b>"Oye Siri, Casa"</b> y contesta <b>"sí"</b> (tienes 1 minuto). Fuera de casa hace falta tener Tailscale activado en el iPhone.</p>
   <div class="btns"><button class="btn ghost" id="siriNueva" data-conf="Otra vez: el atajo viejo dejará de funcionar">Cambiar la llave</button><button class="btn" data-close>Hecho</button></div>`);
 }
