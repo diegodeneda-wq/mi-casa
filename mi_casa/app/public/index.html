@@ -456,12 +456,33 @@ function hojaAjustes() {
     ${fila("camara", "Reolink (contraseña)", c.reolink)}
     ${fila("timbre", "Ring", c.ring, c.ring === "conectado" ? `<button class="btn ghost" style="flex:none;min-width:0;padding:8px 12px" id="ringSalir">Desconectar</button>` : `<button class="btn" style="flex:none;min-width:0;padding:8px 12px" id="ringCon">Conectar</button>`)}
     ${fila("camara", "Vídeo en directo", c.video)}
+    <div class="row"><span class="lic" style="width:36px;height:36px;background:linear-gradient(180deg,#5b6bff,#a04bd9)"><svg viewBox="0 0 64 64"><rect x="24" y="8" width="16" height="30" rx="8" fill="#FBF1E2"/><path d="M16 30a16 16 0 0 0 32 0M32 46v10M22 56h20" stroke="#FBF1E2" stroke-width="5" fill="none" stroke-linecap="round"/></svg></span><span class="t"><b>Siri · atajo "Casa"</b><small>Órdenes por voz: "Oye Siri, Casa"</small></span><button class="btn" style="flex:none;min-width:0;padding:8px 12px" id="siriCfg">Configurar</button></div>
   </div>
   <p class="note">Los tokens y contraseñas de Nuki, Shelly y Reolink se ponen en Home Assistant → Ajustes → Complementos → Mi Casa → Configuración. Nunca salen de tu casa.</p>
   <h3 class="sec">Ubicaciones</h3><div class="card">${S.ubicaciones.map((u, i) => `<div class="row"><input style="width:64px;text-align:center" data-uemo="${i}" value="${esc(u.emoji)}"><input data-unom="${i}" value="${esc(u.nombre)}"></div>`).join("")}</div>
   <div class="btns"><button class="btn ghost" id="guardarUbics">Guardar nombres</button></div>
   <h3 class="sec">Tenerla como app</h3><div class="card"><div class="row"><span class="t"><small>Android: Chrome → menú ⋮ → <b>Añadir a pantalla de inicio</b>.<br>iPhone: Safari → Compartir → <b>Añadir a pantalla de inicio</b>.</small></span></div></div>
   <div class="btns"><button class="btn ghost" data-close>Cerrar</button><button class="btn danger" id="salir">Cerrar sesión</button></div>`);
+}
+async function hojaSiri() {
+  let token = "TU-LLAVE";
+  try { token = S.demo ? "ejemplo-llave-demo" : (await api("/api/siri")).token; } catch {}
+  const url = (S.demo ? "http://homeassistant:8099" : location.origin) + "/api/voz";
+  const copia = (v, id) => `<div class="row"><code style="flex:1;overflow-wrap:anywhere;font-size:13px">${esc(v)}</code><button class="btn ghost" style="flex:none;min-width:0;padding:8px 12px" data-copiar="${esc(v)}">Copiar</button></div>`;
+  abrir(`<h2>🎙️ Atajo "Casa" para Siri</h2>
+  <p class="note">Dices <b>"Oye Siri, Casa"</b>, Siri pregunta <b>"¿Qué hago?"</b> y le dices la orden: <i>abre el portal, enciende la estufa, ¿está cerrada la puerta?, baja las persianas de Cariño…</i></p>
+  <h3 class="sec">Lo que vas a copiar</h3>
+  <div class="card"><div class="row"><span class="t"><small>Dirección</small></span></div>${copia(url)}<div class="row"><span class="t"><small>Cabecera Authorization</small></span></div>${copia("Bearer " + token)}</div>
+  <h3 class="sec">Pasos en la app Atajos</h3>
+  <div class="card" style="padding:4px 14px 10px"><ol style="margin:8px 0;padding-left:20px;display:flex;flex-direction:column;gap:9px;font-size:14px">
+    <li>Abre <b>Atajos</b> → <b>+</b> → arriba pon de nombre <b>Casa</b>.</li>
+    <li>Añade <b>Solicitar entrada</b> (texto) con la pregunta <b>¿Qué hago?</b></li>
+    <li>Añade <b>Obtener contenido de URL</b>. Pega la dirección. Toca la flecha: <b>Método POST</b>; en <b>Cabeceras</b> añade <b>Authorization</b> y pega el valor; en <b>Cuerpo</b> elige <b>JSON</b>, añade un campo de texto <b>texto</b> y como valor elige la variable <b>Entrada proporcionada</b>.</li>
+    <li>Añade <b>Obtener valor del diccionario</b> → clave <b>respuesta</b>.</li>
+    <li>Añade <b>Leer texto</b> con el <b>Valor del diccionario</b>.</li>
+  </ol></div>
+  <p class="note">Para abrir la puerta o el portal, Siri te preguntará "¿Abro…?". Vuelve a decir <b>"Oye Siri, Casa"</b> y contesta <b>"sí"</b> (tienes 1 minuto). Fuera de casa hace falta tener Tailscale activado en el iPhone.</p>
+  <div class="btns"><button class="btn ghost" id="siriNueva" data-conf="Otra vez: el atajo viejo dejará de funcionar">Cambiar la llave</button><button class="btn" data-close>Hecho</button></div>`);
 }
 function hojaRing(pide2fa, msg) {
   abrir(`<h2>${icono("timbre")} Conectar Ring</h2>
@@ -522,6 +543,9 @@ document.addEventListener("click", async (ev) => {
   if (t.id === "wguardar") { W.d.nombre = $("#wnom").value.trim() || TIPOS[W.d.tipo].label; try { await api("/api/dispositivos", { method: "POST", body: W.d }); cerrarHoja(); S.ubic = W.d.ubicacion; ls("mc_ubic", S.ubic); toast("✅ Añadido"); refrescar(); } catch (e) { toast(e.message); } return; }
   // ajustes
   if (t.id === "ringCon") return hojaRing(false);
+  if (t.id === "siriCfg") return hojaSiri();
+  if (ds.copiar) { try { await navigator.clipboard.writeText(ds.copiar); toast("Copiado"); } catch { toast("Mantén pulsado el texto para copiarlo"); } return; }
+  if (t.id === "siriNueva") { if (!confirmar(t)) return; if (!S.demo) await api("/api/siri/nueva", { method: "POST" }); return hojaSiri(); }
   if (t.id === "ringSalir") { await api("/api/ring/salir", { method: "POST" }); await refrescar(); hojaAjustes(); return; }
   if (t.id === "rok") {
     t.classList.add("wait");

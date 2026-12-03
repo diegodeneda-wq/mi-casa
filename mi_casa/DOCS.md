@@ -36,6 +36,19 @@ Pulsa **+** en la app y sigue los 4 pasos:
 - **Ring**: primero ve a ⚙️ Ajustes → Ring → **Conectar** (correo, contraseña y el código que te manda Ring).
 - **Portal con Shelly**: en la app de Shelly, pon el apagado automático (*Auto off*) a 1 segundo, para que el botón dé un pulso.
 
+## 5. Hablarle con Siri: "Oye Siri, Casa"
+
+En la app: ⚙️ Ajustes → **Siri · atajo "Casa"** → Configurar. Ahí tienes la dirección y la llave con botón de copiar, y los 5 pasos para crear el atajo en la app **Atajos** del iPhone.
+
+Después dices **"Oye Siri, Casa"**, Siri pregunta **"¿Qué hago?"** y contestas, por ejemplo:
+- *abre el portal* · *abre la puerta* · *cierra la puerta*
+- *enciende la estufa* · *apaga la depuradora* · *enciende la luz de la caravana*
+- *baja las persianas de Cariño* · *sube la persiana del salón*
+- *¿está cerrada la puerta?* · *¿cómo está la casa?* · *¿cuánto gasta la caravana?*
+
+Para **abrir la puerta o el portal**, Siri te pregunta antes "¿Abro…?". Repite "Oye Siri, Casa" y contesta **"sí"** antes de que pase 1 minuto.
+Si no dices ninguna ubicación, se entiende la primera (Casa).
+
 ## Notas
 
 - Las cámaras Reolink se ven en directo. Ring solo da fotos, porque no tiene API oficial; la conexión con Ring usa una librería no oficial y Ring podría cambiarla.

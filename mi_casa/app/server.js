@@ -8,6 +8,7 @@ import path from "node:path";
 import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { interpretar, hecho, esSi } from "./voz.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA = process.env.DATA_DIR || "/data";
@@ -33,7 +34,8 @@ let ubicaciones = load("ubicaciones.json", [
 let dispositivos = load("dispositivos.json", []);
 let eventos = load("eventos.json", []);
 let sesiones = load("sesiones.json", {});
-let secretos = load("secretos.json", {}); // token de Ring (se renueva solo)
+let secretos = load("secretos.json", {}); // token de Ring (se renueva solo) y llave de Siri
+if (!secretos.voz_token) { secretos.voz_token = crypto.randomBytes(18).toString("base64url"); save("secretos.json", secretos); }
 
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
@@ -331,7 +333,8 @@ async function accion(d, a, v) {
 /* ---------------- sesión con PIN ---------------- */
 const intentos = { n: 0, hasta: 0 };
 function cookie(req, k) { const m = (req.headers.cookie || "").match(new RegExp(`(?:^|; )${k}=([^;]+)`)); return m ? decodeURIComponent(m[1]) : null; }
-function autenticado(req) { if (!opts.pin) return true; const t = cookie(req, "mc"); return !!(t && sesiones[t]); }
+function porToken(req) { const h = req.headers.authorization || ""; return h === `Bearer ${secretos.voz_token}`; }
+function autenticado(req) { if (!opts.pin) return true; const t = cookie(req, "mc"); return !!(t && sesiones[t]) || porToken(req); }
 
 /* ---------------- servidor web ---------------- */
 const app = express();
@@ -441,6 +444,44 @@ app.post("/api/ring/login", async (req, res) => {
   res.json(await ringLoginPaso(email, password, codigo));
 });
 app.post("/api/ring/salir", (req, res) => { delete secretos.ring_token; save("secretos.json", secretos); ring = { api: null, camaras: new Map(), estado: "sin conectar", pendiente: null }; res.json({ ok: true }); });
+
+/* voz: el atajo "Casa" de Siri manda aquí lo que dices */
+async function ejecutarVoz(acciones) {
+  const ok = [], mal = [];
+  for (const x of acciones) { try { await accion(x.d, x.accion); ok.push(x); } catch { mal.push(x.d.nombre); } }
+  return [ok.length ? hecho(ok) : "", mal.length ? `No he podido con ${mal.join(" ni con ")}, no responde` : ""].filter(Boolean).join(". ");
+}
+const pendientes = new Map(); let ultimoPendiente = null; // código -> {acciones, hasta}
+app.post("/api/voz", async (req, res) => {
+  let { texto = "", confirmar } = req.body || {};
+  // si contestas "sí" en una segunda orden (atajo sencillo), vale como confirmación
+  if (!confirmar && ultimoPendiente && pendientes.has(ultimoPendiente) && texto.trim().split(/\s+/).length <= 3 && esSi(texto)) confirmar = ultimoPendiente;
+  try {
+    if (confirmar) {
+      const p = pendientes.get(confirmar); pendientes.delete(confirmar);
+      if (!p || Date.now() > p.hasta) return res.json({ respuesta: "Se ha pasado el tiempo. Vuelve a pedírmelo." });
+      if (!esSi(texto)) return res.json({ respuesta: "Vale, no hago nada." });
+      return res.json({ respuesta: await ejecutarVoz(p.acciones) });
+    }
+    if (dispositivos.some((d) => !estados.has(d.id))) await refrescarTodo();
+    const r = interpretar(texto, dispositivos, estados, ubicaciones);
+    log("voz:", JSON.stringify(texto), "→", r.pregunta || r.respuesta);
+    if (r.pregunta) {
+      const c = crypto.randomBytes(6).toString("hex");
+      pendientes.set(c, { acciones: r.acciones, hasta: Date.now() + 60000 }); ultimoPendiente = c;
+      return res.json({ respuesta: r.pregunta, confirmar: c });
+    }
+    res.json({ respuesta: r.acciones ? await ejecutarVoz(r.acciones) : r.respuesta });
+  } catch (e) { res.json({ respuesta: "No he podido hacerlo: " + e.message }); }
+});
+app.get("/api/siri", (req, res) => {
+  if (porToken(req)) return res.status(403).end(); // la llave solo se enseña dentro de la app
+  res.json({ token: secretos.voz_token });
+});
+app.post("/api/siri/nueva", (req, res) => {
+  if (porToken(req)) return res.status(403).end();
+  secretos.voz_token = crypto.randomBytes(18).toString("base64url"); save("secretos.json", secretos); res.json({ token: secretos.voz_token });
+});
 
 /* vídeo en directo: go2rtc detrás de nuestro PIN */
 const proxy = httpProxy.createProxyServer({ target: "http://127.0.0.1:1984", ws: true });
