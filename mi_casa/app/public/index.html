@@ -345,10 +345,10 @@ function vAccesos() {
 }
 function tarjetaAcceso(d) {
   const s = d.estado || {};
-  if (d.tipo === "portal") return `<div class="acc"><div class="top">${icono("portal")}<div class="t"><b>${esc(d.nombre)}</b><small>${s.online === false ? "Sin conexión" : "Listo"}</small></div></div><div class="btns"><button class="btn" data-act="encender" data-id="${esc(d.id)}" data-conf="Pulsa otra vez para abrir">Abrir portal</button></div></div>`;
+  if (d.tipo === "portal") return `<div class="acc"><div class="top">${icono("portal")}<div class="t"><b>${esc(d.nombre)}</b><small>${s.online === false ? "Sin conexión" : "Listo"}</small></div></div><div class="btns"><button class="btn" data-act="encender" data-id="${esc(d.id)}" data-txt="Abriendo el portal…">Abrir</button><button class="btn ghost" data-act="encender" data-id="${esc(d.id)}" data-txt="Cerrando el portal…">Cerrar</button></div></div>`;
   const ok = s.cerrada === true;
   return `<div class="acc"><div class="top">${icono("cerradura")}<div class="t"><b>${esc(d.nombre)}</b><span class="est ${s.online === false ? "mal" : ok ? "ok" : "mal"}">${esc(s.online === false ? "Sin conexión" : s.texto || "—")}</span><small>${s.puerta ? `Puerta ${s.puerta} · ` : ""}${s.bateria != null ? `Batería ${s.bateria} %` : ""}${s.bateriaBaja ? " ⚠️ cambiar pronto" : ""}</small></div></div>
-  <div class="btns"><button class="btn${ok ? " warn" : ""}" data-act="abrir" data-id="${esc(d.id)}" data-conf="Pulsa otra vez para abrir">Abrir</button><button class="btn ghost" data-act="cerrar" data-id="${esc(d.id)}">Cerrar</button><button class="btn ghost" data-act="pestillo" data-id="${esc(d.id)}" data-conf="Otra vez: abre el pestillo">Pestillo</button></div></div>`;
+  <div class="btns"><button class="btn" data-act="pestillo" data-id="${esc(d.id)}" data-txt="Abriendo la puerta…">Abrir</button><button class="btn ghost" data-act="cerrar" data-id="${esc(d.id)}" data-txt="Cerrando la puerta…">Cerrar</button></div></div>`;
 }
 
 function vEnergia() {
@@ -406,8 +406,7 @@ function hojaDispositivo(id) {
   else if (d.tipo === "persiana") ctl = `<div class="btns"><button class="btn" data-act="abrir" data-id="${esc(d.id)}">▲ Subir</button><button class="btn ghost" data-act="parar" data-id="${esc(d.id)}">■ Parar</button><button class="btn" data-act="cerrar" data-id="${esc(d.id)}">▼ Bajar</button></div>
     <label class="f">Posición: <span id="posv">${s.posicion ?? "—"} %</span><input type="range" min="0" max="100" step="5" value="${s.posicion ?? 50}" id="pos" data-id="${esc(d.id)}"></label>`;
   else if (esInterruptor(d)) ctl = `<div class="btns"><button class="btn${s.on ? " ghost" : ""}" data-act="${s.on ? "apagar" : "encender"}" data-id="${esc(d.id)}">${s.on ? "Apagar" : "Encender"}</button></div>${s.potencia != null ? `<p class="note">Consumo ahora: <b>${watts(s.potencia)}</b>${s.temperatura ? ` · Temperatura del Shelly: ${Math.round(s.temperatura)} °C` : ""}</p>` : ""}`;
-  abrir(`<h2>${icono(d.tipo)} ${esc(d.nombre)}</h2><p class="note">${esc(ubicDe(d.ubicacion).emoji)} ${esc(ubicDe(d.ubicacion).nombre)} · ${esc(MARCAS[d.marca]?.label || d.marca)} · ${esc(e.t)}</p>${s.error ? `<p class="note" style="color:var(--coral)">${esc(s.error)}</p>` : ""}${ctl}
-    <div class="btns" style="margin-top:6px"><button class="btn ghost" data-edit="${esc(d.id)}">Editar</button><button class="btn danger" data-borrar="${esc(d.id)}" data-conf="Pulsa otra vez para borrar">Borrar</button></div>`);
+  abrir(`<h2>${icono(d.tipo)} ${esc(d.nombre)}</h2><p class="note">${esc(ubicDe(d.ubicacion).emoji)} ${esc(ubicDe(d.ubicacion).nombre)} · ${esc(MARCAS[d.marca]?.label || d.marca)} · ${esc(e.t)}</p>${s.error ? `<p class="note" style="color:var(--coral)">${esc(s.error)}</p>` : ""}${ctl}`);
   if (!S.demo) vigilarDirecto(d);
 }
 
@@ -472,6 +471,7 @@ function hojaAjustes() {
     <div class="row"><span class="lic" style="width:36px;height:36px;background:linear-gradient(180deg,#5b6bff,#a04bd9)"><svg viewBox="0 0 64 64"><rect x="24" y="8" width="16" height="30" rx="8" fill="#FBF1E2"/><path d="M16 30a16 16 0 0 0 32 0M32 46v10M22 56h20" stroke="#FBF1E2" stroke-width="5" fill="none" stroke-linecap="round"/></svg></span><span class="t"><b>Siri · atajo "Casa"</b><small>Órdenes por voz: "Oye Siri, Casa"</small></span><button class="btn" style="flex:none;min-width:0;padding:8px 12px" id="siriCfg">Configurar</button></div>
   </div>
   <p class="note">Los tokens y contraseñas de Nuki, Shelly y Reolink se ponen en Home Assistant → Configuración → Aplicaciones → Mi Casa → Configuración. Nunca salen de tu casa.</p>
+  <h3 class="sec">Dispositivos</h3><div class="card">${S.dispositivos.length ? S.dispositivos.map((d) => `<div class="row">${icono(d.tipo)}<span class="t"><b>${esc(d.nombre)}</b><small>${esc(ubicDe(d.ubicacion).emoji)} ${esc(ubicDe(d.ubicacion).nombre)} · ${esc(MARCAS[d.marca]?.label || d.marca)}</small></span><button class="btn ghost" style="flex:none;min-width:0;padding:8px 10px" data-edit="${esc(d.id)}">✏️</button><button class="btn danger" style="flex:none;min-width:0;padding:8px 10px" data-borrar="${esc(d.id)}" data-conf="¿Borrar?">🗑</button></div>`).join("") : '<div class="nada">Sin dispositivos</div>'}</div>
   <h3 class="sec">Ubicaciones</h3><div class="card">${S.ubicaciones.map((u, i) => `<div class="row"><input style="width:64px;text-align:center" data-uemo="${i}" value="${esc(u.emoji)}"><input data-unom="${i}" value="${esc(u.nombre)}"></div>`).join("")}</div>
   <div class="btns"><button class="btn ghost" id="guardarUbics">Guardar nombres</button></div>
   <h3 class="sec">Tenerla como app</h3><div class="card"><div class="row"><span class="t"><small>Android: Chrome → menú ⋮ → <b>Añadir a pantalla de inicio</b>.<br>iPhone: Safari → Compartir → <b>Añadir a pantalla de inicio</b>.</small></span></div></div>
@@ -530,7 +530,7 @@ async function hacer(id, accion, valor, btn) {
     await api("/api/accion", { method: "POST", body: { id, accion, valor } });
     if (navigator.vibrate) navigator.vibrate(30);
     const d = S.dispositivos.find((x) => x.id === id);
-    toast({ abrir: "Abriendo…", cerrar: "Cerrando…", pestillo: "Abriendo pestillo…", encender: d?.tipo === "portal" ? "Abriendo el portal…" : "Encendido", apagar: "Apagado", alternar: "Hecho", parar: "Parado", posicion: "Moviendo…" }[accion] || "Hecho");
+    toast(btn?.dataset.txt || { abrir: "Abriendo…", cerrar: "Cerrando…", pestillo: "Abriendo pestillo…", encender: d?.tipo === "portal" ? "Abriendo el portal…" : "Encendido", apagar: "Apagado", alternar: "Hecho", parar: "Parado", posicion: "Moviendo…" }[accion] || "Hecho");
     setTimeout(refrescar, 1800); setTimeout(refrescar, 5000);
   } catch (e) { toast("No se pudo: " + e.message, 4000); }
   finally { if (btn) btn.classList.remove("wait"); }
@@ -547,7 +547,7 @@ document.addEventListener("click", async (ev) => {
   if (ds.add !== undefined) { asistente(1); return; }
   if (ds.act) { if (!confirmar(t)) return; if (t.classList.contains("tog")) t.classList.toggle("on"); hacer(ds.id, ds.act, null, t); return; }
   if (ds.edit) { hojaEditar(ds.edit); return; }
-  if (ds.borrar) { if (!confirmar(t)) return; await api(`/api/dispositivos/${ds.borrar}`, { method: "DELETE" }); cerrarHoja(); toast("Borrado"); refrescar(); return; }
+  if (ds.borrar) { if (!confirmar(t)) return; await api(`/api/dispositivos/${ds.borrar}`, { method: "DELETE" }); toast("Borrado"); await refrescar(); hojaAjustes(); return; }
   if (ds.guardaredit) { const b = { nombre: $("#enom").value, ubicacion: $("#eubic").value, tipo: $("#etipo").value }; if ($("#eip")) b.ip = $("#eip").value; await api(`/api/dispositivos/${ds.guardaredit}`, { method: "PUT", body: b }); cerrarHoja(); toast("Guardado"); refrescar(); return; }
   if (ds.reintentar) { ev.preventDefault(); hojaDispositivo(ds.reintentar); return; }
   if (ds.hd) { $(".live").src = `/visor.html?src=${encodeURIComponent(ds.hd)}_hd`; t.remove(); return; }

@@ -191,7 +191,7 @@ async function nukiHistorial() {
         const t = Date.parse(l.date); if (!(t > ult)) continue; max = Math.max(max, t);
         if (!ult) continue; // primera lectura: no llenar avisos con lo antiguo
         if (/nuki web/i.test(l.name || "")) continue; // ya lo apunta Mi Casa con el nombre de quien lo hizo
-        const acc = { 1: "abrió", 2: "cerró", 3: "abrió el pestillo de", 4: "cerró", 5: "cerró" }[l.action] || "usó";
+        const acc = { 1: "abrió", 2: "cerró", 3: "abrió", 4: "cerró", 5: "cerró" }[l.action] || "usó";
         evento({ tipo: "cerradura", disp: d.id, ubic: d.ubicacion, texto: `${personaDeNuki(l.name)} ${acc} ${conArticulo(d.nombre)}`, ts: t });
       }
       if (max !== ult) { nukiVisto[d.id] = max; save("nuki-visto.json", nukiVisto); }
@@ -338,7 +338,7 @@ function conArticulo(nombre) {
   return n;
 }
 function textoAccion(quien, d, a) {
-  const v = d.tipo === "portal" ? "abrió" : { abrir: d.tipo === "persiana" ? "subió" : "abrió", cerrar: d.tipo === "persiana" ? "bajó" : "cerró", pestillo: "abrió el pestillo de", encender: "encendió", apagar: "apagó", alternar: "encendió o apagó", parar: "paró", posicion: "movió" }[a] || "usó";
+  const v = d.tipo === "portal" ? "abrió" : { abrir: d.tipo === "persiana" ? "subió" : "abrió", cerrar: d.tipo === "persiana" ? "bajó" : "cerró", pestillo: "abrió", encender: "encendió", apagar: "apagó", alternar: "encendió o apagó", parar: "paró", posicion: "movió" }[a] || "usó";
   return `${quien || "Alguien"} ${v} ${conArticulo(d.nombre)}`;
 }
 // nombre de Nuki → persona (si el nombre contiene solo una de las personas)

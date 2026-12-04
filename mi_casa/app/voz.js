@@ -116,7 +116,7 @@ export function interpretar(texto, dispositivos, estados, ubicaciones) {
   const acciones = [];
   for (const d of lista) {
     let a = null;
-    if (d.tipo === "cerradura") a = { abrir: "abrir", cerrar: "cerrar", pestillo: "pestillo", encender: "abrir", apagar: "cerrar" }[verbo];
+    if (d.tipo === "cerradura") a = { abrir: "pestillo", cerrar: "cerrar", pestillo: "pestillo", encender: "pestillo", apagar: "cerrar" }[verbo];
     else if (d.tipo === "portal") a = ["abrir", "encender", "cerrar", "subir", "bajar"].includes(verbo) ? "encender" : null;
     else if (d.tipo === "persiana") a = { abrir: "abrir", subir: "abrir", cerrar: "cerrar", bajar: "cerrar", parar: "parar", apagar: "parar" }[verbo];
     else if (d.marca === "shelly") a = { encender: "encender", abrir: "encender", apagar: "apagar", cerrar: "apagar", parar: "apagar" }[verbo];
@@ -131,7 +131,7 @@ export function interpretar(texto, dispositivos, estados, ubicaciones) {
 }
 
 export function hecho(acciones) {
-  const v = { abrir: "Abriendo", cerrar: "Cerrando", pestillo: "Abriendo el pestillo de", encender: "Encendiendo", apagar: "Apagando", parar: "Parando" };
+  const v = { abrir: "Abriendo", cerrar: "Cerrando", pestillo: "Abriendo", encender: "Encendiendo", apagar: "Apagando", parar: "Parando" };
   return acciones.map((x) => (x.d.tipo === "portal" ? `Abriendo ${x.d.nombre}` : x.d.tipo === "persiana" ? `${x.accion === "abrir" ? "Subiendo" : x.accion === "cerrar" ? "Bajando" : "Parando"} ${x.d.nombre}` : `${v[x.accion]} ${x.d.nombre}`)).join(". ");
 }
 export const esSi = (texto) => SI.test(norm(texto)) && !/\b(no|cancela|nada|deja)\b/.test(norm(texto));
