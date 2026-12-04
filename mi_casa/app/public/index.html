@@ -345,7 +345,7 @@ function vAccesos() {
 }
 function tarjetaAcceso(d) {
   const s = d.estado || {};
-  if (d.tipo === "portal") return `<div class="acc"><div class="top">${icono("portal")}<div class="t"><b>${esc(d.nombre)}</b><small>${s.online === false ? "Sin conexión" : "Listo"}</small></div></div><div class="btns"><button class="btn" data-act="encender" data-id="${esc(d.id)}" data-txt="Abriendo el portal…">Abrir</button><button class="btn ghost" data-act="encender" data-id="${esc(d.id)}" data-txt="Cerrando el portal…">Cerrar</button></div></div>`;
+  if (d.tipo === "portal") return `<div class="acc"><div class="top">${icono("portal")}<div class="t"><b>${esc(d.nombre)}</b><small>${s.online === false ? "Sin conexión" : "Listo"}</small></div></div><div class="btns"><button class="btn" data-act="encender" data-id="${esc(d.id)}" data-txt="Abriendo el portal…">Abrir</button><button class="btn ghost" data-act="encender" data-valor="cerrar" data-id="${esc(d.id)}" data-txt="Cerrando el portal…">Cerrar</button></div></div>`;
   const ok = s.cerrada === true;
   return `<div class="acc"><div class="top">${icono("cerradura")}<div class="t"><b>${esc(d.nombre)}</b><span class="est ${s.online === false ? "mal" : ok ? "ok" : "mal"}">${esc(s.online === false ? "Sin conexión" : s.texto || "—")}</span><small>${s.puerta ? `Puerta ${s.puerta} · ` : ""}${s.bateria != null ? `Batería ${s.bateria} %` : ""}${s.bateriaBaja ? " ⚠️ cambiar pronto" : ""}</small></div></div>
   <div class="btns"><button class="btn" data-act="pestillo" data-id="${esc(d.id)}" data-txt="Abriendo la puerta…">Abrir</button><button class="btn ghost" data-act="cerrar" data-id="${esc(d.id)}" data-txt="Cerrando la puerta…">Cerrar</button></div></div>`;
@@ -545,7 +545,7 @@ document.addEventListener("click", async (ev) => {
   if (ds.avf) { S.avFiltro = ds.avf; pintar(); return; }
   if (ds.d) { hojaDispositivo(ds.d); return; }
   if (ds.add !== undefined) { asistente(1); return; }
-  if (ds.act) { if (!confirmar(t)) return; if (t.classList.contains("tog")) t.classList.toggle("on"); hacer(ds.id, ds.act, null, t); return; }
+  if (ds.act) { if (!confirmar(t)) return; if (t.classList.contains("tog")) t.classList.toggle("on"); hacer(ds.id, ds.act, ds.valor || null, t); return; }
   if (ds.edit) { hojaEditar(ds.edit); return; }
   if (ds.borrar) { if (!confirmar(t)) return; await api(`/api/dispositivos/${ds.borrar}`, { method: "DELETE" }); toast("Borrado"); await refrescar(); hojaAjustes(); return; }
   if (ds.guardaredit) { const b = { nombre: $("#enom").value, ubicacion: $("#eubic").value, tipo: $("#etipo").value }; if ($("#eip")) b.ip = $("#eip").value; await api(`/api/dispositivos/${ds.guardaredit}`, { method: "PUT", body: b }); cerrarHoja(); toast("Guardado"); refrescar(); return; }

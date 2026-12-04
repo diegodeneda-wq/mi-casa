@@ -337,8 +337,8 @@ function conArticulo(nombre) {
   if (/^(portal|portón|enchufe|timbre|termo|garaje|riego|jacuzzi)$/.test(w)) return "el " + n;
   return n;
 }
-function textoAccion(quien, d, a) {
-  const v = d.tipo === "portal" ? "abrió" : { abrir: d.tipo === "persiana" ? "subió" : "abrió", cerrar: d.tipo === "persiana" ? "bajó" : "cerró", pestillo: "abrió", encender: "encendió", apagar: "apagó", alternar: "encendió o apagó", parar: "paró", posicion: "movió" }[a] || "usó";
+function textoAccion(quien, d, a, valor) {
+  const v = d.tipo === "portal" ? (valor === "cerrar" ? "cerró" : "abrió") : { abrir: d.tipo === "persiana" ? "subió" : "abrió", cerrar: d.tipo === "persiana" ? "bajó" : "cerró", pestillo: "abrió", encender: "encendió", apagar: "apagó", alternar: "encendió o apagó", parar: "paró", posicion: "movió" }[a] || "usó";
   return `${quien || "Alguien"} ${v} ${conArticulo(d.nombre)}`;
 }
 // nombre de Nuki → persona (si el nombre contiene solo una de las personas)
@@ -350,7 +350,7 @@ async function accion(d, a, v, quien) {
   if (d.marca === "shelly") await (d.conexion === "nube" ? shellyCloudAccion(d, a, v) : shellyLocalAccion(d, a, v));
   else if (d.marca === "nuki") await nukiAccion(d, a);
   else throw new Error("Este dispositivo no tiene acciones");
-  evento({ tipo: d.tipo === "cerradura" ? "cerradura" : "accion", disp: d.id, ubic: d.ubicacion, texto: textoAccion(quien, d, a) });
+  evento({ tipo: d.tipo === "cerradura" ? "cerradura" : "accion", disp: d.id, ubic: d.ubicacion, texto: textoAccion(quien, d, a, v) });
   setTimeout(() => leerEstado(d), 1500);
 }
 
@@ -482,7 +482,7 @@ app.post("/api/ring/salir", (req, res) => { delete secretos.ring_token; save("se
 /* voz: el atajo "Casa" de Siri manda aquí lo que dices */
 async function ejecutarVoz(acciones, quien) {
   const ok = [], mal = [];
-  for (const x of acciones) { try { await accion(x.d, x.accion, null, quien); ok.push(x); } catch { mal.push(x.d.nombre); } }
+  for (const x of acciones) { try { await accion(x.d, x.accion, x.valor ?? null, quien); ok.push(x); } catch { mal.push(x.d.nombre); } }
   return [ok.length ? hecho(ok) : "", mal.length ? `No he podido con ${mal.join(" ni con ")}, no responde` : ""].filter(Boolean).join(". ");
 }
 const pendientes = new Map(); let ultimoPendiente = null; // código -> {acciones, hasta}
