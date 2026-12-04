@@ -50,33 +50,29 @@ export async function arrancarHomeKit({ dataDir, secretos, guardar, dispositivos
       const acc = new Accessory(d.nombre, uuid.generate("mi-casa:" + d.id));
       acc.getService(Service.AccessoryInformation).setCharacteristic(C.Manufacturer, d.marca === "nuki" ? "Nuki" : "Shelly").setCharacteristic(C.Model, d.tipo).setCharacteristic(C.SerialNumber, d.id);
 
-      if (d.tipo === "cerradura") {
-        const s = acc.addService(Service.LockMechanism, d.nombre);
-        const actual = () => { const e = estados.get(d.id); return e?.online === false ? C.LockCurrentState.UNKNOWN : e?.cerrada ? C.LockCurrentState.SECURED : C.LockCurrentState.UNSECURED; };
-        let objetivo = null;
-        s.getCharacteristic(C.LockCurrentState).onGet(actual);
-        s.getCharacteristic(C.LockTargetState)
-          .onGet(() => objetivo ?? (estados.get(d.id)?.cerrada ? C.LockTargetState.SECURED : C.LockTargetState.UNSECURED))
-          .onSet(async (v) => {
-            objetivo = v;
-            await accion(d, v === C.LockTargetState.SECURED ? "cerrar" : "pestillo", null, "Siri");
-            setTimeout(() => { objetivo = null; }, 20000);
-          });
-        actualizadores.push(() => s.updateCharacteristic(C.LockCurrentState, actual()));
-      } else {
-        // El portal va con un pulso: se presenta como puerta de garaje (abrir/cerrar)
-        const s = acc.addService(Service.GarageDoorOpener, d.nombre);
-        let est = C.CurrentDoorState.CLOSED, obj = C.TargetDoorState.CLOSED;
-        s.getCharacteristic(C.CurrentDoorState).onGet(() => est);
-        s.getCharacteristic(C.ObstructionDetected).onGet(() => false);
-        s.getCharacteristic(C.TargetDoorState).onGet(() => obj).onSet(async (v) => {
-          obj = v;
-          await accion(d, "encender", v === C.TargetDoorState.OPEN ? null : "cerrar", "Siri");
-          est = v === C.TargetDoorState.OPEN ? C.CurrentDoorState.OPENING : C.CurrentDoorState.CLOSING;
-          s.updateCharacteristic(C.CurrentDoorState, est);
-          setTimeout(() => { est = v === C.TargetDoorState.OPEN ? C.CurrentDoorState.OPEN : C.CurrentDoorState.CLOSED; s.updateCharacteristic(C.CurrentDoorState, est); }, 15000);
+      // Puerta y portal como cerraduras. Si no están con llave echada, el estado va "desconocido"
+      // para que Siri no diga "ya está abierta" y mande siempre la orden (abrir = tirar del pestillo).
+      const s = acc.addService(Service.LockMechanism, d.nombre);
+      const L = C.LockCurrentState, T = C.LockTargetState;
+      let reciente = null; // {estado, hasta} justo después de una orden
+      const actual = () => {
+        if (reciente && Date.now() < reciente.hasta) return reciente.estado;
+        if (d.tipo === "portal") return L.UNKNOWN;
+        const e = estados.get(d.id);
+        return e?.online !== false && e?.cerrada ? L.SECURED : L.UNKNOWN;
+      };
+      s.getCharacteristic(L).onGet(actual);
+      s.getCharacteristic(T)
+        .onGet(() => (actual() === L.SECURED ? T.SECURED : T.UNSECURED))
+        .onSet(async (v) => {
+          const abrir = v === T.UNSECURED;
+          if (d.tipo === "cerradura") await accion(d, abrir ? "pestillo" : "cerrar", null, "Siri");
+          else await accion(d, "encender", abrir ? null : "cerrar", "Siri");
+          reciente = { estado: abrir ? L.UNSECURED : L.SECURED, hasta: Date.now() + 8000 };
+          s.updateCharacteristic(L, reciente.estado);
+          setTimeout(() => { try { s.updateCharacteristic(L, actual()); } catch {} }, 9000);
         });
-      }
+      actualizadores.push(() => s.updateCharacteristic(L, actual()));
       puente.addBridgedAccessory(acc);
     }
     interfaz = redDeCasa();
