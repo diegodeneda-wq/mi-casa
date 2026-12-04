@@ -502,7 +502,7 @@ app.post("/api/voz", async (req, res) => {
     const r = interpretar(texto, dispositivos, estados, ubicaciones);
     log("voz:", JSON.stringify(texto), "→", r.pregunta || r.respuesta);
     // atajos fijos ("Oye Siri, abre el portal"): la propia frase ya es la confirmación
-    if (r.pregunta && req.body?.directo === true) return res.json({ respuesta: await ejecutarVoz(r.acciones, quien) });
+    if (r.pregunta && [true, "true", "si", "sí", "1", "verdadero"].includes(typeof req.body?.directo === "string" ? req.body.directo.trim().toLowerCase() : req.body?.directo)) return res.json({ respuesta: await ejecutarVoz(r.acciones, quien) });
     if (r.pregunta) {
       const c = crypto.randomBytes(6).toString("hex");
       pendientes.set(c, { acciones: r.acciones, hasta: Date.now() + 60000, quien }); ultimoPendiente = c;
