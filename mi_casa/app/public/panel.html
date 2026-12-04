@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0F1C24">
+<title>Mi Casa · Panel</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0F1C24;--surface:#1B2A34;--surface2:#24363F;--ink:#E8F1F2;--muted:#8FA3AB;--line:#2C3F49;
+  --accent:#2FE0B7;--accent-ink:#0F2A2A;--sol:#FFD65A;--coral:#F4876A;
+  --display:"Bricolage Grotesque",system-ui,sans-serif;--body:"Figtree",system-ui,sans-serif}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:var(--body);user-select:none}
+body{background:radial-gradient(90% 70% at 100% 0%,rgba(47,224,183,.10) 0%,rgba(15,28,36,0) 60%),var(--bg)}
+.panel{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:clamp(10px,1.6vw,20px);height:100vh;padding:clamp(10px,1.6vw,20px)}
+@media (orientation:portrait){.panel{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}}
+
+/* timbre en directo */
+.cam{position:relative;border-radius:22px;overflow:hidden;background:#000;border:1px solid var(--line);min-height:0}
+.cam iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.cam .et{position:absolute;left:14px;top:12px;display:flex;gap:8px;align-items:center;z-index:2;pointer-events:none}
+.chip{background:rgba(0,0,0,.55);backdrop-filter:blur(6px);color:#fff;font-weight:700;font-size:14px;padding:6px 12px;border-radius:99px;display:flex;align-items:center;gap:6px}
+.chip i{width:9px;height:9px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 0 0 rgba(255,77,77,.6);animation:latido 1.6s infinite}
+@keyframes latido{70%{box-shadow:0 0 0 8px rgba(255,77,77,0)}100%{box-shadow:0 0 0 0 rgba(255,77,77,0)}}
+.cam .sin{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:16px;text-align:center;padding:20px}
+
+/* columna derecha */
+.lado{display:flex;flex-direction:column;gap:clamp(8px,1.3vw,14px);min-height:0}
+.reloj{display:flex;justify-content:space-between;align-items:flex-end}
+.reloj b{font-family:var(--display);font-weight:800;font-size:clamp(40px,6vw,72px);line-height:.9;letter-spacing:-.03em}
+.reloj small{display:block;color:var(--muted);font-size:clamp(13px,1.4vw,17px);margin-top:6px}
+.reloj .ir{display:flex;gap:8px}
+.ico{width:48px;height:48px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);display:grid;place-items:center;font-size:20px;cursor:pointer}
+.acc{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:clamp(10px,1.3vw,16px)}
+.acc .cab{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
+.acc .cab b{font-family:var(--display);font-weight:800;font-size:clamp(18px,2vw,24px)}
+.acc .cab span{font-weight:700;font-size:14px;color:var(--muted)}
+.acc .cab span.ok{color:var(--accent)} .acc .cab span.mal{color:var(--coral)}
+.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.btn{font:inherit;font-weight:800;font-size:clamp(17px,1.9vw,22px);border:0;border-radius:16px;padding:clamp(14px,2.2vh,22px) 8px;cursor:pointer;background:var(--accent);color:var(--accent-ink);transition:transform .08s}
+.btn.g{background:var(--surface2);color:var(--ink);border:1px solid var(--line)}
+.btn:active{transform:scale(.97)} .btn.wait{opacity:.55;pointer-events:none}
+.avisos{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:8px 14px;flex:1;min-height:0;overflow:hidden}
+.avisos h3{margin:6px 0 4px;font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.av{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
+.av:first-of-type{border-top:0} .av span{color:var(--muted);white-space:nowrap}
+.av b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* llaman al timbre */
+body.llaman .cam{border:4px solid var(--sol);box-shadow:0 0 40px rgba(255,214,90,.35)}
+.aviso{display:none;align-items:center;justify-content:space-between;gap:10px;background:var(--sol);color:#2a2200;border-radius:20px;padding:12px 16px;font-family:var(--display);font-weight:800;font-size:clamp(20px,2.4vw,28px);animation:sube .3s}
+body.llaman .aviso{display:flex}
+.aviso button{font:inherit;font-size:16px;font-family:var(--body);font-weight:700;background:rgba(0,0,0,.15);border:0;border-radius:12px;padding:10px 14px;color:inherit;cursor:pointer}
+@keyframes sube{from{transform:translateY(-8px);opacity:0}}
+
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#000c;color:#fff;padding:12px 20px;border-radius:14px;font-weight:700;font-size:17px;z-index:50}
+/* noche: oscurecer si Fully no deja bajar el brillo de verdad */
+#noche{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity 1.5s;z-index:40}
+#pin{position:fixed;inset:0;display:none;place-items:center;background:var(--bg);z-index:60;text-align:center;font-size:18px}
+</style>
+</head>
+<body>
+<div class="panel">
+  <div class="cam" id="cam">
+    <div class="et"><span class="chip" id="camNom"><i></i> Timbre · en directo</span></div>
+    <div class="sin" id="sin">Conectando con el timbre…</div>
+  </div>
+  <div class="lado">
+    <div class="reloj">
+      <div><b id="hora">--:--</b><small id="fecha"></small></div>
+      <div class="ir"><button class="ico" id="prueba" title="Probar el aviso del timbre">🔔</button><button class="ico" id="menu" title="Menú completo">☰</button></div>
+    </div>
+    <div class="aviso" id="aviso"><span>🔔 Llaman al timbre</span><button id="vale">Vale</button></div>
+    <div id="accs"></div>
+    <div class="avisos"><h3>Últimos avisos</h3><div id="avs"></div></div>
+  </div>
+</div>
+<div id="noche"></div>
+<div id="pin"><div>Hay que entrar con el PIN.<br><br><a href="/?ir=panel" style="color:var(--accent);font-weight:800">Entrar</a></div></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const F = window.fully || null; // Fully Kiosk (solo si tiene activada la interfaz JavaScript)
+const P = { ubic: new URLSearchParams(location.search).get("u"), disp: [], eventos: [], timbre: null };
+
+async function api(ruta, o = {}) {
+  const r = await fetch(ruta, { method: o.method || "GET", headers: o.body ? { "Content-Type": "application/json" } : {}, body: o.body ? JSON.stringify(o.body) : undefined, credentials: "same-origin" });
+  if (r.status === 401) { $("#pin").style.display = "grid"; throw new Error("PIN"); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "Error " + r.status);
+  return j;
+}
+function toast(t, ms = 2600) { const e = document.createElement("div"); e.className = "toast"; e.textContent = t; document.body.appendChild(e); setTimeout(() => e.remove(), ms); }
+
+/* ---------- reloj ---------- */
+function reloj() {
+  const d = new Date();
+  $("#hora").textContent = d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+  const f = d.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" }); $("#fecha").textContent = f.charAt(0).toUpperCase() + f.slice(1);
+}
+
+/* ---------- datos ---------- */
+async function refrescar() {
+  try {
+    const [e, ev] = await Promise.all([api("/api/estado"), api("/api/eventos?n=8")]);
+    if (!P.ubic || !e.ubicaciones.some((u) => u.id === P.ubic)) P.ubic = e.ubicaciones[0]?.id;
+    P.disp = e.dispositivos.filter((d) => d.ubicacion === P.ubic); P.eventos = ev.filter((x) => x.ubic === P.ubic);
+    pintar();
+  } catch {}
+}
+function pintar() {
+  const accs = [...P.disp.filter((d) => d.tipo === "cerradura"), ...P.disp.filter((d) => d.tipo === "portal")];
+  $("#accs").innerHTML = accs.map((d) => {
+    const s = d.estado || {};
+    let est = "", c = "";
+    if (s.online === false) { est = "Sin conexión"; c = "mal"; }
+    else if (d.tipo === "cerradura") { est = s.texto || (s.cerrada ? "Cerrada" : "Abierta"); c = s.cerrada ? "ok" : "mal"; }
+    const abrir = d.tipo === "portal" ? `data-act="encender" data-txt="Abriendo el portal…"` : `data-act="pestillo" data-txt="Abriendo la puerta…"`;
+    const cerrar = d.tipo === "portal" ? `data-act="encender" data-valor="cerrar" data-txt="Cerrando el portal…"` : `data-act="cerrar" data-txt="Cerrando la puerta…"`;
+    return `<div class="acc" style="margin-bottom:10px"><div class="cab"><b>${esc(d.nombre)}</b><span class="${c}">${esc(est)}</span></div>
+      <div class="btns"><button class="btn" ${abrir} data-id="${esc(d.id)}">Abrir</button><button class="btn g" ${cerrar} data-id="${esc(d.id)}">Cerrar</button></div></div>`;
+  }).join("");
+  $("#avs").innerHTML = P.eventos.slice(0, 6).map((e) => `<div class="av"><b>${esc(e.texto)}</b><span>${new Date(e.ts).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</span></div>`).join("") || '<div class="av"><b style="color:var(--muted)">Sin avisos</b></div>';
+  const t = P.disp.find((d) => d.tipo === "timbre");
+  if (t && (!P.timbre || P.timbre.id !== t.id)) { P.timbre = t; $("#camNom").innerHTML = `<i></i> ${esc(t.nombre)} · en directo`; directo(); }
+  if (!t) $("#sin").textContent = "No hay timbre en esta casa";
+}
+
+/* ---------- timbre siempre en directo (se reconecta solo si se corta) ---------- */
+let ultimoT = 0, quieto = 0, arranque = 0;
+function directo() {
+  if (!P.timbre) return;
+  const viejo = $("#cam iframe"); if (viejo) viejo.remove();
+  const f = document.createElement("iframe");
+  f.src = `/visor.html?src=${encodeURIComponent(P.timbre.id)}&codec=h264&panel=1`;
+  f.allow = "autoplay; fullscreen";
+  $("#cam").appendChild(f);
+  ultimoT = 0; quieto = 0; arranque = Date.now();
+}
+setInterval(() => {
+  const f = $("#cam iframe"); if (!f) return;
+  let v = null; try { v = f.contentDocument.querySelector("video"); } catch {}
+  const t = v ? v.currentTime : 0;
+  if (v && v.videoWidth > 0) $("#sin").style.display = "none";
+  if (t > ultimoT) { ultimoT = t; quieto = 0; return; }
+  quieto += 10;
+  // sin avanzar 60 s (o no arrancó en 90 s): volver a conectar
+  if ((ultimoT > 0 && quieto >= 60) || (ultimoT === 0 && Date.now() - arranque > 90000)) { $("#sin").style.display = ""; $("#sin").textContent = "Reconectando el timbre…"; directo(); }
+}, 10000);
+setInterval(directo, 30 * 60000); // por si acaso, conexión nueva cada media hora
+
+/* ---------- llaman al timbre: aviso, sonido y pantalla a tope ---------- */
+let audio = null, ctxA = null;
+function wavDingDong() {
+  // sonido "din-don" generado aquí mismo (no hace falta descargar nada)
+  const sr = 22050, notas = [[880, 0, 0.9], [698.5, 0.45, 1.3]], dur = 1.8, n = Math.floor(sr * dur);
+  const buf = new ArrayBuffer(44 + n * 2), dv = new DataView(buf);
+  const w = (o, s) => [...s].forEach((c, i) => dv.setUint8(o + i, c.charCodeAt(0)));
+  w(0, "RIFF"); dv.setUint32(4, 36 + n * 2, true); w(8, "WAVEfmt "); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+  dv.setUint32(24, sr, true); dv.setUint32(28, sr * 2, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); w(36, "data"); dv.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) {
+    const t = i / sr; let s = 0;
+    for (const [f, ini, len] of notas) if (t >= ini && t < ini + len) { const x = t - ini; s += Math.sin(2 * Math.PI * f * x) * Math.exp(-3.2 * x) * 0.6 + Math.sin(4 * Math.PI * f * x) * Math.exp(-5 * x) * 0.15; }
+    dv.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s)) * 32000, true);
+  }
+  return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
+}
+const SONIDO = wavDingDong();
+function sonar(veces = 3) {
+  let i = 0;
+  const uno = () => {
+    try { if (!audio) audio = new Audio(SONIDO); audio.currentTime = 0; audio.volume = 1; audio.play().catch(() => {}); } catch {}
+    if (++i < veces) setTimeout(uno, 2200);
+  };
+  uno();
+}
+let finLlamada = null;
+function llaman(ev) {
+  document.body.classList.add("llaman");
+  $("#aviso span").textContent = ev?.prueba ? "🔔 Prueba del timbre" : "🔔 Llaman al timbre";
+  try { if (F) { F.turnScreenOn(); F.bringToForeground(); } } catch {}
+  brillo(true);
+  sonar(3);
+  ultimoT = 0; quieto = 0; // que no lo reinicie justo ahora
+  clearTimeout(finLlamada); finLlamada = setTimeout(colgar, 3 * 60000);
+  refrescar();
+}
+function colgar() { document.body.classList.remove("llaman"); try { audio && audio.pause(); } catch {} brillo(); }
+$("#vale").onclick = colgar;
+$("#prueba").onclick = async () => { try { await api("/api/timbre/prueba", { method: "POST", body: { id: P.timbre?.id } }); } catch (e) { toast("No se pudo: " + e.message); } };
+$("#menu").onclick = () => { location.href = "/?desde=panel"; };
+
+// escuchar al servidor en directo
+function escuchar() {
+  const es = new EventSource("/api/en-vivo");
+  es.onmessage = (m) => {
+    let ev; try { ev = JSON.parse(m.data); } catch { return; }
+    if (ev.tipo === "timbre" && (!ev.ubic || ev.ubic === P.ubic)) llaman(ev);
+    else refrescar();
+  };
+  es.onerror = () => { es.close(); setTimeout(escuchar, 5000); };
+}
+
+/* ---------- brillo: 22:00 baja, 08:00 a tope ---------- */
+let subidoHasta = 0;
+function esNoche() { const h = new Date().getHours(); return h >= 22 || h < 8; }
+function brillo(tope) {
+  const noche = esNoche() && !tope && !document.body.classList.contains("llaman") && Date.now() > subidoHasta;
+  let fullyOk = false;
+  try { if (F && F.setScreenBrightness) { F.setScreenBrightness(noche ? 12 : 255); fullyOk = true; } } catch {}
+  $("#noche").style.opacity = noche ? (fullyOk ? "0.25" : "0.7") : "0";
+}
+// de noche, al tocar la pantalla se ilumina 1 minuto
+document.addEventListener("pointerdown", () => {
+  // el primer toque "desbloquea" el sonido por si Fully no deja sonar sin tocar antes
+  if (!audio) { try { audio = new Audio(SONIDO); audio.muted = true; audio.play().then(() => { audio.pause(); audio.muted = false; }).catch(() => { audio.muted = false; }); } catch {} }
+  if (esNoche()) { subidoHasta = Date.now() + 60000; brillo(); setTimeout(brillo, 61000); }
+}, true);
+
+/* ---------- botones ---------- */
+document.addEventListener("click", async (ev) => {
+  const b = ev.target.closest("[data-act]"); if (!b) return;
+  b.classList.add("wait");
+  try { await api("/api/accion", { method: "POST", body: { id: b.dataset.id, accion: b.dataset.act, valor: b.dataset.valor } }); toast(b.dataset.txt || "Hecho"); setTimeout(refrescar, 1800); setTimeout(refrescar, 5000); }
+  catch (e) { if (e.message !== "PIN") toast("No se pudo: " + e.message, 4000); }
+  finally { b.classList.remove("wait"); }
+});
+
+reloj(); setInterval(reloj, 10000);
+brillo(); setInterval(brillo, 60000);
+refrescar(); setInterval(refrescar, 5000);
+escuchar();
+</script>
+</body>
+</html>

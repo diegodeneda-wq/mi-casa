@@ -41,10 +41,14 @@ if (!secretos.voz_token) { secretos.voz_token = crypto.randomBytes(18).toString(
 
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
+const oyentes = new Set(); // pantallas conectadas en directo (tablet del salón, móviles abiertos)
 function evento(e) {
-  eventos.unshift({ id: crypto.randomUUID(), ts: Date.now(), ...e });
+  const ev = { id: crypto.randomUUID(), ts: Date.now(), ...e };
+  eventos.unshift(ev);
   eventos = eventos.slice(0, 400);
   save("eventos.json", eventos);
+  const linea = `data: ${JSON.stringify(ev)}\n\n`;
+  for (const r of oyentes) { try { r.write(linea); } catch {} }
 }
 
 /* ---------------- utilidades HTTP ---------------- */
@@ -409,6 +413,20 @@ app.get("/api/estado", async (req, res) => {
 });
 app.post("/api/diag", (req, res) => { log("visor:", JSON.stringify(req.body || {}).slice(0, 400)); res.json({ ok: true }); });
 app.get("/api/eventos", (req, res) => res.json(eventos.slice(0, Number(req.query.n || 100))));
+// avisos al instante (timbre): la tablet se queda escuchando aquí
+app.get("/api/en-vivo", (req, res) => {
+  res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive", "X-Accel-Buffering": "no" });
+  res.write(": hola\n\n"); oyentes.add(res);
+  const latido = setInterval(() => { try { res.write(": .\n\n"); } catch {} }, 25000);
+  req.on("close", () => { clearInterval(latido); oyentes.delete(res); });
+});
+// prueba del aviso de timbre sin tener que salir a llamar
+app.post("/api/timbre/prueba", (req, res) => {
+  const d = dispositivos.find((x) => x.id === req.body?.id) || dispositivos.find((x) => x.tipo === "timbre");
+  const ev = { id: crypto.randomUUID(), ts: Date.now(), tipo: "timbre", prueba: true, disp: d?.id, ubic: d?.ubicacion, texto: `🔔 Prueba del timbre (${d?.nombre || "timbre"})` };
+  for (const r of oyentes) { try { r.write(`data: ${JSON.stringify(ev)}\n\n`); } catch {} } // no se guarda en Avisos
+  res.json({ ok: true, pantallas: oyentes.size });
+});
 
 app.post("/api/accion", async (req, res) => {
   const d = dispositivos.find((x) => x.id === req.body?.id);

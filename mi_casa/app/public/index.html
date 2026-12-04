@@ -672,6 +672,10 @@ async function arrancar() {
     if (!s.ok) return mostrarPin();
     S.persona = s.persona; S.personas = s.personas || S.personas;
   } catch { S.demo = true; }
+  const qs = new URLSearchParams(location.search);
+  if (!S.demo && qs.get("ir") === "panel") { location.replace("/panel.html"); return; }
+  if (qs.get("desde") === "panel") { try { sessionStorage.setItem("mc_panel", "1"); } catch {} }
+  volverAlPanel();
   await refrescar(); pintar(); bucle();
   if (!S.demo && !S.persona) {
     // si este móvil ya eligió antes, se recuerda sin volver a preguntar
@@ -680,6 +684,17 @@ async function arrancar() {
     if (!S.persona) hojaQuien();
   } else if (S.persona) ls("mc_persona", S.persona);
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+
+/* ---------- tablet: botón para volver al panel y vuelta sola tras 3 min sin tocar ---------- */
+function volverAlPanel() {
+  let es = false; try { es = sessionStorage.getItem("mc_panel") === "1"; } catch {}
+  if (!es || $("#aPanel")) return;
+  const b = document.createElement("a"); b.id = "aPanel"; b.href = "/panel.html"; b.textContent = "⬅ Panel";
+  b.style.cssText = "position:fixed;left:14px;bottom:86px;z-index:30;background:var(--accent);color:var(--accent-ink);font-weight:800;padding:12px 16px;border-radius:14px;text-decoration:none;box-shadow:0 6px 18px rgba(0,0,0,.3)";
+  document.body.appendChild(b);
+  let t = null; const rearmar = () => { clearTimeout(t); t = setTimeout(() => location.href = "/panel.html", 180000); };
+  ["pointerdown", "keydown"].forEach((e) => document.addEventListener(e, rearmar, true)); rearmar();
 }
 
 /* ---------- modo demostración (sin servidor) ---------- */

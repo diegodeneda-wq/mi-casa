@@ -49,9 +49,11 @@ let el = null;
 function arrancar(codecs) {
   if (el) el.remove();
   el = document.createElement("visor-stream");
-  el.id = "v"; el.mode = MODO; el.CODECS = codecs;
+  el.id = "v"; el.mode = MODO; el.CODECS = q.get("panel") ? codecs.filter((c) => !AUDIO.includes(c)) : codecs;
   el.src = new URL("/go2rtc/api/ws?src=" + encodeURIComponent(src), location.origin);
   document.body.prepend(el);
+  // en el panel de la tablet: sin sonido de la calle y sin controles
+  if (q.get("panel")) { const v = el.video || el.querySelector("video"); if (v) { v.muted = true; v.controls = false; } }
 }
 const hayImagen = () => { const v = el && el.querySelector("video"); return !!(v && v.readyState >= 2 && v.videoWidth > 200); };
 function vigilar(ms, siNo) {
