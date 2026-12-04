@@ -523,6 +523,16 @@ app.post("/api/siri/nueva", (req, res) => {
 /* vídeo en directo: go2rtc detrás de nuestro PIN */
 const proxy = httpProxy.createProxyServer({ target: "http://127.0.0.1:1984", ws: true });
 proxy.on("error", (e, req, res) => { try { res.writeHead?.(502); res.end?.("Vídeo no disponible"); } catch {} });
+// iPhone/iPad solo aceptan H.265 etiquetado "hvc1"; go2rtc lo marca "hev1" (mismo contenido).
+const hvc1 = (b) => { if (b.includes("moov")) for (let i = b.indexOf("hev1"); i >= 0; i = b.indexOf("hev1", i + 4)) b.write("hvc1", i, "latin1"); return b; };
+app.get("/go2rtc/api/hls/init.mp4", async (req, res) => {
+  if (!autenticado(req)) return res.status(401).end();
+  try {
+    const r = await fetchT("http://127.0.0.1:1984" + req.originalUrl, {}, 20000);
+    if (!r.ok) return res.status(r.status).end();
+    res.set({ "Content-Type": "video/mp4", "Cache-Control": "no-cache" }).send(hvc1(Buffer.from(await r.arrayBuffer())));
+  } catch { res.status(502).end(); }
+});
 app.use("/go2rtc", (req, res) => { if (!autenticado(req)) return res.status(401).end(); req.url = req.originalUrl; proxy.web(req, res); });
 
 const server = http.createServer(app);

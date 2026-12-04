@@ -400,7 +400,7 @@ function hojaDispositivo(id) {
   let ctl = "";
   if (d.tipo === "camara" || d.tipo === "timbre") {
     ctl = (d.marca === "reolink" || d.marca === "ring") && !S.demo
-      ? `<iframe class="live" src="/visor.html?src=${encodeURIComponent(d.id)}${d.marca === "reolink" ? "&codec=h264" : ""}" allow="autoplay; fullscreen"></iframe>${d.marca === "reolink" ? `<div class="btns"><button class="btn ghost" data-hd="${esc(d.id)}">Ver en alta calidad</button></div>` : '<p class="note">Las Ring tardan unos segundos en arrancar el directo. Si es de batería, el directo la gasta: ciérralo cuando termines.</p>'}`
+      ? `<iframe class="live" src="/visor.html?src=${encodeURIComponent(d.id)}${d.marca === "reolink" || d.tipo === "timbre" ? "&codec=h264" : ""}" allow="autoplay; fullscreen"></iframe>${d.marca === "reolink" ? `<div class="btns"><button class="btn ghost" data-hd="${esc(d.id)}">Ver en alta calidad</button></div>` : '<p class="note">Las Ring tardan unos segundos en arrancar el directo. Si es de batería, el directo la gasta: ciérralo cuando termines.</p>'}`
       : `<img class="foto" src="${S.demo ? fotoDemo(d) : `/api/foto/${d.id}?t=${Date.now()}`}" alt=""><div class="btns"><button class="btn ghost" data-refoto="${esc(d.id)}">Actualizar foto</button></div>`;
   } else if (d.tipo === "cerradura" || d.tipo === "portal") ctl = tarjetaAcceso(d);
   else if (d.tipo === "persiana") ctl = `<div class="btns"><button class="btn" data-act="abrir" data-id="${esc(d.id)}">▲ Subir</button><button class="btn ghost" data-act="parar" data-id="${esc(d.id)}">■ Parar</button><button class="btn" data-act="cerrar" data-id="${esc(d.id)}">▼ Bajar</button></div>

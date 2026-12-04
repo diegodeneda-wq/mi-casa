@@ -17,6 +17,21 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden}
 // Visor propio sobre go2rtc. Las Ring de batería mandan H.265: se pide H.265 primero
 // y, si no llega imagen, se reintenta en H.264 (timbres, Reolink…).
 import { VideoRTC } from "/go2rtc/video-rtc.js";
+// iPhone/iPad solo aceptan H.265 etiquetado "hvc1"; go2rtc lo manda como "hev1" (mismo contenido).
+// (En HLS lo corrige el servidor; aquí se corrige para MSE.)
+const tag = (d) => {
+  try {
+    const u = d instanceof ArrayBuffer ? new Uint8Array(d) : new Uint8Array(d.buffer, d.byteOffset, d.byteLength);
+    const tiene = (i, t) => u[i] === t.charCodeAt(0) && u[i + 1] === t.charCodeAt(1) && u[i + 2] === t.charCodeAt(2) && u[i + 3] === t.charCodeAt(3);
+    let moov = false; for (let i = 0; i < Math.min(u.length, 64) && !moov; i++) moov = tiene(i, "moov") || tiene(i, "ftyp");
+    if (moov) for (let i = 0; i < u.length - 4; i++) if (tiene(i, "hev1")) u.set([104, 118, 99, 49], i);
+  } catch {}
+  return d;
+};
+for (const SB of [window.SourceBuffer, window.ManagedSourceBuffer]) if (SB && !SB.prototype.__hvc1) {
+  const orig = SB.prototype.appendBuffer; SB.prototype.__hvc1 = true;
+  SB.prototype.appendBuffer = function (d) { return orig.call(this, tag(d)); };
+}
 if (!customElements.get("visor-stream")) customElements.define("visor-stream", class extends VideoRTC {});
 const q = new URLSearchParams(location.search), src = q.get("src") || "";
 const MS = window.ManagedMediaSource || window.MediaSource;
@@ -51,7 +66,7 @@ const diag = (fase) => { try { const v = el && el.querySelector("video"); fetch(
 const primero = q.get("codec") === "h264" || !puede("hvc1.1.6.L153.B0") ? H264 : H265;
 diag("inicio");
 arrancar(primero);
-vigilar(12000, () => {
+vigilar(15000, () => {
   diag("falla1"); msg.textContent = "Probando otro formato…";
   arrancar(primero === H265 ? H264 : H265);
   vigilar(15000, () => { diag("falla2"); msg.textContent = "Esta cámara no da imagen ahora mismo"; });
