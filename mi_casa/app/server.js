@@ -283,6 +283,8 @@ async function ringConectar() {
     const cams = await api.getCameras();
     ring.api = api; ring.camaras = new Map(cams.map((c) => [String(c.id), c])); ring.estado = "conectado";
     for (const c of cams) {
+      // registro de todo lo que manda Ring (para comprobar que llegan los timbrazos)
+      c.onNewNotification?.subscribe((n) => log("Ring aviso:", c.name, n?.android_config?.category || "?"));
       c.onDoorbellPressed.subscribe(() => { const d = dispositivos.find((x) => x.marca === "ring" && x.ringId === String(c.id)); evento({ tipo: "timbre", disp: d?.id, ubic: d?.ubicacion, texto: `🔔 Han llamado al timbre (${d?.nombre || c.name})` }); });
       c.onMotionStarted.subscribe(() => { const d = dispositivos.find((x) => x.marca === "ring" && x.ringId === String(c.id)); evento({ tipo: "movimiento", disp: d?.id, ubic: d?.ubicacion, texto: `Movimiento en ${d?.nombre || c.name}` }); });
     }
