@@ -1,5 +1,5 @@
 name: Mi Casa
-version: "0.6.0"
+version: "0.6.1"
 slug: mi_casa
 description: Tu propia app para Nuki, Reolink, Shelly y Ring en todas tus casas
 url: "https://github.com/diegodeneda-wq/mi-casa"
@@ -10,7 +10,6 @@ startup: application
 boot: auto
 init: false
 host_network: true
-webui: "http://[HOST]:8099"
 options:
   pin: ""
   nuki_token: ""
