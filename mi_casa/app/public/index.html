@@ -383,6 +383,17 @@ function abrir(html) { $("#sheet").innerHTML = `<div class="asa"></div>` + html;
 function cerrarHoja() { $("#scrim").classList.remove("open"); $("#sheet").innerHTML = ""; }
 $("#scrim").addEventListener("click", (e) => { if (e.target.id === "scrim" || e.target.closest("[data-close]")) cerrarHoja(); });
 
+// si el directo de Ring no arranca en 20 s, enseñar la última foto
+function vigilarDirecto(d) {
+  const ifr = $(".live"); if (!ifr || d.marca !== "ring") return;
+  const foto = `<img class="foto" src="/api/foto/${d.id}?t=${Date.now()}" alt=""><p class="note">El directo de esta cámara no ha arrancado (las de batería a veces tardan o están dormidas). Esta es la última foto. <a href="#" data-reintentar="${esc(d.id)}">Reintentar directo</a></p>`;
+  setTimeout(() => {
+    if (!ifr.isConnected) return;
+    let ok = false;
+    try { const v = ifr.contentDocument.querySelector("video"); ok = !!(v && v.readyState >= 2 && v.videoWidth > 0); } catch {}
+    if (!ok) ifr.outerHTML = foto;
+  }, 20000);
+}
 function hojaDispositivo(id) {
   const d = S.dispositivos.find((x) => x.id === id); if (!d) return;
   const s = d.estado || {}, e = textoEstado(d);
@@ -397,6 +408,7 @@ function hojaDispositivo(id) {
   else if (esInterruptor(d)) ctl = `<div class="btns"><button class="btn${s.on ? " ghost" : ""}" data-act="${s.on ? "apagar" : "encender"}" data-id="${esc(d.id)}">${s.on ? "Apagar" : "Encender"}</button></div>${s.potencia != null ? `<p class="note">Consumo ahora: <b>${watts(s.potencia)}</b>${s.temperatura ? ` · Temperatura del Shelly: ${Math.round(s.temperatura)} °C` : ""}</p>` : ""}`;
   abrir(`<h2>${icono(d.tipo)} ${esc(d.nombre)}</h2><p class="note">${esc(ubicDe(d.ubicacion).emoji)} ${esc(ubicDe(d.ubicacion).nombre)} · ${esc(MARCAS[d.marca]?.label || d.marca)} · ${esc(e.t)}</p>${s.error ? `<p class="note" style="color:var(--coral)">${esc(s.error)}</p>` : ""}${ctl}
     <div class="btns" style="margin-top:6px"><button class="btn ghost" data-edit="${esc(d.id)}">Editar</button><button class="btn danger" data-borrar="${esc(d.id)}" data-conf="Pulsa otra vez para borrar">Borrar</button></div>`);
+  if (!S.demo) vigilarDirecto(d);
 }
 
 /* asistente para añadir: una pregunta por pantalla, solo toques */
@@ -537,6 +549,7 @@ document.addEventListener("click", async (ev) => {
   if (ds.edit) { hojaEditar(ds.edit); return; }
   if (ds.borrar) { if (!confirmar(t)) return; await api(`/api/dispositivos/${ds.borrar}`, { method: "DELETE" }); cerrarHoja(); toast("Borrado"); refrescar(); return; }
   if (ds.guardaredit) { const b = { nombre: $("#enom").value, ubicacion: $("#eubic").value, tipo: $("#etipo").value }; if ($("#eip")) b.ip = $("#eip").value; await api(`/api/dispositivos/${ds.guardaredit}`, { method: "PUT", body: b }); cerrarHoja(); toast("Guardado"); refrescar(); return; }
+  if (ds.reintentar) { ev.preventDefault(); hojaDispositivo(ds.reintentar); return; }
   if (ds.hd) { $(".live").src = `/go2rtc/stream.html?src=${encodeURIComponent(ds.hd)}_hd&mode=mse`; t.remove(); return; }
   if (ds.refoto) { const im = $(".foto"); im.src = S.demo ? fotoDemo(S.dispositivos.find((x) => x.id === ds.refoto)) : `/api/foto/${ds.refoto}?t=${Date.now()}`; return; }
   if (ds.tema) { tema(ds.tema); hojaAjustes(); return; }
