@@ -458,7 +458,7 @@ function hojaAjustes() {
     ${fila("camara", "Vídeo en directo", c.video)}
     <div class="row"><span class="lic" style="width:36px;height:36px;background:linear-gradient(180deg,#5b6bff,#a04bd9)"><svg viewBox="0 0 64 64"><rect x="24" y="8" width="16" height="30" rx="8" fill="#FBF1E2"/><path d="M16 30a16 16 0 0 0 32 0M32 46v10M22 56h20" stroke="#FBF1E2" stroke-width="5" fill="none" stroke-linecap="round"/></svg></span><span class="t"><b>Siri · atajo "Casa"</b><small>Órdenes por voz: "Oye Siri, Casa"</small></span><button class="btn" style="flex:none;min-width:0;padding:8px 12px" id="siriCfg">Configurar</button></div>
   </div>
-  <p class="note">Los tokens y contraseñas de Nuki, Shelly y Reolink se ponen en Home Assistant → Ajustes → Complementos → Mi Casa → Configuración. Nunca salen de tu casa.</p>
+  <p class="note">Los tokens y contraseñas de Nuki, Shelly y Reolink se ponen en Home Assistant → Configuración → Aplicaciones → Mi Casa → Configuración. Nunca salen de tu casa.</p>
   <h3 class="sec">Ubicaciones</h3><div class="card">${S.ubicaciones.map((u, i) => `<div class="row"><input style="width:64px;text-align:center" data-uemo="${i}" value="${esc(u.emoji)}"><input data-unom="${i}" value="${esc(u.nombre)}"></div>`).join("")}</div>
   <div class="btns"><button class="btn ghost" id="guardarUbics">Guardar nombres</button></div>
   <h3 class="sec">Tenerla como app</h3><div class="card"><div class="row"><span class="t"><small>Android: Chrome → menú ⋮ → <b>Añadir a pantalla de inicio</b>.<br>iPhone: Safari → Compartir → <b>Añadir a pantalla de inicio</b>.</small></span></div></div>

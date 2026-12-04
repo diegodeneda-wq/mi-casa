@@ -244,7 +244,7 @@ function go2rtcConfig() {
   // Ring en directo (go2rtc 1.9.13+ trae fuente Ring); usa el mismo permiso que la app
   if (secretos.ring_token) for (const d of dispositivos.filter((x) => x.marca === "ring")) {
     const c = ring.camaras.get(String(d.ringId)); const devId = c?.data?.device_id;
-    if (devId) streams[d.id] = [`ring:?device_id=${encodeURIComponent(devId)}&refresh_token=${encodeURIComponent(secretos.ring_token)}`];
+    if (devId) streams[d.id] = [`ring:?camera_id=${encodeURIComponent(d.ringId)}&device_id=${encodeURIComponent(devId)}&refresh_token=${encodeURIComponent(secretos.ring_token)}`];
   }
   const y = ["api:", '  listen: "127.0.0.1:1984"', '  base_path: "/go2rtc"', "rtsp:", '  listen: ""', "webrtc:", '  listen: ""', "streams:"];
   for (const [k, v] of Object.entries(streams)) y.push(`  ${k}:`, ...v.map((u) => `    - "${u}"`));
