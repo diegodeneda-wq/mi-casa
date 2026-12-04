@@ -316,6 +316,55 @@ function ringDescubrir() {
 }
 
 /* ================================================================
+   ESTUFA — por la conexión que ya tiene Home Assistant (Agua IOT / Bronpi)
+   Mi Casa solo la usa por dentro; no hace falta abrir Home Assistant.
+   ================================================================ */
+const HA_TOKEN = process.env.SUPERVISOR_TOKEN || "";
+const HA_BASES = ["http://supervisor/core/api", "http://172.30.32.2/core/api"];
+let haBase = null;
+async function ha(ruta, body) {
+  if (!HA_TOKEN) throw new Error("Sin acceso a la estufa");
+  const prueba = haBase ? [haBase] : HA_BASES;
+  let ultimo;
+  for (const b of prueba) {
+    try {
+      const r = await fetchT(b + ruta, { method: body ? "POST" : "GET", headers: { Authorization: `Bearer ${HA_TOKEN}`, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined }, 8000);
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      haBase = b; return r.json();
+    } catch (e) { ultimo = e; }
+  }
+  throw ultimo;
+}
+const ESTUFA_TXT = { OFF: "Apagada", "STAND-BY": "En espera", START: "Arrancando", "LOAD PELLET": "Cargando pellet", "FLAME LIGHT": "Encendiendo", WORK: "Encendida", "CLEANING FIRE-POT": "Limpiando el brasero", "CLEANING FINAL": "Apagándose" };
+async function estufaEstado(d) {
+  const b = d.haBase; // p. ej. "estufa_pellets_sansa"
+  const leer = (id) => ha(`/states/${id}`).catch(() => null);
+  const [cl, st, aire, humo, niv, al] = await Promise.all([leer(`climate.${b}`), leer(`sensor.${b}_status`), leer(`sensor.${b}_air_temperature`), leer(`sensor.${b}_smoke_temperature`), leer(`number.${b}_power`), leer(`sensor.${b}_alarm`)]);
+  if (!cl || cl.state === "unavailable") return { online: false };
+  const fase = st?.state || "";
+  const num = (x) => (x && !isNaN(parseFloat(x.state)) ? parseFloat(x.state) : null);
+  const alarma = al && al.state && al.state !== "0" && al.state !== "unknown" ? al.state : null;
+  return { online: true, on: cl.state === "heat", fase, texto: alarma ? `Alarma ${alarma}` : ESTUFA_TXT[fase] || (cl.state === "heat" ? "Encendida" : "Apagada"), temperatura: num(aire), humos: num(humo), nivel: num(niv), alarma };
+}
+async function estufaAccion(d, a, v) {
+  const b = d.haBase;
+  if (a === "nivel") return ha("/services/number/set_value", { entity_id: `number.${b}_power`, value: Math.max(1, Math.min(5, Number(v) || 1)) });
+  const on = a === "alternar" ? !estados.get(d.id)?.on : a === "encender";
+  return ha(`/services/climate/${on ? "turn_on" : "turn_off"}`, { entity_id: `climate.${b}` });
+}
+// la primera vez, añadir la estufa sola si Home Assistant ya la tiene
+async function estufaAutoAlta() {
+  if (!HA_TOKEN || dispositivos.some((d) => d.marca === "ha")) return;
+  try {
+    const todos = await ha("/states");
+    const cl = todos.find((e) => e.entity_id.startsWith("climate.") && todos.some((x) => x.entity_id === `sensor.${e.entity_id.slice(8)}_smoke_temperature`));
+    if (!cl) return;
+    dispositivos.push({ id: crypto.randomUUID().slice(0, 8), nombre: "Estufa", tipo: "estufa", marca: "ha", haBase: cl.entity_id.slice(8), ubicacion: ubicaciones[0]?.id || "casa" });
+    save("dispositivos.json", dispositivos); log("Estufa añadida:", cl.entity_id);
+  } catch (e) { log("Estufa:", e.message); }
+}
+
+/* ================================================================
    Capa común
    ================================================================ */
 const estados = new Map(); // id -> {..., t}
@@ -326,6 +375,7 @@ async function leerEstado(d) {
     else if (d.marca === "nuki") s = await nukiEstado(d);
     else if (d.marca === "reolink") { const m = rlMov.get(d.id); s = { online: m ? m.online !== false : true, movimiento: !!m?.m }; }
     else if (d.marca === "ring") s = ringEstado(d);
+    else if (d.marca === "ha") s = await estufaEstado(d);
     else s = { online: false };
     estados.set(d.id, { ...s, t: Date.now() }); return s;
   } catch (e) { const s = { online: false, error: e.message }; estados.set(d.id, { ...s, t: Date.now() }); return s; }
@@ -343,6 +393,8 @@ function conArticulo(nombre) {
   return n;
 }
 function textoAccion(quien, d, a, valor) {
+  if (a === "nivel") return `${quien || "Alguien"} puso ${conArticulo(d.nombre)} a potencia ${valor}`;
+  if (a === "alternar" && d.marca === "ha") a = estados.get(d.id)?.on ? "apagar" : "encender";
   const v = d.tipo === "portal" ? (valor === "cerrar" ? "cerró" : "abrió") : { abrir: d.tipo === "persiana" ? "subió" : "abrió", cerrar: d.tipo === "persiana" ? "bajó" : "cerró", pestillo: "abrió", encender: "encendió", apagar: "apagó", alternar: "encendió o apagó", parar: "paró", posicion: "movió" }[a] || "usó";
   return `${quien || "Alguien"} ${v} ${conArticulo(d.nombre)}`;
 }
@@ -354,6 +406,7 @@ function personaDeNuki(nombre) {
 async function accion(d, a, v, quien) {
   if (d.marca === "shelly") await (d.conexion === "nube" ? shellyCloudAccion(d, a, v) : shellyLocalAccion(d, a, v));
   else if (d.marca === "nuki") await nukiAccion(d, a);
+  else if (d.marca === "ha") await estufaAccion(d, a, v);
   else throw new Error("Este dispositivo no tiene acciones");
   evento({ tipo: d.tipo === "cerradura" ? "cerradura" : "accion", disp: d.id, ubic: d.ubicacion, texto: textoAccion(quien, d, a, v) });
   setTimeout(() => leerEstado(d), 1500);
@@ -571,7 +624,7 @@ server.on("upgrade", (req, socket, head) => {
 server.listen(PORT, () => {
   log(`Mi Casa escuchando en el puerto ${PORT}`);
   if (!opts.pin) log("AVISO: no hay PIN configurado. Ponlo en la pestaña Configuración del complemento.");
-  go2rtcArrancar(); ringConectar(); refrescarTodo().finally(() => homekit());
+  go2rtcArrancar(); ringConectar(); estufaAutoAlta().finally(() => refrescarTodo().finally(() => homekit()));
   setInterval(reolinkVigilar, 5000);
   setInterval(nukiHistorial, 60000); nukiHistorial();
   setInterval(() => refrescarTodo().catch(() => {}), 30000);

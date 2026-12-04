@@ -133,7 +133,13 @@ function pintar() {
       <div class="btns"><button class="btn" ${abrir} data-id="${esc(d.id)}">Abrir</button><button class="btn g" ${cerrar} data-id="${esc(d.id)}">Cerrar</button></div></div>`;
   }).join("");
   const aps = P.disp.filter((d) => d.marca === "shelly" && d.tipo !== "portal" && d.tipo !== "persiana");
-  $("#apar").innerHTML = aps.length ? `<div class="apar">${aps.map((d) => { const s = d.estado || {};
+  const est = P.disp.filter((d) => d.marca === "ha").map((d) => { const s = d.estado || {};
+    const sub = s.online === false ? "Sin conexión" : `${s.texto || "—"}${s.temperatura != null ? " · " + s.temperatura + " °C" : ""}`;
+    const niv = s.nivel || 1;
+    return `<div class="ap"><div><b>${esc(d.nombre)}</b><small style="${s.alarma ? "color:var(--coral)" : ""}">${esc(sub)}</small></div>
+      <div style="display:flex;align-items:center;gap:8px"><button class="ico" style="width:40px;height:40px" data-act="nivel" data-valor="${Math.max(1, niv - 1)}" data-id="${esc(d.id)}" data-txt="Potencia ${Math.max(1, niv - 1)}">−</button><b style="min-width:18px;text-align:center" title="Potencia">${s.nivel ?? "–"}</b><button class="ico" style="width:40px;height:40px" data-act="nivel" data-valor="${Math.min(5, niv + 1)}" data-id="${esc(d.id)}" data-txt="Potencia ${Math.min(5, niv + 1)}">+</button>
+      <button class="tog${s.on ? " on" : ""}" data-act="${s.on ? "apagar" : "encender"}" data-id="${esc(d.id)}" data-txt="${s.on ? "Apagando la estufa…" : "Encendiendo la estufa…"}" aria-label="Encender o apagar"></button></div></div>`; }).join("");
+  $("#apar").innerHTML = aps.length || est ? `<div class="apar">${est}${aps.map((d) => { const s = d.estado || {};
     const sub = s.online === false ? "Sin conexión" : s.on ? (s.potencia ? Math.round(s.potencia) + " W" : "Encendido") : "Apagado";
     return `<div class="ap"><div><b>${esc(d.nombre)}</b><small>${esc(sub)}</small></div><button class="tog${s.on ? " on" : ""}" data-act="alternar" data-id="${esc(d.id)}" data-txt="${esc(d.nombre)}: ${s.on ? "apagando" : "encendiendo"}…" aria-label="Encender o apagar"></button></div>`; }).join("")}</div>` : "";
   $("#avs").innerHTML = P.eventos.slice(0, 6).map((e) => `<div class="av"><b>${esc(e.texto)}</b><span>${new Date(e.ts).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</span></div>`).join("") || '<div class="av"><b style="color:var(--muted)">Sin avisos</b></div>';

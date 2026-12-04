@@ -272,6 +272,7 @@ function textoEstado(d) {
   if (d.tipo === "persiana") return { t: s.posicion != null ? `${s.posicion} %` : (s.movimiento || "—") };
   if (d.tipo === "portal") return { t: "Pulsa para abrir" };
   if (d.tipo === "camara" || d.tipo === "timbre") return s.movimiento ? { t: "Movimiento", c: "mal" } : { t: d.marca === "ring" && s.bateria != null ? `Batería ${s.bateria} %` : "Vigilando" };
+  if (d.marca === "ha") return { t: (s.texto || "—") + (s.temperatura != null ? ` · ${s.temperatura} °C` : ""), c: s.alarma ? "mal" : s.on ? "on" : "" };
   if ("on" in s) return s.on ? { t: s.potencia ? watts(s.potencia) : "Encendido", c: "on" } : { t: "Apagado" };
   return { t: "—" };
 }
@@ -405,6 +406,9 @@ function hojaDispositivo(id) {
   } else if (d.tipo === "cerradura" || d.tipo === "portal") ctl = tarjetaAcceso(d);
   else if (d.tipo === "persiana") ctl = `<div class="btns"><button class="btn" data-act="abrir" data-id="${esc(d.id)}">▲ Subir</button><button class="btn ghost" data-act="parar" data-id="${esc(d.id)}">■ Parar</button><button class="btn" data-act="cerrar" data-id="${esc(d.id)}">▼ Bajar</button></div>
     <label class="f">Posición: <span id="posv">${s.posicion ?? "—"} %</span><input type="range" min="0" max="100" step="5" value="${s.posicion ?? 50}" id="pos" data-id="${esc(d.id)}"></label>`;
+  else if (d.marca === "ha") ctl = `<div class="btns"><button class="btn${s.on ? " ghost" : ""}" data-act="${s.on ? "apagar" : "encender"}" data-id="${esc(d.id)}" data-txt="${s.on ? "Apagando la estufa…" : "Encendiendo la estufa…"}">${s.on ? "Apagar" : "Encender"}</button></div>
+    <p class="note">Potencia${s.nivel != null ? ` (ahora ${s.nivel})` : ""}</p><div class="btns">${[1, 2, 3, 4, 5].map((n) => `<button class="btn${s.nivel === n ? "" : " ghost"}" data-act="nivel" data-valor="${n}" data-id="${esc(d.id)}" data-txt="Potencia ${n}">${n}</button>`).join("")}</div>
+    <p class="note">${esc(s.texto || "")}${s.temperatura != null ? ` · Sala: <b>${s.temperatura} °C</b>` : ""}${s.humos != null ? ` · Humos: ${s.humos} °C` : ""}${s.alarma ? ` · ⚠️ Alarma ${esc(s.alarma)}` : ""}</p>`;
   else if (esInterruptor(d)) ctl = `<div class="btns"><button class="btn${s.on ? " ghost" : ""}" data-act="${s.on ? "apagar" : "encender"}" data-id="${esc(d.id)}">${s.on ? "Apagar" : "Encender"}</button></div>${s.potencia != null ? `<p class="note">Consumo ahora: <b>${watts(s.potencia)}</b>${s.temperatura ? ` · Temperatura del Shelly: ${Math.round(s.temperatura)} °C` : ""}</p>` : ""}`;
   abrir(`<h2>${icono(d.tipo)} ${esc(d.nombre)}</h2><p class="note">${esc(ubicDe(d.ubicacion).emoji)} ${esc(ubicDe(d.ubicacion).nombre)} · ${esc(MARCAS[d.marca]?.label || d.marca)} · ${esc(e.t)}</p>${s.error ? `<p class="note" style="color:var(--coral)">${esc(s.error)}</p>` : ""}${ctl}`);
   if (!S.demo) vigilarDirecto(d);
