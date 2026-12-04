@@ -468,6 +468,7 @@ function hojaAjustes() {
     ${fila("camara", "Reolink (contraseña)", c.reolink)}
     ${fila("timbre", "Ring", c.ring, c.ring === "conectado" ? `<button class="btn ghost" style="flex:none;min-width:0;padding:8px 12px" id="ringSalir">Desconectar</button>` : `<button class="btn" style="flex:none;min-width:0;padding:8px 12px" id="ringCon">Conectar</button>`)}
     ${fila("camara", "Vídeo en directo", c.video)}
+    <div class="row"><span class="lic" style="width:36px;height:36px;background:linear-gradient(180deg,#ffb259,#ff6a3d)"><svg viewBox="0 0 64 64"><path d="M32 9 7 30c-2 2-1 5 2 5h46c3 0 4-3 2-5z" fill="#FBF1E2"/><path d="M14 33h36v16c0 3-2 5-5 5H19c-3 0-5-2-5-5z" fill="#FBF1E2"/></svg></span><span class="t"><b>Casa de Apple (Siri)</b><small>"Oye Siri, abre la puerta"</small></span><button class="btn" style="flex:none;min-width:0;padding:8px 12px" id="hkCfg">Conectar</button></div>
     <div class="row"><span class="lic" style="width:36px;height:36px;background:linear-gradient(180deg,#5b6bff,#a04bd9)"><svg viewBox="0 0 64 64"><rect x="24" y="8" width="16" height="30" rx="8" fill="#FBF1E2"/><path d="M16 30a16 16 0 0 0 32 0M32 46v10M22 56h20" stroke="#FBF1E2" stroke-width="5" fill="none" stroke-linecap="round"/></svg></span><span class="t"><b>Siri · atajo "Casa"</b><small>Órdenes por voz: "Oye Siri, Casa"</small></span><button class="btn" style="flex:none;min-width:0;padding:8px 12px" id="siriCfg">Configurar</button></div>
   </div>
   <p class="note">Los tokens y contraseñas de Nuki, Shelly y Reolink se ponen en Home Assistant → Configuración → Aplicaciones → Mi Casa → Configuración. Nunca salen de tu casa.</p>
@@ -476,6 +477,22 @@ function hojaAjustes() {
   <div class="btns"><button class="btn ghost" id="guardarUbics">Guardar nombres</button></div>
   <h3 class="sec">Tenerla como app</h3><div class="card"><div class="row"><span class="t"><small>Android: Chrome → menú ⋮ → <b>Añadir a pantalla de inicio</b>.<br>iPhone: Safari → Compartir → <b>Añadir a pantalla de inicio</b>.</small></span></div></div>
   <div class="btns"><button class="btn ghost" data-close>Cerrar</button><button class="btn danger" id="salir">Cerrar sesión</button></div>`);
+}
+async function hojaHomeKit() {
+  let h = { pin: "—", emparejado: false, activo: false };
+  try { h = S.demo ? { pin: "123-45-679", emparejado: false, activo: true } : await api("/api/homekit"); } catch {}
+  abrir(`<h2>🏠 Casa de Apple</h2>
+  <p class="note">La puerta y el portal aparecen en la app <b>Casa</b> del iPhone, y Siri entiende directamente <b>"Oye Siri, abre la puerta"</b>, <b>"cierra la puerta"</b>, <b>"abre el portal"</b> y <b>"cierra el portal"</b>.</p>
+  ${h.emparejado ? '<div class="demo" style="background:var(--grad);color:#0F2A2A">✅ Ya está conectado a la app Casa</div>' : ""}
+  <div class="card" style="padding:16px;text-align:center"><small class="note">Código para la app Casa</small><div style="font-family:var(--display);font-size:38px;font-weight:800;letter-spacing:.06em;color:var(--sol)">${esc(h.pin)}</div></div>
+  <div class="card" style="padding:4px 14px 10px"><ol style="margin:8px 0;padding-left:20px;display:flex;flex-direction:column;gap:9px;font-size:14px">
+    <li>Abre la app <b>Casa</b> del iPhone (estando en la wifi de casa).</li>
+    <li>Pulsa <b>+</b> → <b>Añadir accesorio</b> → <b>Más opciones…</b></li>
+    <li>Elige <b>Mi Casa</b> → <b>Añadir de todos modos</b> → escribe el código de arriba.</li>
+    <li>Pon cada accesorio en su habitación y pulsa <b>Siguiente</b> hasta terminar.</li>
+  </ol></div>
+  <p class="note">Fuera de casa, Siri y la app Casa necesitan un "centro de casa" de Apple (HomePod, Apple TV o iPad que se quede en casa).</p>
+  <div class="btns"><button class="btn" data-close>Hecho</button></div>`);
 }
 async function hojaSiri() {
   let token = "TU-LLAVE";
@@ -571,6 +588,7 @@ document.addEventListener("click", async (ev) => {
   // ajustes
   if (t.id === "ringCon") return hojaRing(false);
   if (t.id === "siriCfg") return hojaSiri();
+  if (t.id === "hkCfg") return hojaHomeKit();
   if (t.id === "cambiarQuien") return hojaQuien();
   if (ds.persona || t.id === "otraOk") {
     const p = ds.persona || $("#otraP").value.trim(); if (!p) return;

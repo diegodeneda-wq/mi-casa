@@ -9,6 +9,7 @@ import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { interpretar, hecho, esSi } from "./voz.js";
+import { arrancarHomeKit, estadoHomeKit } from "./homekit.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA = process.env.DATA_DIR || "/data";
@@ -248,7 +249,7 @@ function go2rtcConfig() {
     const c = ring.camaras.get(String(d.ringId)); const devId = c?.data?.device_id;
     if (devId) streams[d.id] = [`ring:?camera_id=${encodeURIComponent(d.ringId)}&device_id=${encodeURIComponent(devId)}&refresh_token=${encodeURIComponent(secretos.ring_token)}`];
   }
-  const y = ["api:", '  listen: "127.0.0.1:1984"', '  base_path: "/go2rtc"', "rtsp:", '  listen: ""', "webrtc:", '  listen: ""', "streams:"];
+  const y = ["api:", '  listen: "127.0.0.1:18984"', '  base_path: "/go2rtc"', "rtsp:", '  listen: ""', "webrtc:", '  listen: ""', "streams:"];
   for (const [k, v] of Object.entries(streams)) y.push(`  ${k}:`, ...v.map((u) => `    - "${u}"`));
   if (!Object.keys(streams).length) y.push("  {}");
   fs.writeFileSync(file("go2rtc.yaml"), y.join("\n").replace("streams:\n  {}", "streams: {}") + "\n");
@@ -454,18 +455,21 @@ app.post("/api/dispositivos", (req, res) => {
   if (!d.nombre || !d.marca || !d.tipo || !d.ubicacion) return res.status(400).json({ error: "Faltan datos" });
   dispositivos.push(d); save("dispositivos.json", dispositivos);
   if (d.marca === "reolink" || d.marca === "ring") go2rtcArrancar();
+  if (d.tipo === "cerradura" || d.tipo === "portal") homekit();
   leerEstado(d); res.json(d);
 });
 app.put("/api/dispositivos/:id", (req, res) => {
   const i = dispositivos.findIndex((x) => x.id === req.params.id); if (i < 0) return res.status(404).end();
   dispositivos[i] = { ...dispositivos[i], ...limpiar(req.body || {}) }; save("dispositivos.json", dispositivos);
   if (dispositivos[i].marca === "reolink") go2rtcArrancar();
+  homekit();
   leerEstado(dispositivos[i]); res.json(dispositivos[i]);
 });
 app.delete("/api/dispositivos/:id", (req, res) => {
   const d = dispositivos.find((x) => x.id === req.params.id);
   dispositivos = dispositivos.filter((x) => x.id !== req.params.id); save("dispositivos.json", dispositivos); estados.delete(req.params.id);
   if (d?.marca === "reolink" || d?.marca === "ring") go2rtcArrancar();
+  if (d?.tipo === "cerradura" || d?.tipo === "portal") homekit();
   res.json({ ok: true });
 });
 app.put("/api/ubicaciones", (req, res) => {
@@ -520,15 +524,20 @@ app.post("/api/siri/nueva", (req, res) => {
   secretos.voz_token = crypto.randomBytes(18).toString("base64url"); save("secretos.json", secretos); res.json({ token: secretos.voz_token });
 });
 
+/* HomeKit: puerta y portal en la app Casa de Apple (Siri) */
+let hkT = null;
+function homekit() { clearTimeout(hkT); hkT = setTimeout(() => arrancarHomeKit({ dataDir: DATA, secretos, guardar: () => save("secretos.json", secretos), dispositivos, estados, accion, log }), 1500); }
+app.get("/api/homekit", (req, res) => { if (porToken(req)) return res.status(403).end(); res.json(estadoHomeKit()); });
+
 /* vídeo en directo: go2rtc detrás de nuestro PIN */
-const proxy = httpProxy.createProxyServer({ target: "http://127.0.0.1:1984", ws: true });
+const proxy = httpProxy.createProxyServer({ target: "http://127.0.0.1:18984", ws: true });
 proxy.on("error", (e, req, res) => { try { res.writeHead?.(502); res.end?.("Vídeo no disponible"); } catch {} });
 // iPhone/iPad solo aceptan H.265 etiquetado "hvc1"; go2rtc lo marca "hev1" (mismo contenido).
 const hvc1 = (b) => { if (b.includes("moov")) for (let i = b.indexOf("hev1"); i >= 0; i = b.indexOf("hev1", i + 4)) b.write("hvc1", i, "latin1"); return b; };
 app.get("/go2rtc/api/hls/init.mp4", async (req, res) => {
   if (!autenticado(req)) return res.status(401).end();
   try {
-    const r = await fetchT("http://127.0.0.1:1984" + req.originalUrl, {}, 20000);
+    const r = await fetchT("http://127.0.0.1:18984" + req.originalUrl, {}, 20000);
     if (!r.ok) return res.status(r.status).end();
     res.set({ "Content-Type": "video/mp4", "Cache-Control": "no-cache" }).send(hvc1(Buffer.from(await r.arrayBuffer())));
   } catch { res.status(502).end(); }
@@ -544,7 +553,7 @@ server.on("upgrade", (req, socket, head) => {
 server.listen(PORT, () => {
   log(`Mi Casa escuchando en el puerto ${PORT}`);
   if (!opts.pin) log("AVISO: no hay PIN configurado. Ponlo en la pestaña Configuración del complemento.");
-  go2rtcArrancar(); ringConectar(); refrescarTodo();
+  go2rtcArrancar(); ringConectar(); refrescarTodo().finally(() => homekit());
   setInterval(reolinkVigilar, 5000);
   setInterval(nukiHistorial, 60000); nukiHistorial();
   setInterval(() => refrescarTodo().catch(() => {}), 30000);
