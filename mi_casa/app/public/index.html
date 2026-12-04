@@ -245,7 +245,7 @@ function icono(tipo, size) {
 const MARCAS = { nuki: { label: "Nuki", tipo: "cerradura" }, shelly: { label: "Shelly", tipo: "enchufe" }, reolink: { label: "Reolink", tipo: "camara" }, ring: { label: "Ring", tipo: "timbre" } };
 
 /* ---------- estado ---------- */
-const S = { demo: false, ubic: null, tab: "inicio", ubicaciones: [], dispositivos: [], conexiones: {}, eventos: [], visto: 0, avFiltro: "aqui" };
+const S = { persona: null, personas: ["Diego", "Alba"], demo: false, ubic: null, tab: "inicio", ubicaciones: [], dispositivos: [], conexiones: {}, eventos: [], visto: 0, avFiltro: "aqui" };
 try { S.ubic = localStorage.getItem("mc_ubic"); S.visto = Number(localStorage.getItem("mc_visto") || 0); } catch {}
 const ls = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 
@@ -449,6 +449,7 @@ function hojaAjustes() {
   const fila = (ico, n, v, extra = "") => { const [k, t] = est(v); return `<div class="row">${icono(ico)}<span class="t"><b>${n}</b><small class="estado ${k}">${esc(t)}</small></span>${extra}</div>`; };
   const tema = document.documentElement.dataset.theme || "dark";
   abrir(`<h2>Ajustes</h2>
+  <h3 class="sec">Este móvil</h3><div class="card"><div class="row"><span class="t"><b>Es de ${esc(S.persona || "—")}</b><small>Sale en los avisos: "${esc(S.persona || "Diego")} abrió el portal"</small></span><button class="btn ghost" style="flex:none;min-width:0;padding:8px 12px" id="cambiarQuien">Cambiar</button></div></div>
   <h3 class="sec">Apariencia</h3><div class="card"><div class="row"><span class="t"><b>Tema</b></span><div class="seg"><button data-tema="dark" class="${tema === "dark" ? "on" : ""}">Oscuro</button><button data-tema="light" class="${tema === "light" ? "on" : ""}">Claro</button></div></div></div>
   <h3 class="sec">Conexiones</h3><div class="card lista-conex">
     ${fila("cerradura", "Nuki (nube)", c.nuki)}
@@ -487,8 +488,15 @@ async function hojaSiri() {
     <li><b>Obtener contenido de URL</b> igual que arriba, pero en el JSON pon <b>texto</b> = <i>abre el portal</i> (escrito) y añade un campo <b>Booleano</b> <b>directo</b> = <b>Verdadero</b>.</li>
     <li><b>Obtener valor del diccionario</b> → <b>respuesta</b> y <b>Leer texto</b>.</li>
   </ol></div>
+  <p class="note"><b>Atajos de Alba:</b> en su iPhone, en el JSON añade también un campo de texto <b>quien</b> = <b>Alba</b>, para que los avisos digan "Alba abrió…". Sin ese campo se apunta a ${esc(S.personas[0] || "Diego")}.</p>
   <p class="note">Para abrir la puerta o el portal, Siri te preguntará "¿Abro…?". Vuelve a decir <b>"Oye Siri, Casa"</b> y contesta <b>"sí"</b> (tienes 1 minuto). Fuera de casa hace falta tener Tailscale activado en el iPhone.</p>
   <div class="btns"><button class="btn ghost" id="siriNueva" data-conf="Otra vez: el atajo viejo dejará de funcionar">Cambiar la llave</button><button class="btn" data-close>Hecho</button></div>`);
+}
+function hojaQuien() {
+  abrir(`<h2>👋 ¿Quién eres?</h2><p class="note">Así los avisos dirán quién ha abierto la puerta o el portal desde este móvil.</p>
+  <div class="tiles">${S.personas.map((p) => `<button class="tile${p === S.persona ? " on" : ""}" data-persona="${esc(p)}"><span class="e">${p === "Alba" ? "👩" : "🧔"}</span>${esc(p)}</button>`).join("")}</div>
+  <label class="f">Otra persona<input id="otraP" maxlength="30" placeholder="Nombre"></label>
+  <div class="btns"><button class="btn ghost" id="otraOk">Soy otra persona</button></div>`);
 }
 function hojaRing(pide2fa, msg) {
   abrir(`<h2>${icono("timbre")} Conectar Ring</h2>
@@ -550,6 +558,13 @@ document.addEventListener("click", async (ev) => {
   // ajustes
   if (t.id === "ringCon") return hojaRing(false);
   if (t.id === "siriCfg") return hojaSiri();
+  if (t.id === "cambiarQuien") return hojaQuien();
+  if (ds.persona || t.id === "otraOk") {
+    const p = ds.persona || $("#otraP").value.trim(); if (!p) return;
+    const r = await api("/api/yo", { method: "POST", body: { persona: p } }).catch(() => null);
+    if (r) { S.persona = p; if (!S.personas.includes(p)) S.personas.push(p); toast(`Hola, ${p} 👋`); cerrarHoja(); }
+    return;
+  }
   if (ds.copiar) { try { await navigator.clipboard.writeText(ds.copiar); toast("Copiado"); } catch { toast("Mantén pulsado el texto para copiarlo"); } return; }
   if (t.id === "siriNueva") { if (!confirmar(t)) return; if (!S.demo) await api("/api/siri/nueva", { method: "POST" }); return hojaSiri(); }
   if (t.id === "ringSalir") { await api("/api/ring/salir", { method: "POST" }); await refrescar(); hojaAjustes(); return; }
@@ -594,7 +609,7 @@ function mostrarPin(msg = "") {
     const k = b.dataset.k; v = k === "⌫" ? v.slice(0, -1) : (v + k).slice(0, 8); dots();
     if (v.length >= 4) {
       const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ pin: v }) });
-      if (r.ok) { el.remove(); arrancar(); return; }
+      if (r.ok) { el.remove(); S.persona = null; arrancar(); return; }
       if (v.length >= 8 || r.status === 429) { const j = await r.json().catch(() => ({})); el.querySelector(".msg").textContent = j.error || "PIN incorrecto"; el.querySelector(".dots").classList.add("shake"); setTimeout(() => el.querySelector(".dots").classList.remove("shake"), 400); v = ""; dots(); }
     }
   }, true);
@@ -624,8 +639,10 @@ async function arrancar() {
     if (!r.ok || !(r.headers.get("content-type") || "").includes("json")) throw 0;
     const s = await r.json();
     if (!s.ok) return mostrarPin();
+    S.persona = s.persona; S.personas = s.personas || S.personas;
   } catch { S.demo = true; }
   await refrescar(); pintar(); bucle();
+  if (!S.demo && !S.persona) hojaQuien();
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 

@@ -32,7 +32,8 @@ let ubicaciones = load("ubicaciones.json", [
   { id: "carino", nombre: "Cariño", emoji: "🏢" },
 ]);
 let dispositivos = load("dispositivos.json", []);
-let eventos = load("eventos.json", []);
+let personas = load("personas.json", ["Diego", "Alba"]);
+let eventos = load("eventos.json", []).filter((e) => !/^Nuki Web/i.test(e.texto || "")); // limpia los avisos viejos de "Nuki Web ()"
 let sesiones = load("sesiones.json", {});
 let secretos = load("secretos.json", {}); // token de Ring (se renueva solo) y llave de Siri
 if (!secretos.voz_token) { secretos.voz_token = crypto.randomBytes(18).toString("base64url"); save("secretos.json", secretos); }
@@ -189,8 +190,9 @@ async function nukiHistorial() {
       for (const l of logs.reverse()) {
         const t = Date.parse(l.date); if (!(t > ult)) continue; max = Math.max(max, t);
         if (!ult) continue; // primera lectura: no llenar avisos con lo antiguo
-        const acc = { 1: "abrió", 2: "cerró", 3: "abrió el pestillo de", 4: "cerró (lock'n'go)", 5: "cerró (lock'n'go)" }[l.action] || "usó";
-        evento({ tipo: "cerradura", disp: d.id, ubic: d.ubicacion, texto: `${l.name || "Alguien"} ${acc} ${d.nombre}`, ts: t });
+        if (/nuki web/i.test(l.name || "")) continue; // ya lo apunta Mi Casa con el nombre de quien lo hizo
+        const acc = { 1: "abrió", 2: "cerró", 3: "abrió el pestillo de", 4: "cerró", 5: "cerró" }[l.action] || "usó";
+        evento({ tipo: "cerradura", disp: d.id, ubic: d.ubicacion, texto: `${personaDeNuki(l.name)} ${acc} ${conArticulo(d.nombre)}`, ts: t });
       }
       if (max !== ult) { nukiVisto[d.id] = max; save("nuki-visto.json", nukiVisto); }
     } catch (e) { /* sin conexión: se reintenta */ }
@@ -328,12 +330,27 @@ async function refrescarTodo() {
   for (const d of dispositivos.filter((d) => d.marca === "shelly" && d.conexion === "nube")) await leerEstado(d);
 }
 
-async function accion(d, a, v) {
+function conArticulo(nombre) {
+  const n = nombre.charAt(0).toLowerCase() + nombre.slice(1), w = n.split(" ")[0];
+  if (/^(puerta|persiana|luz|estufa|depuradora|cámara|camara|cerradura|bomba|piscina|calefacción)$/.test(w)) return "la " + n;
+  if (/^(luces|bombas|persianas|cámaras)$/.test(w)) return "las " + n;
+  if (/^(portal|portón|enchufe|timbre|termo|garaje|riego|jacuzzi)$/.test(w)) return "el " + n;
+  return n;
+}
+function textoAccion(quien, d, a) {
+  const v = d.tipo === "portal" ? "abrió" : { abrir: d.tipo === "persiana" ? "subió" : "abrió", cerrar: d.tipo === "persiana" ? "bajó" : "cerró", pestillo: "abrió el pestillo de", encender: "encendió", apagar: "apagó", alternar: "encendió o apagó", parar: "paró", posicion: "movió" }[a] || "usó";
+  return `${quien || "Alguien"} ${v} ${conArticulo(d.nombre)}`;
+}
+// nombre de Nuki → persona (si el nombre contiene solo una de las personas)
+function personaDeNuki(nombre) {
+  const n = (nombre || "").toLowerCase(), m = personas.filter((p) => n.includes(p.toLowerCase()));
+  return m.length === 1 ? m[0] : (nombre || "Alguien");
+}
+async function accion(d, a, v, quien) {
   if (d.marca === "shelly") await (d.conexion === "nube" ? shellyCloudAccion(d, a, v) : shellyLocalAccion(d, a, v));
   else if (d.marca === "nuki") await nukiAccion(d, a);
   else throw new Error("Este dispositivo no tiene acciones");
-  const txt = { abrir: "Abriste", cerrar: "Cerraste", pestillo: "Abriste el pestillo de", encender: "Encendiste", apagar: "Apagaste", alternar: "Cambiaste", parar: "Paraste", posicion: "Moviste" }[a] || "Usaste";
-  if (d.marca !== "nuki") evento({ tipo: "accion", disp: d.id, ubic: d.ubicacion, texto: `${txt} ${d.nombre}` });
+  evento({ tipo: d.tipo === "cerradura" ? "cerradura" : "accion", disp: d.id, ubic: d.ubicacion, texto: textoAccion(quien, d, a) });
   setTimeout(() => leerEstado(d), 1500);
 }
 
@@ -349,7 +366,8 @@ app.disable("x-powered-by");
 app.use(express.json({ limit: "200kb" }));
 app.use(express.static(path.join(__dirname, "public"), { index: "index.html", maxAge: 0 }));
 
-app.get("/api/sesion", (req, res) => res.json({ ok: autenticado(req), conPin: !!opts.pin }));
+const quienEs = (req) => { const t = cookie(req, "mc"); return (t && sesiones[t]?.persona) || null; };
+app.get("/api/sesion", (req, res) => res.json({ ok: autenticado(req), conPin: !!opts.pin, persona: quienEs(req), personas }));
 app.post("/api/login", (req, res) => {
   if (Date.now() < intentos.hasta) return res.status(429).json({ error: "Demasiados intentos. Espera unos minutos." });
   if (!opts.pin || String(req.body?.pin || "") === String(opts.pin)) {
@@ -365,6 +383,14 @@ app.post("/api/salir", (req, res) => { const t = cookie(req, "mc"); if (t) { del
 
 app.use("/api", (req, res, next) => autenticado(req) ? next() : res.status(401).json({ error: "Entra con tu PIN" }));
 
+app.post("/api/yo", (req, res) => {
+  const t = cookie(req, "mc"), p = String(req.body?.persona || "").trim().slice(0, 30);
+  if (!p) return res.status(400).end();
+  if (!personas.includes(p)) { personas.push(p); save("personas.json", personas); }
+  if (t && sesiones[t]) { sesiones[t].persona = p; save("sesiones.json", sesiones); }
+  else if (!opts.pin) { const n = crypto.randomBytes(24).toString("hex"); sesiones[n] = { creada: Date.now(), persona: p }; save("sesiones.json", sesiones); res.setHeader("Set-Cookie", `mc=${n}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${60 * 60 * 24 * 365}`); }
+  res.json({ ok: true, persona: p });
+});
 app.get("/api/estado", async (req, res) => {
   // devuelve lo último leído; si es viejo, refresca en segundo plano
   const viejo = dispositivos.some((d) => !estados.has(d.id) || Date.now() - estados.get(d.id).t > 8000);
@@ -385,7 +411,7 @@ app.get("/api/eventos", (req, res) => res.json(eventos.slice(0, Number(req.query
 app.post("/api/accion", async (req, res) => {
   const d = dispositivos.find((x) => x.id === req.body?.id);
   if (!d) return res.status(404).json({ error: "No existe ese dispositivo" });
-  try { await accion(d, req.body.accion, req.body.valor); res.json({ ok: true }); }
+  try { await accion(d, req.body.accion, req.body.valor, quienEs(req)); res.json({ ok: true }); }
   catch (e) { res.status(502).json({ error: e.message }); }
 });
 
@@ -453,14 +479,15 @@ app.post("/api/ring/login", async (req, res) => {
 app.post("/api/ring/salir", (req, res) => { delete secretos.ring_token; save("secretos.json", secretos); ring = { api: null, camaras: new Map(), estado: "sin conectar", pendiente: null }; res.json({ ok: true }); });
 
 /* voz: el atajo "Casa" de Siri manda aquí lo que dices */
-async function ejecutarVoz(acciones) {
+async function ejecutarVoz(acciones, quien) {
   const ok = [], mal = [];
-  for (const x of acciones) { try { await accion(x.d, x.accion); ok.push(x); } catch { mal.push(x.d.nombre); } }
+  for (const x of acciones) { try { await accion(x.d, x.accion, null, quien); ok.push(x); } catch { mal.push(x.d.nombre); } }
   return [ok.length ? hecho(ok) : "", mal.length ? `No he podido con ${mal.join(" ni con ")}, no responde` : ""].filter(Boolean).join(". ");
 }
 const pendientes = new Map(); let ultimoPendiente = null; // código -> {acciones, hasta}
 app.post("/api/voz", async (req, res) => {
   let { texto = "", confirmar } = req.body || {};
+  const quien = personas.find((p) => p.toLowerCase() === String(req.body?.quien || "").toLowerCase()) || quienEs(req) || personas[0];
   // si contestas "sí" en una segunda orden (atajo sencillo), vale como confirmación
   if (!confirmar && ultimoPendiente && pendientes.has(ultimoPendiente) && texto.trim().split(/\s+/).length <= 3 && esSi(texto)) confirmar = ultimoPendiente;
   try {
@@ -468,19 +495,19 @@ app.post("/api/voz", async (req, res) => {
       const p = pendientes.get(confirmar); pendientes.delete(confirmar);
       if (!p || Date.now() > p.hasta) return res.json({ respuesta: "Se ha pasado el tiempo. Vuelve a pedírmelo." });
       if (!esSi(texto)) return res.json({ respuesta: "Vale, no hago nada." });
-      return res.json({ respuesta: await ejecutarVoz(p.acciones) });
+      return res.json({ respuesta: await ejecutarVoz(p.acciones, p.quien || quien) });
     }
     if (dispositivos.some((d) => !estados.has(d.id))) await refrescarTodo();
     const r = interpretar(texto, dispositivos, estados, ubicaciones);
     log("voz:", JSON.stringify(texto), "→", r.pregunta || r.respuesta);
     // atajos fijos ("Oye Siri, abre el portal"): la propia frase ya es la confirmación
-    if (r.pregunta && req.body?.directo === true) return res.json({ respuesta: await ejecutarVoz(r.acciones) });
+    if (r.pregunta && req.body?.directo === true) return res.json({ respuesta: await ejecutarVoz(r.acciones, quien) });
     if (r.pregunta) {
       const c = crypto.randomBytes(6).toString("hex");
-      pendientes.set(c, { acciones: r.acciones, hasta: Date.now() + 60000 }); ultimoPendiente = c;
+      pendientes.set(c, { acciones: r.acciones, hasta: Date.now() + 60000, quien }); ultimoPendiente = c;
       return res.json({ respuesta: r.pregunta, confirmar: c });
     }
-    res.json({ respuesta: r.acciones ? await ejecutarVoz(r.acciones) : r.respuesta });
+    res.json({ respuesta: r.acciones ? await ejecutarVoz(r.acciones, quien) : r.respuesta });
   } catch (e) { res.json({ respuesta: "No he podido hacerlo: " + e.message }); }
 });
 app.get("/api/siri", (req, res) => {
