@@ -154,7 +154,7 @@ function directo() {
   if (!P.timbre) return;
   const viejo = $("#cam iframe"); if (viejo) viejo.remove();
   const f = document.createElement("iframe");
-  f.src = `/visor.html?src=${encodeURIComponent(P.timbre.id)}&codec=h264&panel=1`;
+  f.src = `/visor.html?src=${encodeURIComponent(P.timbre.id)}&panel=1`;
   f.allow = "autoplay; fullscreen";
   $("#cam").appendChild(f);
   ultimoT = 0; quieto = 0; arranque = Date.now();

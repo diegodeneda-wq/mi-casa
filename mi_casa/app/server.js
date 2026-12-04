@@ -319,7 +319,8 @@ function ringDescubrir() {
    ESTUFA — por la conexión que ya tiene Home Assistant (Agua IOT / Bronpi)
    Mi Casa solo la usa por dentro; no hace falta abrir Home Assistant.
    ================================================================ */
-const HA_TOKEN = process.env.SUPERVISOR_TOKEN || "";
+// el token lo da el Supervisor; con s6 a veces solo está en este fichero
+const HA_TOKEN = process.env.SUPERVISOR_TOKEN || process.env.HASSIO_TOKEN || (() => { for (const f of ["/run/s6/container_environment/SUPERVISOR_TOKEN", "/var/run/s6/container_environment/SUPERVISOR_TOKEN"]) { try { return fs.readFileSync(f, "utf8").trim(); } catch {} } return ""; })();
 const HA_BASES = ["http://supervisor/core/api", "http://172.30.32.2/core/api"];
 let haBase = null;
 async function ha(ruta, body) {
@@ -354,11 +355,12 @@ async function estufaAccion(d, a, v) {
 }
 // la primera vez, añadir la estufa sola si Home Assistant ya la tiene
 async function estufaAutoAlta() {
-  if (!HA_TOKEN || dispositivos.some((d) => d.marca === "ha")) return;
+  if (!HA_TOKEN) return log("Estufa: sin permiso de Home Assistant");
+  if (dispositivos.some((d) => d.marca === "ha")) return;
   try {
     const todos = await ha("/states");
     const cl = todos.find((e) => e.entity_id.startsWith("climate.") && todos.some((x) => x.entity_id === `sensor.${e.entity_id.slice(8)}_smoke_temperature`));
-    if (!cl) return;
+    if (!cl) return log(`Estufa: no encontrada (${todos.length} entidades)`);
     dispositivos.push({ id: crypto.randomUUID().slice(0, 8), nombre: "Estufa", tipo: "estufa", marca: "ha", haBase: cl.entity_id.slice(8), ubicacion: ubicaciones[0]?.id || "casa" });
     save("dispositivos.json", dispositivos); log("Estufa añadida:", cl.entity_id);
   } catch (e) { log("Estufa:", e.message); }
