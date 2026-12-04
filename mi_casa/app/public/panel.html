@@ -26,6 +26,8 @@ body{background:radial-gradient(90% 70% at 100% 0%,rgba(47,224,183,.10) 0%,rgba(
 .chip{background:rgba(0,0,0,.55);backdrop-filter:blur(6px);color:#fff;font-weight:700;font-size:14px;padding:6px 12px;border-radius:99px;display:flex;align-items:center;gap:6px}
 .chip i{width:9px;height:9px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 0 0 rgba(255,77,77,.6);animation:latido 1.6s infinite}
 @keyframes latido{70%{box-shadow:0 0 0 8px rgba(255,77,77,0)}100%{box-shadow:0 0 0 0 rgba(255,77,77,0)}}
+.vivo{position:absolute;right:14px;bottom:14px;z-index:3;font:inherit;font-weight:800;font-size:17px;border:0;border-radius:14px;padding:12px 18px;background:var(--accent);color:var(--accent-ink);cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+.vivo.on{background:var(--surface2);color:var(--ink);border:1px solid var(--line)}
 .cam .sin{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:16px;text-align:center;padding:20px}
 
 /* columna derecha */
@@ -77,6 +79,7 @@ body.llaman .aviso{display:flex}
 <div class="panel">
   <div class="cam" id="cam">
     <div class="et"><span class="chip" id="camNom">Timbre</span></div>
+    <button class="vivo" id="vivo">▶ Ver en directo</button>
     <div class="sin" id="sin">Cargando la foto del timbre…</div>
   </div>
   <div class="lado">
@@ -140,12 +143,12 @@ function pintar() {
     let est = "", c = "";
     const pos = posicion(d); // "abierta" | "cerrada" | null
     if (s.online === false) { est = "Sin conexión"; c = "mal"; }
-    else if (pos === "abierta") { est = d.tipo === "portal" ? "Abierto" : (s.texto && !/cerrad/i.test(s.texto) ? s.texto : "Abierta"); c = "amar"; }
+    else if (pos === "abierta") { est = d.tipo === "portal" ? "Abierto" : (s.texto && !/cerrad/i.test(s.texto) ? s.texto : "Abierta"); c = "mal"; }
     else if (pos === "cerrada") { est = d.tipo === "portal" ? "Cerrado" : "Cerrada"; c = "ok"; }
     const abrir = d.tipo === "portal" ? `data-act="encender" data-txt="Abriendo el portal…"` : `data-act="pestillo" data-txt="Abriendo la puerta…"`;
     const cerrar = d.tipo === "portal" ? `data-act="encender" data-valor="cerrar" data-txt="Cerrando el portal…"` : `data-act="cerrar" data-txt="Cerrando la puerta…"`;
-    const cA = pos === "abierta" ? "sol" : "g", cC = pos === "cerrada" ? "ver" : "g";
-    return `<div class="acc ${pos || ""}" style="margin-bottom:8px"><div class="cab"><b>${esc(d.nombre)}</b><span class="${c}">${esc(est)}</span></div>
+    const cA = "", cC = "g"; // colores de siempre: Abrir verde, Cerrar gris
+    return `<div class="acc" style="margin-bottom:8px"><div class="cab"><b>${esc(d.nombre)}</b><span class="${c}">${esc(est)}</span></div>
       <div class="btns"><button class="btn ${cA}" ${abrir} data-pos="abierta" data-id="${esc(d.id)}">Abrir</button><button class="btn ${cC}" ${cerrar} data-pos="cerrada" data-id="${esc(d.id)}">Cerrar</button></div></div>`;
   }).join("");
   const aps = P.disp.filter((d) => d.marca === "shelly" && d.tipo !== "portal" && d.tipo !== "persiana");
@@ -174,7 +177,7 @@ function foto() {
   if (!img) { img = document.createElement("img"); img.className = "foto"; img.alt = ""; img.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:contain"; $("#cam").appendChild(img);
     img.onload = () => { $("#sin").style.display = "none"; }; }
   const n = new Image(); n.onload = () => { img.src = n.src; $("#sin").style.display = "none"; }; n.src = `/api/foto/${encodeURIComponent(P.timbre.id)}?t=${Date.now()}`;
-  $("#camNom").innerHTML = `${esc(P.timbre.nombre)} · toca para ver en directo`;
+  $("#camNom").innerHTML = `${esc(P.timbre.nombre)} · foto`; $("#vivo").textContent = "▶ Ver en directo"; $("#vivo").classList.remove("on");
 }
 function directo(min = 2) {
   if (!P.timbre) return;
@@ -183,12 +186,12 @@ function directo(min = 2) {
   f.src = `/visor.html?src=${encodeURIComponent(P.timbre.id)}&codec=h264&panel=1`;
   f.allow = "autoplay; fullscreen";
   $("#cam").appendChild(f);
-  $("#camNom").innerHTML = `<i></i> ${esc(P.timbre.nombre)} · en directo`;
+  $("#camNom").innerHTML = `<i></i> ${esc(P.timbre.nombre)} · en directo`; $("#vivo").textContent = "■ Cortar directo"; $("#vivo").classList.add("on");
   ultimoT = 0; quieto = 0; arranque = Date.now();
   clearTimeout(finDirecto); finDirecto = setTimeout(cortarDirecto, min * 60000);
 }
 function cortarDirecto() { const f = $("#cam iframe"); if (f) f.remove(); clearTimeout(finDirecto); foto(); }
-$("#cam").addEventListener("click", () => { enDirecto() ? cortarDirecto() : directo(2); });
+$("#vivo").addEventListener("click", (e) => { e.stopPropagation(); enDirecto() ? cortarDirecto() : directo(2); });
 setInterval(() => { if (!enDirecto()) foto(); }, 30000);
 setInterval(() => {
   const f = $("#cam iframe"); if (!f) return;
@@ -232,7 +235,6 @@ function llaman(ev) {
   try { if (F) { F.turnScreenOn(); F.bringToForeground(); } } catch {}
   brillo(true);
   sonar(3);
-  if (!ev?.prueba) setTimeout(() => directo(3), 4000);
   clearTimeout(finLlamada); finLlamada = setTimeout(colgar, 3 * 60000);
   refrescar();
 }
@@ -271,7 +273,6 @@ document.addEventListener("pointerdown", () => {
 /* ---------- botones ---------- */
 document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-act]"); if (!b) return;
-  if (b.dataset.pos) { pulsado[b.dataset.id] = { pos: b.dataset.pos, hasta: Date.now() + (b.dataset.pos === "abierta" ? 12000 : 20000) }; pintar(); }
   b.classList.add("wait");
   try { await api("/api/accion", { method: "POST", body: { id: b.dataset.id, accion: b.dataset.act, valor: b.dataset.valor } }); toast(b.dataset.txt || "Hecho"); setTimeout(refrescar, 1800); setTimeout(refrescar, 5000); }
   catch (e) { if (e.message !== "PIN") toast("No se pudo: " + e.message, 4000); }
