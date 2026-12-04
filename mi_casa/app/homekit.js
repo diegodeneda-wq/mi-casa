@@ -3,9 +3,20 @@
 import hap from "hap-nodejs";
 import path from "node:path";
 import crypto from "node:crypto";
+import os from "node:os";
 
 const { Bridge, Accessory, Service, Characteristic, uuid, Categories, HAPStorage, MDNSAdvertiser } = hap;
-let puente = null, reloj = null, infoPin = null;
+let puente = null, reloj = null, infoPin = null, interfaz = null;
+// Solo la red de casa (en el Green, "end0"); fuera las redes internas de Docker/HA
+function redDeCasa() {
+  const malas = /^(lo|docker|hassio|veth|br-|tailscale|tun|wg)/;
+  for (const [n, as] of Object.entries(os.networkInterfaces())) {
+    if (malas.test(n)) continue;
+    const v4 = (as || []).find((a) => a.family === "IPv4" && !a.internal && !/^172\.(1[7-9]|2\d|3[0-1])\./.test(a.address));
+    if (v4) return { nombre: n, ip: v4.address };
+  }
+  return null;
+}
 
 export function datosHomeKit(secretos, guardar) {
   if (!secretos.hk_mac) secretos.hk_mac = [...crypto.randomBytes(6)].map((b, i) => (i === 0 ? (b & 0xfe) | 0x02 : b).toString(16).padStart(2, "0")).join(":").toUpperCase();
@@ -21,7 +32,7 @@ export function datosHomeKit(secretos, guardar) {
 export function estadoHomeKit() {
   let emparejado = false;
   try { emparejado = !!(puente && puente._accessoryInfo && puente._accessoryInfo.paired()); } catch {}
-  return { activo: !!puente, emparejado, pin: infoPin };
+  return { activo: !!puente, emparejado, pin: infoPin, red: interfaz };
 }
 
 export async function arrancarHomeKit({ dataDir, secretos, guardar, dispositivos, estados, accion, log }) {
@@ -68,7 +79,9 @@ export async function arrancarHomeKit({ dataDir, secretos, guardar, dispositivos
       }
       puente.addBridgedAccessory(acc);
     }
-    await puente.publish({ username: mac, pincode: pin, port: 51827, category: Categories.BRIDGE, advertiser: MDNSAdvertiser.CIAO });
+    interfaz = redDeCasa();
+    await puente.publish({ username: mac, pincode: pin, port: 51827, category: Categories.BRIDGE, advertiser: MDNSAdvertiser.CIAO, ...(interfaz ? { bind: interfaz.nombre } : {}) });
+    log("HomeKit anunciado en", interfaz ? `${interfaz.nombre} (${interfaz.ip})` : "todas las redes");
     reloj = setInterval(() => actualizadores.forEach((f) => { try { f(); } catch {} }), 10000);
     log(`HomeKit listo (${dispositivos.filter((x) => x.tipo === "cerradura" || x.tipo === "portal").length} accesorios)`);
   } catch (e) { log("HomeKit:", e.message); puente = null; }
