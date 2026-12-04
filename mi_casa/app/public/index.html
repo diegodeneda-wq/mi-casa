@@ -390,9 +390,9 @@ function vigilarDirecto(d) {
   setTimeout(() => {
     if (!ifr.isConnected) return;
     let ok = false;
-    try { const v = ifr.contentDocument.querySelector("video"); ok = !!(v && v.readyState >= 2 && v.videoWidth > 0); } catch {}
+    try { const v = ifr.contentDocument.querySelector("video"); ok = !!(v && v.readyState >= 2 && v.videoWidth > 200); } catch {}
     if (!ok) ifr.outerHTML = foto;
-  }, 20000);
+  }, 32000);
 }
 function hojaDispositivo(id) {
   const d = S.dispositivos.find((x) => x.id === id); if (!d) return;
@@ -400,7 +400,7 @@ function hojaDispositivo(id) {
   let ctl = "";
   if (d.tipo === "camara" || d.tipo === "timbre") {
     ctl = (d.marca === "reolink" || d.marca === "ring") && !S.demo
-      ? `<iframe class="live" src="/go2rtc/stream.html?src=${encodeURIComponent(d.id)}&mode=mse" allow="autoplay; fullscreen"></iframe>${d.marca === "reolink" ? `<div class="btns"><button class="btn ghost" data-hd="${esc(d.id)}">Ver en alta calidad</button></div>` : '<p class="note">Las Ring tardan unos segundos en arrancar el directo. Si es de batería, el directo la gasta: ciérralo cuando termines.</p>'}`
+      ? `<iframe class="live" src="/visor.html?src=${encodeURIComponent(d.id)}${d.marca === "reolink" ? "&codec=h264" : ""}" allow="autoplay; fullscreen"></iframe>${d.marca === "reolink" ? `<div class="btns"><button class="btn ghost" data-hd="${esc(d.id)}">Ver en alta calidad</button></div>` : '<p class="note">Las Ring tardan unos segundos en arrancar el directo. Si es de batería, el directo la gasta: ciérralo cuando termines.</p>'}`
       : `<img class="foto" src="${S.demo ? fotoDemo(d) : `/api/foto/${d.id}?t=${Date.now()}`}" alt=""><div class="btns"><button class="btn ghost" data-refoto="${esc(d.id)}">Actualizar foto</button></div>`;
   } else if (d.tipo === "cerradura" || d.tipo === "portal") ctl = tarjetaAcceso(d);
   else if (d.tipo === "persiana") ctl = `<div class="btns"><button class="btn" data-act="abrir" data-id="${esc(d.id)}">▲ Subir</button><button class="btn ghost" data-act="parar" data-id="${esc(d.id)}">■ Parar</button><button class="btn" data-act="cerrar" data-id="${esc(d.id)}">▼ Bajar</button></div>
@@ -550,7 +550,7 @@ document.addEventListener("click", async (ev) => {
   if (ds.borrar) { if (!confirmar(t)) return; await api(`/api/dispositivos/${ds.borrar}`, { method: "DELETE" }); cerrarHoja(); toast("Borrado"); refrescar(); return; }
   if (ds.guardaredit) { const b = { nombre: $("#enom").value, ubicacion: $("#eubic").value, tipo: $("#etipo").value }; if ($("#eip")) b.ip = $("#eip").value; await api(`/api/dispositivos/${ds.guardaredit}`, { method: "PUT", body: b }); cerrarHoja(); toast("Guardado"); refrescar(); return; }
   if (ds.reintentar) { ev.preventDefault(); hojaDispositivo(ds.reintentar); return; }
-  if (ds.hd) { $(".live").src = `/go2rtc/stream.html?src=${encodeURIComponent(ds.hd)}_hd&mode=mse`; t.remove(); return; }
+  if (ds.hd) { $(".live").src = `/visor.html?src=${encodeURIComponent(ds.hd)}_hd`; t.remove(); return; }
   if (ds.refoto) { const im = $(".foto"); im.src = S.demo ? fotoDemo(S.dispositivos.find((x) => x.id === ds.refoto)) : `/api/foto/${ds.refoto}?t=${Date.now()}`; return; }
   if (ds.tema) { tema(ds.tema); hojaAjustes(); return; }
   // asistente
