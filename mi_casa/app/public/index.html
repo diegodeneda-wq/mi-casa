@@ -110,6 +110,8 @@ h3.sec a{color:var(--accent);text-transform:none;letter-spacing:0;font-size:13px
 .btn{flex:1;min-width:90px;border:0;border-radius:14px;padding:13px 12px;font-weight:700;background:var(--grad);color:#0F2A2A;font-size:15px}
 :root[data-theme="light"] .btn{color:#fff}
 .btn.ghost{background:var(--surface2);color:var(--ink);border:1px solid var(--line)}
+.btn.sol{background:#FFD65A;color:#2a2200} .btn.ver{background:var(--grad);color:#0F2A2A}
+.acc.abierta{border-color:#FFD65A!important}
 .btn.danger{background:var(--surface2);color:var(--bad);border:1px solid var(--line)}
 .btn.warn{background:linear-gradient(135deg,#F2A13C,#F4876A);color:#fff}
 .btn:disabled{opacity:.5}
@@ -344,12 +346,21 @@ function vAccesos() {
   if (!as.length) return `<div class="card"><div class="nada">No hay cerraduras ni portales en ${esc(ubicDe(S.ubic).nombre)}.</div></div>`;
   return as.map((d) => tarjetaAcceso(d)).join("");
 }
+// abierta/cerrada (lo recién pulsado manda unos segundos; el portal se guía por el último aviso)
+const pulsado = {};
+function posicion(d) {
+  const p = pulsado[d.id]; if (p && Date.now() < p.hasta) return p.pos;
+  if (d.tipo === "cerradura") return d.estado?.online === false || d.estado?.cerrada == null ? null : d.estado.cerrada ? "cerrada" : "abierta";
+  const e = S.eventos.find((x) => x.disp === d.id && /abrió|cerró/.test(x.texto || ""));
+  return e ? (/cerró/.test(e.texto) ? "cerrada" : "abierta") : null;
+}
 function tarjetaAcceso(d) {
   const s = d.estado || {};
-  if (d.tipo === "portal") return `<div class="acc"><div class="top">${icono("portal")}<div class="t"><b>${esc(d.nombre)}</b><small>${s.online === false ? "Sin conexión" : "Listo"}</small></div></div><div class="btns"><button class="btn" data-act="encender" data-id="${esc(d.id)}" data-txt="Abriendo el portal…">Abrir</button><button class="btn ghost" data-act="encender" data-valor="cerrar" data-id="${esc(d.id)}" data-txt="Cerrando el portal…">Cerrar</button></div></div>`;
+  const pos = posicion(d), cA = pos === "abierta" ? "sol" : "ghost", cC = pos === "cerrada" ? "ver" : "ghost";
+  if (d.tipo === "portal") return `<div class="acc ${pos || ""}"><div class="top">${icono("portal")}<div class="t"><b>${esc(d.nombre)}</b><small>${s.online === false ? "Sin conexión" : pos === "abierta" ? "Abierto" : pos === "cerrada" ? "Cerrado" : "Listo"}</small></div></div><div class="btns"><button class="btn ${cA}" data-pos="abierta" data-act="encender" data-id="${esc(d.id)}" data-txt="Abriendo el portal…">Abrir</button><button class="btn ${cC}" data-pos="cerrada" data-act="encender" data-valor="cerrar" data-id="${esc(d.id)}" data-txt="Cerrando el portal…">Cerrar</button></div></div>`;
   const ok = s.cerrada === true;
-  return `<div class="acc"><div class="top">${icono("cerradura")}<div class="t"><b>${esc(d.nombre)}</b><span class="est ${s.online === false ? "mal" : ok ? "ok" : "mal"}">${esc(s.online === false ? "Sin conexión" : s.texto || "—")}</span><small>${s.puerta ? `Puerta ${s.puerta} · ` : ""}${s.bateria != null ? `Batería ${s.bateria} %` : ""}${s.bateriaBaja ? " ⚠️ cambiar pronto" : ""}</small></div></div>
-  <div class="btns"><button class="btn" data-act="pestillo" data-id="${esc(d.id)}" data-txt="Abriendo la puerta…">Abrir</button><button class="btn ghost" data-act="cerrar" data-id="${esc(d.id)}" data-txt="Cerrando la puerta…">Cerrar</button></div></div>`;
+  return `<div class="acc ${pos || ""}"><div class="top">${icono("cerradura")}<div class="t"><b>${esc(d.nombre)}</b><span class="est ${s.online === false ? "mal" : ok ? "ok" : "mal"}">${esc(s.online === false ? "Sin conexión" : s.texto || "—")}</span><small>${s.puerta ? `Puerta ${s.puerta} · ` : ""}${s.bateria != null ? `Batería ${s.bateria} %` : ""}${s.bateriaBaja ? " ⚠️ cambiar pronto" : ""}</small></div></div>
+  <div class="btns"><button class="btn ${cA}" data-pos="abierta" data-act="pestillo" data-id="${esc(d.id)}" data-txt="Abriendo la puerta…">Abrir</button><button class="btn ${cC}" data-pos="cerrada" data-act="cerrar" data-id="${esc(d.id)}" data-txt="Cerrando la puerta…">Cerrar</button></div></div>`;
 }
 
 function vEnergia() {
@@ -566,6 +577,7 @@ document.addEventListener("click", async (ev) => {
   if (ds.avf) { S.avFiltro = ds.avf; pintar(); return; }
   if (ds.d) { hojaDispositivo(ds.d); return; }
   if (ds.add !== undefined) { asistente(1); return; }
+  if (ds.act && ds.pos) { pulsado[ds.id] = { pos: ds.pos, hasta: Date.now() + (ds.pos === "abierta" ? 12000 : 20000) }; t.parentElement.querySelectorAll("[data-pos]").forEach((b) => { b.classList.remove("sol", "ver"); b.classList.add("ghost"); }); t.classList.remove("ghost"); t.classList.add(ds.pos === "abierta" ? "sol" : "ver"); }
   if (ds.act) { if (!confirmar(t)) return; if (t.classList.contains("tog")) t.classList.toggle("on"); hacer(ds.id, ds.act, ds.valor || null, t); return; }
   if (ds.edit) { hojaEditar(ds.edit); return; }
   if (ds.borrar) { if (!confirmar(t)) return; await api(`/api/dispositivos/${ds.borrar}`, { method: "DELETE" }); toast("Borrado"); await refrescar(); hojaAjustes(); return; }
