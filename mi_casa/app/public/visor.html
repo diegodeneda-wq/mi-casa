@@ -20,7 +20,11 @@ import { VideoRTC } from "/go2rtc/video-rtc.js";
 if (!customElements.get("visor-stream")) customElements.define("visor-stream", class extends VideoRTC {});
 const q = new URLSearchParams(location.search), src = q.get("src") || "";
 const MS = window.ManagedMediaSource || window.MediaSource;
-const puede = (c) => { try { return !!MS && MS.isTypeSupported(`video/mp4; codecs="${c}"`); } catch { return false; } };
+// iPhone/iPad: el vídeo H.265 entra por HLS nativo de Apple; en el resto, por MSE
+const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const MODO = q.get("modo") || (IOS ? "hls" : "mse");
+const probe = document.createElement("video");
+const puede = (c) => { try { return MODO === "hls" ? !!probe.canPlayType(`video/mp4; codecs="${c}"`) : (!!MS && MS.isTypeSupported(`video/mp4; codecs="${c}"`)); } catch { return false; } };
 const AUDIO = ["mp4a.40.2", "mp4a.40.5", "flac", "opus"];
 const H265 = ["hvc1.1.6.L153.B0", ...AUDIO];
 const H264 = ["avc1.640029", "avc1.64002A", "avc1.640033", ...AUDIO];
@@ -30,7 +34,7 @@ let el = null;
 function arrancar(codecs) {
   if (el) el.remove();
   el = document.createElement("visor-stream");
-  el.id = "v"; el.mode = "mse"; el.CODECS = codecs;
+  el.id = "v"; el.mode = MODO; el.CODECS = codecs;
   el.src = new URL("/go2rtc/api/ws?src=" + encodeURIComponent(src), location.origin);
   document.body.prepend(el);
 }
@@ -38,17 +42,19 @@ const hayImagen = () => { const v = el && el.querySelector("video"); return !!(v
 function vigilar(ms, siNo) {
   const t0 = Date.now();
   const id = setInterval(() => {
-    if (hayImagen()) { clearInterval(id); msg.textContent = ""; return; }
+    if (hayImagen()) { clearInterval(id); msg.textContent = ""; diag("ok"); return; }
     if (Date.now() - t0 > ms) { clearInterval(id); siNo(); }
   }, 500);
 }
 
+const diag = (fase) => { try { const v = el && el.querySelector("video"); fetch("/api/diag", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ src, fase, modo: MODO, mms: !!window.ManagedMediaSource, ms: !!window.MediaSource, hevc: puede("hvc1.1.6.L153.B0"), avc: puede("avc1.640029"), rs: v && v.readyState, w: v && v.videoWidth, err: v && v.error && v.error.message, ua: navigator.userAgent.slice(0, 90) }) }); } catch {} };
 const primero = q.get("codec") === "h264" || !puede("hvc1.1.6.L153.B0") ? H264 : H265;
+diag("inicio");
 arrancar(primero);
 vigilar(12000, () => {
-  msg.textContent = "Probando otro formato…";
+  diag("falla1"); msg.textContent = "Probando otro formato…";
   arrancar(primero === H265 ? H264 : H265);
-  vigilar(15000, () => { msg.textContent = "Esta cámara no da imagen ahora mismo"; });
+  vigilar(15000, () => { diag("falla2"); msg.textContent = "Esta cámara no da imagen ahora mismo"; });
 });
 </script>
 </body>

@@ -406,6 +406,7 @@ app.get("/api/estado", async (req, res) => {
     },
   });
 });
+app.post("/api/diag", (req, res) => { log("visor:", JSON.stringify(req.body || {}).slice(0, 400)); res.json({ ok: true }); });
 app.get("/api/eventos", (req, res) => res.json(eventos.slice(0, Number(req.query.n || 100))));
 
 app.post("/api/accion", async (req, res) => {
