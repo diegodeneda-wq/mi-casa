@@ -575,7 +575,7 @@ document.addEventListener("click", async (ev) => {
   if (ds.persona || t.id === "otraOk") {
     const p = ds.persona || $("#otraP").value.trim(); if (!p) return;
     const r = await api("/api/yo", { method: "POST", body: { persona: p } }).catch(() => null);
-    if (r) { S.persona = p; if (!S.personas.includes(p)) S.personas.push(p); toast(`Hola, ${p} 👋`); cerrarHoja(); }
+    if (r) { S.persona = p; ls("mc_persona", p); if (!S.personas.includes(p)) S.personas.push(p); toast(`Hola, ${p} 👋`); cerrarHoja(); }
     return;
   }
   if (ds.copiar) { try { await navigator.clipboard.writeText(ds.copiar); toast("Copiado"); } catch { toast("Mantén pulsado el texto para copiarlo"); } return; }
@@ -655,7 +655,12 @@ async function arrancar() {
     S.persona = s.persona; S.personas = s.personas || S.personas;
   } catch { S.demo = true; }
   await refrescar(); pintar(); bucle();
-  if (!S.demo && !S.persona) hojaQuien();
+  if (!S.demo && !S.persona) {
+    // si este móvil ya eligió antes, se recuerda sin volver a preguntar
+    let guardada = null; try { guardada = localStorage.getItem("mc_persona"); } catch {}
+    if (guardada) { const r = await api("/api/yo", { method: "POST", body: { persona: guardada } }).catch(() => null); if (r) S.persona = guardada; }
+    if (!S.persona) hojaQuien();
+  } else if (S.persona) ls("mc_persona", S.persona);
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 
