@@ -44,6 +44,12 @@ body{background:radial-gradient(90% 70% at 100% 0%,rgba(47,224,183,.10) 0%,rgba(
 .btn{font:inherit;font-weight:800;font-size:clamp(17px,1.9vw,22px);border:0;border-radius:16px;padding:clamp(14px,2.2vh,22px) 8px;cursor:pointer;background:var(--accent);color:var(--accent-ink);transition:transform .08s}
 .btn.g{background:var(--surface2);color:var(--ink);border:1px solid var(--line)}
 .btn:active{transform:scale(.97)} .btn.wait{opacity:.55;pointer-events:none}
+.apar{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:4px 14px}
+.ap{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.ap:first-child{border-top:0} .ap b{font-size:clamp(16px,1.7vw,19px)} .ap small{display:block;color:var(--muted);font-size:13px}
+.tog{width:64px;height:36px;border-radius:99px;border:0;background:var(--surface2);position:relative;cursor:pointer;flex:none;outline:1px solid var(--line)}
+.tog::after{content:"";position:absolute;left:4px;top:4px;width:28px;height:28px;border-radius:50%;background:var(--muted);transition:left .15s}
+.tog.on{background:var(--accent)} .tog.on::after{left:32px;background:#fff}
 .avisos{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:8px 14px;flex:1;min-height:0;overflow:hidden}
 .avisos h3{margin:6px 0 4px;font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
 .av{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
@@ -76,6 +82,7 @@ body.llaman .aviso{display:flex}
     </div>
     <div class="aviso" id="aviso"><span>🔔 Llaman al timbre</span><button id="vale">Vale</button></div>
     <div id="accs"></div>
+    <div id="apar"></div>
     <div class="avisos"><h3>Últimos avisos</h3><div id="avs"></div></div>
   </div>
 </div>
@@ -122,9 +129,13 @@ function pintar() {
     else if (d.tipo === "cerradura") { est = s.texto || (s.cerrada ? "Cerrada" : "Abierta"); c = s.cerrada ? "ok" : "mal"; }
     const abrir = d.tipo === "portal" ? `data-act="encender" data-txt="Abriendo el portal…"` : `data-act="pestillo" data-txt="Abriendo la puerta…"`;
     const cerrar = d.tipo === "portal" ? `data-act="encender" data-valor="cerrar" data-txt="Cerrando el portal…"` : `data-act="cerrar" data-txt="Cerrando la puerta…"`;
-    return `<div class="acc" style="margin-bottom:10px"><div class="cab"><b>${esc(d.nombre)}</b><span class="${c}">${esc(est)}</span></div>
+    return `<div class="acc" style="margin-bottom:8px"><div class="cab"><b>${esc(d.nombre)}</b><span class="${c}">${esc(est)}</span></div>
       <div class="btns"><button class="btn" ${abrir} data-id="${esc(d.id)}">Abrir</button><button class="btn g" ${cerrar} data-id="${esc(d.id)}">Cerrar</button></div></div>`;
   }).join("");
+  const aps = P.disp.filter((d) => d.marca === "shelly" && d.tipo !== "portal" && d.tipo !== "persiana");
+  $("#apar").innerHTML = aps.length ? `<div class="apar">${aps.map((d) => { const s = d.estado || {};
+    const sub = s.online === false ? "Sin conexión" : s.on ? (s.potencia ? Math.round(s.potencia) + " W" : "Encendido") : "Apagado";
+    return `<div class="ap"><div><b>${esc(d.nombre)}</b><small>${esc(sub)}</small></div><button class="tog${s.on ? " on" : ""}" data-act="alternar" data-id="${esc(d.id)}" data-txt="${esc(d.nombre)}: ${s.on ? "apagando" : "encendiendo"}…" aria-label="Encender o apagar"></button></div>`; }).join("")}</div>` : "";
   $("#avs").innerHTML = P.eventos.slice(0, 6).map((e) => `<div class="av"><b>${esc(e.texto)}</b><span>${new Date(e.ts).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</span></div>`).join("") || '<div class="av"><b style="color:var(--muted)">Sin avisos</b></div>';
   const t = P.disp.find((d) => d.tipo === "timbre");
   if (t && (!P.timbre || P.timbre.id !== t.id)) { P.timbre = t; $("#camNom").innerHTML = `<i></i> ${esc(t.nombre)} · en directo`; directo(); }
