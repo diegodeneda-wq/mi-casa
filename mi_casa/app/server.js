@@ -285,7 +285,13 @@ async function ringConectar() {
     for (const c of cams) {
       // registro de todo lo que manda Ring (para comprobar que llegan los timbrazos)
       c.onNewNotification?.subscribe((n) => log("Ring aviso:", c.name, n?.android_config?.category || "?"));
-      c.onDoorbellPressed.subscribe(() => { const d = dispositivos.find((x) => x.marca === "ring" && x.ringId === String(c.id)); evento({ tipo: "timbre", disp: d?.id, ubic: d?.ubicacion, texto: `🔔 Han llamado al timbre (${d?.nombre || c.name})` }); });
+      c.onDoorbellPressed.subscribe(() => {
+        const d = dispositivos.find((x) => x.marca === "ring" && x.ringId === String(c.id));
+        evento({ tipo: "timbre", disp: d?.id, ubic: d?.ubicacion, texto: `🔔 Han llamado al timbre (${d?.nombre || c.name})` });
+        // el directo abierto se queda "enganchado" a esta llamada y Ring ya no avisaría de la siguiente:
+        // se corta la conexión de vídeo con Ring y la tablet abre una nueva
+        clearTimeout(ring.renovar); ring.renovar = setTimeout(() => { log("Timbre: renuevo la conexión de vídeo"); go2rtcArrancar(); }, 5000);
+      });
       c.onMotionStarted.subscribe(() => { const d = dispositivos.find((x) => x.marca === "ring" && x.ringId === String(c.id)); evento({ tipo: "movimiento", disp: d?.id, ubic: d?.ubicacion, texto: `Movimiento en ${d?.nombre || c.name}` }); });
     }
     log(`Ring conectado: ${cams.length} cámaras`); go2rtcArrancar();

@@ -163,7 +163,7 @@ function pintar() {
     return `<div class="ap"><div><b>${esc(d.nombre)}</b><small>${esc(sub)}</small></div><button class="tog${s.on ? " on" : ""}" data-act="alternar" data-id="${esc(d.id)}" data-txt="${esc(d.nombre)}: ${s.on ? "apagando" : "encendiendo"}…" aria-label="Encender o apagar"></button></div>`; }).join("")}</div>` : "";
   $("#avs").innerHTML = P.eventos.slice(0, 6).map((e) => `<div class="av"><b>${esc(e.texto)}</b><span>${new Date(e.ts).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</span></div>`).join("") || '<div class="av"><b style="color:var(--muted)">Sin avisos</b></div>';
   const t = P.disp.find((d) => d.tipo === "timbre");
-  if (t && (!P.timbre || P.timbre.id !== t.id)) { P.timbre = t; foto(); }
+  if (t && (!P.timbre || P.timbre.id !== t.id)) { P.timbre = t; SEGUIDO ? directo() : foto(); }
   if (!t) $("#sin").textContent = "No hay timbre en esta casa";
 }
 
@@ -179,7 +179,8 @@ function foto() {
   const n = new Image(); n.onload = () => { img.src = n.src; $("#sin").style.display = "none"; }; n.src = `/api/foto/${encodeURIComponent(P.timbre.id)}?t=${Date.now()}`;
   $("#camNom").innerHTML = `${esc(P.timbre.nombre)} · foto`; $("#vivo").textContent = "▶ Ver en directo"; $("#vivo").classList.remove("on");
 }
-function directo(min = 2) {
+const SEGUIDO = true; // directo siempre (se renueva tras cada llamada)
+function directo(min = 0) {
   if (!P.timbre) return;
   const viejo = $("#cam iframe"); if (viejo) viejo.remove();
   const f = document.createElement("iframe");
@@ -188,11 +189,12 @@ function directo(min = 2) {
   $("#cam").appendChild(f);
   $("#camNom").innerHTML = `<i></i> ${esc(P.timbre.nombre)} · en directo`; $("#vivo").textContent = "■ Cortar directo"; $("#vivo").classList.add("on");
   ultimoT = 0; quieto = 0; arranque = Date.now();
-  clearTimeout(finDirecto); finDirecto = setTimeout(cortarDirecto, min * 60000);
+  clearTimeout(finDirecto); if (min) finDirecto = setTimeout(cortarDirecto, min * 60000);
 }
 function cortarDirecto() { const f = $("#cam iframe"); if (f) f.remove(); clearTimeout(finDirecto); foto(); }
-$("#vivo").addEventListener("click", (e) => { e.stopPropagation(); enDirecto() ? cortarDirecto() : directo(2); });
-setInterval(() => { if (!enDirecto()) foto(); }, 30000);
+let pausado = false;
+$("#vivo").addEventListener("click", (e) => { e.stopPropagation(); if (enDirecto()) { pausado = true; cortarDirecto(); } else { pausado = false; directo(SEGUIDO ? 0 : 2); } });
+setInterval(() => { if (!enDirecto()) { if (SEGUIDO && !pausado && P.timbre) directo(); else foto(); } }, 30000);
 setInterval(() => {
   const f = $("#cam iframe"); if (!f) return;
   let v = null; try { v = f.contentDocument.querySelector("video"); } catch {}
@@ -200,7 +202,7 @@ setInterval(() => {
   if (v && v.videoWidth > 0) $("#sin").style.display = "none";
   if (t > ultimoT) { ultimoT = t; quieto = 0; return; }
   quieto += 10;
-  if ((ultimoT > 0 && quieto >= 40) || (ultimoT === 0 && Date.now() - arranque > 60000)) cortarDirecto();
+  if ((ultimoT > 0 && quieto >= 40) || (ultimoT === 0 && Date.now() - arranque > 60000)) { if (SEGUIDO && !pausado) directo(); else cortarDirecto(); }
 }, 10000);
 
 /* ---------- llaman al timbre: aviso, sonido y pantalla a tope ---------- */
@@ -235,6 +237,7 @@ function llaman(ev) {
   try { if (F) { F.turnScreenOn(); F.bringToForeground(); } } catch {}
   brillo(true);
   sonar(3);
+  if (SEGUIDO && !ev?.prueba && !pausado) { const f = $("#cam iframe"); if (f) f.remove(); foto(); setTimeout(() => { if (!pausado) directo(); }, 12000); }
   clearTimeout(finLlamada); finLlamada = setTimeout(colgar, 3 * 60000);
   refrescar();
 }
