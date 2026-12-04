@@ -255,8 +255,10 @@ function go2rtcArrancar() {
   if (!fs.existsSync(GO2RTC_BIN)) return;
   go2rtcConfig();
   if (go2rtc) { go2rtc.removeAllListeners("exit"); go2rtc.kill(); }
-  go2rtc = spawn(GO2RTC_BIN, ["-config", file("go2rtc.yaml")], { stdio: ["ignore", "ignore", "pipe"] });
-  go2rtc.stderr.on("data", () => {});
+  go2rtc = spawn(GO2RTC_BIN, ["-config", file("go2rtc.yaml")], { stdio: ["ignore", "pipe", "pipe"] });
+  // errores de vídeo al registro del complemento (sin claves)
+  go2rtc.stdout.on("data", (b) => { for (const l of String(b).split("\n")) if (/ERR|WRN/.test(l)) console.log("vídeo:", l.replace(/refresh_token=[^&\s"]+/g, "refresh_token=***").replace(/:\/\/[^@\s]+@/g, "://***@").slice(0, 300)); });
+  go2rtc.stderr.on("data", (b) => { for (const l of String(b).split("\n")) if (/ERR|WRN|error/i.test(l)) console.log("vídeo:", l.replace(/refresh_token=[^&\s"]+/g, "refresh_token=***").replace(/:\/\/[^@\s]+@/g, "://***@").slice(0, 300)); });
   go2rtc.on("exit", () => { go2rtc = null; setTimeout(go2rtcArrancar, 5000); });
   log("go2rtc arrancado");
 }
