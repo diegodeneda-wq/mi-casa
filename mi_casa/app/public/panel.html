@@ -56,6 +56,15 @@ body{background:radial-gradient(90% 70% at 100% 0%,rgba(47,224,183,.10) 0%,rgba(
 .tog{width:64px;height:36px;border-radius:99px;border:0;background:var(--surface2);position:relative;cursor:pointer;flex:none;outline:1px solid var(--line)}
 .tog::after{content:"";position:absolute;left:4px;top:4px;width:28px;height:28px;border-radius:50%;background:var(--muted);transition:left .15s}
 .tog.on{background:var(--accent)} .tog.on::after{left:32px;background:#fff}
+.tiempo{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:clamp(10px,1.4vw,16px);flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-between;gap:10px;overflow:hidden}
+.tiempo .hoy{display:flex;align-items:center;gap:clamp(10px,1.4vw,18px)}
+.tiempo .tico{font-size:clamp(52px,6.5vw,84px);line-height:1}
+.tiempo .hoy b{font-family:var(--display);font-weight:800;font-size:clamp(40px,5vw,64px);line-height:1;letter-spacing:-.02em}
+.tiempo .hoy small{display:block;color:var(--muted);font-size:clamp(14px,1.5vw,17px);margin-top:6px}
+.tiempo .hoy small em{font-style:normal;color:var(--ink);font-weight:700}
+.dias{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;border-top:1px solid var(--line);padding-top:10px}
+.dia{text-align:center;font-size:13px;color:var(--muted)} .dia i{display:block;font-style:normal;font-size:24px;margin:3px 0}
+.dia b{color:var(--ink);font-weight:700} .dia .ll{display:block;color:#7cc4ff;font-size:12px}
 .avisos{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:8px 14px;flex:1;min-height:0;overflow:hidden}
 .avisos h3{margin:6px 0 4px;font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
 .av{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid var(--line);font-size:15px}
@@ -90,7 +99,7 @@ body.llaman .aviso{display:flex}
     <div class="aviso" id="aviso"><span>🔔 Llaman al timbre</span><button id="vale">Vale</button></div>
     <div id="accs"></div>
     <div id="apar"></div>
-    <div class="avisos"><h3>Últimos avisos</h3><div id="avs"></div></div>
+    <div class="tiempo" id="tiempo"><div class="hoy"><span class="tico">⛅</span><div><b id="tTemp">--°</b><small id="tDesc">Cargando el tiempo…</small></div></div><div class="dias" id="tDias"></div></div>
   </div>
 </div>
 <div id="noche"></div>
@@ -110,6 +119,29 @@ async function api(ruta, o = {}) {
   return j;
 }
 function toast(t, ms = 2600) { const e = document.createElement("div"); e.className = "toast"; e.textContent = t; document.body.appendChild(e); setTimeout(() => e.remove(), ms); }
+
+/* ---------- el tiempo ---------- */
+const WMO = [[0, "☀️", "Despejado"], [1, "🌤️", "Casi despejado"], [2, "⛅", "Nubes y claros"], [3, "☁️", "Nublado"], [45, "🌫️", "Niebla"], [48, "🌫️", "Niebla"],
+  [51, "🌦️", "Llovizna"], [53, "🌦️", "Llovizna"], [55, "🌦️", "Llovizna fuerte"], [56, "🌧️", "Llovizna helada"], [57, "🌧️", "Llovizna helada"],
+  [61, "🌧️", "Lluvia débil"], [63, "🌧️", "Lluvia"], [65, "🌧️", "Lluvia fuerte"], [66, "🌧️", "Lluvia helada"], [67, "🌧️", "Lluvia helada"],
+  [71, "🌨️", "Nieve débil"], [73, "🌨️", "Nieve"], [75, "❄️", "Nieve fuerte"], [77, "🌨️", "Nieve granulada"],
+  [80, "🌦️", "Chubascos"], [81, "🌧️", "Chubascos"], [82, "⛈️", "Chubascos fuertes"], [85, "🌨️", "Chubascos de nieve"], [86, "🌨️", "Chubascos de nieve"],
+  [95, "⛈️", "Tormenta"], [96, "⛈️", "Tormenta con granizo"], [99, "⛈️", "Tormenta con granizo"]];
+const wmo = (c) => WMO.find((x) => x[0] === c) || [c, "🌡️", ""];
+const r0 = (x) => (x == null ? "–" : Math.round(x));
+async function tiempo() {
+  try {
+    const t = await api(`/api/tiempo?u=${encodeURIComponent(P.ubic || "")}`);
+    const hoy = t.dias?.[0] || {}, [, ico, txt] = wmo(t.ahora?.codigo ?? hoy.codigo);
+    $("#tiempo .tico").textContent = ico;
+    $("#tTemp").textContent = `${r0(t.ahora?.temp)}°`;
+    $("#tDesc").innerHTML = `${esc(txt)} · <em>${r0(hoy.max)}° / ${r0(hoy.min)}°</em>${hoy.lluvia != null ? ` · 💧 ${r0(hoy.lluvia)} %` : ""}${t.ahora?.viento != null ? ` · 💨 ${r0(t.ahora.viento)} km/h` : ""}`;
+    $("#tDias").innerHTML = (t.dias || []).slice(1, 6).map((d) => {
+      const n = new Date(d.fecha + "T12:00").toLocaleDateString("es-ES", { weekday: "short" }).replace(".", "");
+      return `<div class="dia">${esc(n.charAt(0).toUpperCase() + n.slice(1))}<i>${wmo(d.codigo)[1]}</i><b>${r0(d.max)}°</b> ${r0(d.min)}°${d.lluvia ? `<span class="ll">💧${r0(d.lluvia)}%</span>` : ""}</div>`;
+    }).join("");
+  } catch (e) { if (e.message !== "PIN") $("#tDesc").textContent = "Sin datos del tiempo ahora"; }
+}
 
 /* ---------- reloj ---------- */
 function reloj() {
@@ -161,7 +193,7 @@ function pintar() {
   $("#apar").innerHTML = aps.length || est ? `<div class="apar">${est}${aps.map((d) => { const s = d.estado || {};
     const sub = s.online === false ? "Sin conexión" : s.on ? (s.potencia ? Math.round(s.potencia) + " W" : "Encendido") : "Apagado";
     return `<div class="ap"><div><b>${esc(d.nombre)}</b><small>${esc(sub)}</small></div><button class="tog${s.on ? " on" : ""}" data-act="alternar" data-id="${esc(d.id)}" data-txt="${esc(d.nombre)}: ${s.on ? "apagando" : "encendiendo"}…" aria-label="Encender o apagar"></button></div>`; }).join("")}</div>` : "";
-  $("#avs").innerHTML = P.eventos.slice(0, 6).map((e) => `<div class="av"><b>${esc(e.texto)}</b><span>${new Date(e.ts).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</span></div>`).join("") || '<div class="av"><b style="color:var(--muted)">Sin avisos</b></div>';
+  if ($("#avs")) $("#avs").innerHTML = P.eventos.slice(0, 6).map((e) => `<div class="av"><b>${esc(e.texto)}</b><span>${new Date(e.ts).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</span></div>`).join("") || '<div class="av"><b style="color:var(--muted)">Sin avisos</b></div>';
   const t = P.disp.find((d) => d.tipo === "timbre");
   if (t && (!P.timbre || P.timbre.id !== t.id)) { P.timbre = t; SEGUIDO ? directo() : foto(); }
   if (!t) $("#sin").textContent = "No hay timbre en esta casa";
@@ -285,6 +317,7 @@ document.addEventListener("click", async (ev) => {
 reloj(); setInterval(reloj, 10000);
 brillo(); setInterval(brillo, 60000);
 refrescar(); setInterval(refrescar, 5000);
+setTimeout(tiempo, 800); setInterval(tiempo, 20 * 60000);
 escuchar();
 </script>
 </body>

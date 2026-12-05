@@ -476,6 +476,28 @@ app.get("/api/estado", async (req, res) => {
 });
 app.post("/api/diag", (req, res) => { log("visor:", JSON.stringify(req.body || {}).slice(0, 400)); res.json({ ok: true }); });
 app.get("/api/eventos", (req, res) => res.json(eventos.slice(0, Number(req.query.n || 100))));
+// el tiempo (Open-Meteo, gratis y sin clave); por defecto San Sadurniño
+const SITIOS = { casa: [43.5326, -8.0566] };
+const tiempoCache = {};
+app.get("/api/tiempo", async (req, res) => {
+  const u = ubicaciones.find((x) => x.id === req.query.u) || ubicaciones[0];
+  const [lat, lon] = u?.lat != null ? [u.lat, u.lon] : SITIOS[u?.id] || SITIOS.casa;
+  const k = `${lat},${lon}`, c = tiempoCache[k];
+  if (c && Date.now() - c.t < 20 * 60000) return res.json(c.d);
+  try {
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Europe%2FMadrid&forecast_days=6`;
+    const r = await fetchT(url, {}, 10000);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const j = await r.json();
+    const d = {
+      ahora: { temp: j.current?.temperature_2m, codigo: j.current?.weather_code, viento: j.current?.wind_speed_10m },
+      dias: (j.daily?.time || []).map((f, i) => ({ fecha: f, codigo: j.daily.weather_code?.[i], max: j.daily.temperature_2m_max?.[i], min: j.daily.temperature_2m_min?.[i], lluvia: j.daily.precipitation_probability_max?.[i] })),
+    };
+    tiempoCache[k] = { t: Date.now(), d };
+    res.json(d);
+  } catch (e) { if (c) return res.json(c.d); log("Tiempo:", e.message); res.status(502).json({ error: "No hay datos del tiempo ahora" }); }
+});
+
 // avisos al instante (timbre): la tablet se queda escuchando aquí
 app.get("/api/en-vivo", (req, res) => {
   res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive", "X-Accel-Buffering": "no" });
