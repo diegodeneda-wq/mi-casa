@@ -100,7 +100,7 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
 
     // aprender dónde está casa: el coche aparcado de madrugada cerca de San Sadurniño
     const h = new Date().getHours();
-    if (a.lat != null && h >= 2 && h <= 5 && !est.viaje && distKm(a, { lat: casaPorDefecto[0], lon: casaPorDefecto[1] }) < 15 && (!cfg.casa || distKm(a, cfg.casa) > 0.3)) {
+    if (a.lat != null && h >= 2 && h <= 5 && !est.viaje && distKm(a, { lat: casaPorDefecto[0], lon: casaPorDefecto[1] }) < 15 && !cfg.casa?.fijada && (!cfg.casa || distKm(a, cfg.casa) > 0.3)) {
       cfg.casa = { lat: a.lat, lon: a.lon }; guardarCfg(); log("Coche: casa situada donde aparca de noche");
       for (const d of destinos) { d.kmIda = d.kmVuelta = null; } save("coche_destinos.json", destinos); rutas().catch(() => {});
     }
@@ -179,8 +179,9 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
   const pctPara = (km, temp, m) => km * m.pctKm * (1 + m.frio * Math.max(0, m.tRef - (temp ?? m.tRef)));
 
   // ida y vuelta pueden ser distintas (cuestas): se aprende de los viajes reales a cada sitio
+  const conLugares = (v) => (v.lat0 != null || v.lat1 != null ? { ...v, desde: lugar({ lat: v.lat0, lon: v.lon0 }) ?? v.desde, hasta: lugar({ lat: v.lat1, lon: v.lon1 }) ?? v.hasta } : v);
   function ajusteSentido(d, m, sentido) {
-    const vs = viajes.filter((v) => v.pct > 0 && v.km >= 3 && (sentido === "ida" ? v.desde === "Casa" && v.hasta === d.nombre : v.desde === d.nombre && v.hasta === "Casa"));
+    const vs = viajes.map(conLugares).filter((v) => v.pct > 0 && v.km >= 3 && (sentido === "ida" ? v.desde === "Casa" && v.hasta === d.nombre : v.desde === d.nombre && v.hasta === "Casa"));
     if (vs.length < 2) return { f: 1, n: vs.length };
     const r = vs.map((v) => v.pct / pctPara(v.km, v.temp, m)).sort((a, b) => a - b);
     return { f: r[Math.floor(r.length / 2)], n: vs.length };
@@ -236,7 +237,7 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
       consumo: { kmPorPorcentaje: +(1 / m.pctKm).toFixed(2), kWh100: +(m.pctKm * cfg.bateriaKWh).toFixed(1), frioPorGrado: +(m.frio * 100).toFixed(1), viajes: m.viajes, km: m.km, fiable: m.fiable, aprendeFrio: m.aprendeFrio },
       destinos: lista,
       mes: { km: Math.round(kmMes), viajes: vm.length, kWh: +(pctMes / 100 * cfg.bateriaKWh).toFixed(1), cargas: cm.length, coste: cfg.precioKWh ? +(cm.reduce((s, c) => s + c.kWh, 0) * cfg.precioKWh).toFixed(2) : null },
-      viajes: viajes.slice(0, 30), cargas: cargas.slice(0, 15),
+      viajes: viajes.slice(0, 30).map(conLugares), casaFijada: !!cfg.casa, cargas: cargas.slice(0, 15),
       ajustes: { bateriaKWh: cfg.bateriaKWh, precioKWh: cfg.precioKWh },
     });
   });
@@ -256,6 +257,13 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
     if (b && b > 10 && b < 150) cfg.bateriaKWh = b;
     if (req.body && "precioKWh" in req.body) cfg.precioKWh = p && p > 0 && p < 2 ? p : null;
     guardarCfg(); res.json({ ok: true });
+  });
+  app.post("/api/coche/casa", async (req, res) => {
+    if (ahora?.lat == null) return res.status(400).json({ error: "El coche no está dando su ubicación ahora" });
+    cfg.casa = { lat: ahora.lat, lon: ahora.lon, fijada: true }; guardarCfg();
+    for (const d of destinos) { d.kmIda = d.kmVuelta = null; } save("coche_destinos.json", destinos);
+    await rutas().catch(() => {});
+    res.json({ ok: true });
   });
   app.post("/api/coche/buscar", async (req, res) => { cfg.entidades = null; guardarCfg(); try { await leer(); ultimoError = null; res.json({ ok: !!cfg.entidades }); } catch (e) { res.json({ ok: false, error: e.message }); } });
 

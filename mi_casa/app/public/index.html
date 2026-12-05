@@ -440,6 +440,7 @@ function hojaCoche(refresco) {
     <h3 class="sec" style="margin-top:14px">Mis destinos <small style="text-transform:none;letter-spacing:0;font-weight:500">con ${c.temp != null ? Math.round(c.temp) + "°" : "la temperatura de hoy"}</small></h3>
     <table class="dest"><tr><th>Destino</th><th>Ida</th><th>Vuelta</th><th>Total</th></tr>${filas}</table>
     <div class="inl"><input id="dnuevo" placeholder="Añadir sitio (p. ej. Ortigueira)"><button class="btn" data-destadd>Añadir</button></div>
+    ${c.casaFijada ? "" : `<button class="btn ghost" style="width:100%;margin-top:10px" data-cochecasa>📍 Mi casa es donde está el coche ahora</button>`}
     <p class="note" style="margin-top:8px">${k.fiable ? `Calculado con <b>tus ${k.viajes} viajes</b> (${k.km} km).` : `⚠️ Aún es una <b>estimación</b>${k.viajes ? ` con ${k.viajes} viajes` : " (con la autonomía que calcula el coche)"}. Se afina sola con cada viaje.`}</p>
     <h3 class="sec" style="margin-top:14px">Tu consumo</h3>
     <div class="kv"><div><b>${k.kWh100 ?? "—"}</b><small>kWh/100 km</small></div><div><b>${k.kmPorPorcentaje ?? "—"}</b><small>km por cada 1 %</small></div><div><b>${k.aprendeFrio ? "+" + k.frioPorGrado + " %" : "—"}</b><small>más por cada grado bajo 15°</small></div></div>
@@ -643,6 +644,7 @@ document.addEventListener("click", async (ev) => {
   if (ds.destadd !== undefined) { const n = $("#dnuevo").value.trim(); if (!n) return; t.disabled = true; toast("Calculando la distancia…"); const r = await api("/api/coche/destinos", { method: "POST", body: { nombre: n, buscar: n } }).catch((e) => ({ error: e.message })); toast(r.ok ? `${n} añadido` : "No pude: " + (r.error || ""), 3500); S.cocheT = 0; await refrescar(); return; }
   if (ds.destfix) { const q = $("#dq_" + ds.destfix).value.trim(); if (!q) return; t.disabled = true; toast("Buscando…"); const r = await api("/api/coche/destinos", { method: "POST", body: { id: ds.destfix, nombre: ds.nom, buscar: q } }).catch((e) => ({ error: e.message })); toast(r.ok ? "Guardado" : "No pude: " + (r.error || ""), 3500); S.cocheT = 0; await refrescar(); return; }
   if (ds.destdel) { if (!confirm(ds.pide || "¿Quitar?")) return; await api(`/api/coche/destinos/${ds.destdel}`, { method: "DELETE" }); S.cocheT = 0; await refrescar(); return; }
+  if (ds.cochecasa !== undefined) { if (!confirm("¿Guardar como tu casa el sitio donde está aparcado el coche ahora mismo?")) return; t.disabled = true; const r = await api("/api/coche/casa", { method: "POST", body: {} }).catch((e) => ({ error: e.message })); toast(r.ok ? "Casa guardada. Distancias recalculadas" : "No pude: " + (r.error || ""), 3500); S.cocheT = 0; await refrescar(); return; }
   if (ds.cocheaj !== undefined) { await api("/api/coche/ajustes", { method: "POST", body: { precioKWh: $("#cprecio").value.replace(",", "."), bateriaKWh: $("#cbat").value.replace(",", ".") } }); toast("Guardado"); S.cocheT = 0; await refrescar(); return; }
   if (ds.add !== undefined) { asistente(1); return; }
   if (ds.act) { if (!confirmar(t)) return; if (t.classList.contains("tog")) t.classList.toggle("on"); hacer(ds.id, ds.act, ds.valor || null, t); return; }
