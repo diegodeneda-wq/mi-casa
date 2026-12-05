@@ -146,6 +146,18 @@ nav.tabs .num{position:absolute;top:5px;left:calc(50% + 6px);background:var(--co
 .sheet h2 .lic{width:40px;height:40px}
 .sheet p{margin:0}
 .note{color:var(--muted);font-size:13.5px}
+.coche{display:flex;align-items:center;gap:14px;padding:14px;width:100%;text-align:left;font:inherit;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:18px;cursor:pointer}
+.coche .gr{flex:1;min-width:0}.coche b{font-family:var(--display);font-size:22px}.coche small{display:block;color:var(--muted);font-size:13px;margin-top:2px}
+.barra{height:8px;border-radius:9px;background:var(--surface2,rgba(127,127,127,.18));overflow:hidden;margin-top:8px}.barra i{display:block;height:100%;border-radius:9px;background:var(--grad,#2FE0B7)}
+.barra i.baja{background:#F4876A}
+.dest{width:100%;border-collapse:collapse;font-size:14px}.dest th{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;text-align:right;padding:6px 4px}
+.dest th:first-child,.dest td:first-child{text-align:left}.dest td{padding:9px 4px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
+.dest td.n b{display:block}.dest td.n small{color:var(--muted);font-size:12px}
+.ver{font-size:12.5px;font-weight:700;padding:3px 8px;border-radius:99px;display:inline-block}
+.ver.ok{background:rgba(47,224,183,.18);color:#13b48f}.ver.justo{background:rgba(255,214,90,.25);color:#a07800}.ver.carga_alli,.ver.carga_antes{background:rgba(244,135,106,.2);color:#d8603f}
+.kv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.kv div{background:var(--surface2,rgba(127,127,127,.12));border-radius:14px;padding:10px;text-align:center}.kv b{display:block;font-size:19px;font-family:var(--display)}.kv small{color:var(--muted);font-size:12px}
+.vj{display:flex;justify-content:space-between;gap:8px;padding:9px 0;border-top:1px solid var(--line);font-size:14px}.vj span{color:var(--muted);white-space:nowrap}
+.inl{display:flex;gap:8px;margin-top:8px}.inl input{flex:1;min-width:0}
 .tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
 .tiles.t3{grid-template-columns:repeat(3,1fr)}
 .tile{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px 10px;display:flex;flex-direction:column;align-items:center;gap:8px;font-weight:600;font-size:14px;text-align:center}
@@ -247,7 +259,7 @@ function icono(tipo, size) {
 const MARCAS = { nuki: { label: "Nuki", tipo: "cerradura" }, shelly: { label: "Shelly", tipo: "enchufe" }, reolink: { label: "Reolink", tipo: "camara" }, ring: { label: "Ring", tipo: "timbre" } };
 
 /* ---------- estado ---------- */
-const S = { persona: null, personas: ["Diego", "Alba"], demo: false, ubic: null, tab: "inicio", ubicaciones: [], dispositivos: [], conexiones: {}, eventos: [], visto: 0, avFiltro: "aqui" };
+const S = { persona: null, personas: ["Diego", "Alba"], demo: false, ubic: null, tab: "inicio", ubicaciones: [], dispositivos: [], conexiones: {}, eventos: [], visto: 0, avFiltro: "aqui", coche: null, cocheT: 0 };
 try { S.ubic = localStorage.getItem("mc_ubic"); S.visto = Number(localStorage.getItem("mc_visto") || 0); } catch {}
 const ls = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 
@@ -315,6 +327,7 @@ function vInicio() {
   const heroIco = locks.length ? "cerradura" : "casa";
   return `
   <div class="hero"><div class="txt"><span class="k">${esc(u.emoji)} ${esc(u.nombre)}</span><span class="n${alerta ? " alerta" : ""}">${esc(n)}</span><span class="s">${partes.join(" &nbsp;·&nbsp; ") || "&nbsp;"}</span></div>${icono(heroIco, 64)}</div>
+  ${tarjetaCoche()}
   <h3 class="sec">Dispositivos</h3>
   <div class="cats">${ds.map((d) => { const e = textoEstado(d); const off = d.estado && (d.estado.online === false || ("on" in d.estado && !d.estado.on));
     return `<button class="cat${off ? " off" : ""}" data-d="${esc(d.id)}">${e.c === "mal" ? '<i class="badge mal"></i>' : ""}${icono(d.tipo)}<span class="cl">${esc(d.nombre)}</span><span class="cs ${e.c || ""}">${esc(e.t)}</span></button>`; }).join("")}</div>
@@ -391,6 +404,55 @@ function vAvisos() {
 }
 
 /* ---------- hoja inferior ---------- */
+/* ---------- COCHE ---------- */
+function tarjetaCoche() {
+  const c = S.coche; if (!c) return "";
+  if (!c.conectado) return `<h3 class="sec">Coche</h3><button class="coche" data-coche><span style="font-size:30px">🚐</span><span class="gr"><b style="font-size:17px">Conecta tu Mercedes</b><small>Para ver batería, viajes y cuánto necesitas para cada sitio</small></span></button>`;
+  const a = c.ahora || {}, soc = a.soc;
+  const sub = [a.rango != null ? `${Math.round(a.rango)} km` : null, a.cargando ? "⚡ cargando" : null, a.cerrado === false ? "🔓 abierto" : null].filter(Boolean).join(" · ");
+  return `<h3 class="sec">Coche</h3><button class="coche" data-coche><span style="font-size:30px">🚐</span><span class="gr"><b>${soc != null ? Math.round(soc) + " %" : "—"}</b> <small style="display:inline">${esc(sub)}</small>
+    <div class="barra"><i class="${soc != null && soc < 25 ? "baja" : ""}" style="width:${Math.max(0, Math.min(100, soc || 0))}%"></i></div></span><span style="color:var(--muted)">›</span></button>`;
+}
+const VER = { ok: "✅ Vas y vuelves", justo: "⚠️ Justo", carga_alli: "🔌 Carga allí", carga_antes: "🔌 Carga antes" };
+const hora = (t) => new Date(t).toLocaleString("es-ES", { weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+function hojaCoche(refresco) {
+  const c = S.coche;
+  if (!c) { abrir(`<h2>Coche</h2><p class="note">Cargando…</p>`); S.cocheT = 0; refrescar(); return; }
+  if (!c.conectado) {
+    abrir(`<div data-hojacoche></div><h2>Conecta tu Mercedes</h2>
+      <p class="note">Hace falta hacerlo una vez desde la app de <b>Home Assistant</b>:</p>
+      <ol class="note" style="line-height:1.6"><li><b>HACS</b> → busca <b>MercedesME 2020</b> → Descargar.</li><li>Reinicia Home Assistant.</li><li><b>Ajustes → Dispositivos y servicios → Añadir integración → MercedesME 2020</b>. Pon tu email de Mercedes y el código de 6 dígitos que te llegará.</li></ol>
+      <p class="note">Luego pulsa aquí y Mi Casa buscará el coche:</p><button class="btn" data-cochebuscar>Buscar mi coche</button>`);
+    return;
+  }
+  const a = c.ahora || {}, k = c.consumo || {};
+  const dests = c.destinos || [];
+  const filas = dests.map((d) => d.listo
+    ? `<tr><td class="n"><b>${esc(d.nombre)}</b><small>${d.kmIda} km${d.minIda ? ` · ${d.minIda} min` : ""}</small></td><td>${d.ida} %</td><td>${d.vuelta} %</td><td><b>${d.total} %</b></td></tr>
+       <tr><td colspan="4" style="border-top:0;padding-top:0;text-align:left">${d.veredicto ? `<span class="ver ${d.veredicto}">${VER[d.veredicto]}</span> <small class="note">llegas con ${Math.max(0, d.llegas)} %${d.vuelves != null ? ` · vuelves con ${Math.max(0, d.vuelves)} %` : ""}</small>` : ""} <button class="btn ghost" style="float:right;padding:4px 10px;font-size:12px" data-destdel="${esc(d.id)}" data-pide="¿Quitar ${esc(d.nombre)}?">Quitar</button></td></tr>`
+    : `<tr><td class="n" colspan="4"><b>${esc(d.nombre)}</b><small>${d.error ? esc(d.error) + " · " : ""}${d.buscar ? "Calculando la distancia…" : "Dime dónde está:"}</small>
+       ${d.buscar && !d.error ? "" : `<div class="inl"><input id="dq_${esc(d.id)}" placeholder="Pueblo o dirección" value="${esc(d.buscar || "")}"><button class="btn" data-destfix="${esc(d.id)}" data-nom="${esc(d.nombre)}">Guardar</button></div>`}</td></tr>`).join("");
+  const vjs = (c.viajes || []).slice(0, 10).map((v) => `<div class="vj"><div>${v.desde || v.hasta ? `<b>${esc(v.desde || "?")} → ${esc(v.hasta || "?")}</b> · ` : ""}${v.km} km · ${v.pct != null ? v.pct + " %" : "?"}${v.temp != null ? ` · ${Math.round(v.temp)}°` : ""}</div><span>${hora(v.ini)}</span></div>`).join("");
+  const cgs = (c.cargas || []).slice(0, 6).map((x) => `<div class="vj"><div>🔋 ${Math.round(x.soc0)} → ${Math.round(x.soc1)} % · ${x.kWh} kWh${x.coste != null ? ` · ${x.coste.toFixed(2)} €` : ""}</div><span>${hora(x.ini)}</span></div>`).join("");
+  const html = `<div data-hojacoche></div><h2>🚐 eCitan</h2>
+    <div class="kv"><div><b>${a.soc != null ? Math.round(a.soc) + " %" : "—"}</b><small>batería</small></div><div><b>${a.rango != null ? Math.round(a.rango) + " km" : "—"}</b><small>autonomía</small></div><div><b>${a.cargando ? "⚡ Sí" : "No"}</b><small>cargando${a.finCarga ? " · " + esc(a.finCarga) : ""}</small></div></div>
+    <p class="note">${a.cerrado === false ? "🔓 El coche está abierto · " : a.cerrado ? "🔒 Cerrado · " : ""}${a.odo != null ? `${Math.round(a.odo).toLocaleString("es-ES")} km totales · ` : ""}hoy ${c.temp != null ? Math.round(c.temp) + "°" : ""}${c.error ? ` · ⚠️ ${esc(c.error)}` : ""}</p>
+    <h3 class="sec" style="margin-top:14px">Mis destinos <small style="text-transform:none;letter-spacing:0;font-weight:500">con ${c.temp != null ? Math.round(c.temp) + "°" : "la temperatura de hoy"}</small></h3>
+    <table class="dest"><tr><th>Destino</th><th>Ida</th><th>Vuelta</th><th>Total</th></tr>${filas}</table>
+    <div class="inl"><input id="dnuevo" placeholder="Añadir sitio (p. ej. Ortigueira)"><button class="btn" data-destadd>Añadir</button></div>
+    <p class="note" style="margin-top:8px">${k.fiable ? `Calculado con <b>tus ${k.viajes} viajes</b> (${k.km} km).` : `⚠️ Aún es una <b>estimación</b>${k.viajes ? ` con ${k.viajes} viajes` : " (con la autonomía que calcula el coche)"}. Se afina sola con cada viaje.`}</p>
+    <h3 class="sec" style="margin-top:14px">Tu consumo</h3>
+    <div class="kv"><div><b>${k.kWh100 ?? "—"}</b><small>kWh/100 km</small></div><div><b>${k.kmPorPorcentaje ?? "—"}</b><small>km por cada 1 %</small></div><div><b>${k.aprendeFrio ? "+" + k.frioPorGrado + " %" : "—"}</b><small>más por cada grado bajo 15°</small></div></div>
+    <h3 class="sec" style="margin-top:14px">Este mes</h3>
+    <div class="kv"><div><b>${c.mes?.km ?? 0}</b><small>km · ${c.mes?.viajes ?? 0} viajes</small></div><div><b>${c.mes?.kWh ?? 0}</b><small>kWh gastados</small></div><div><b>${c.mes?.coste != null ? c.mes.coste.toFixed(2) + " €" : c.mes?.cargas ?? 0}</b><small>${c.mes?.coste != null ? "en cargas" : "cargas"}</small></div></div>
+    <h3 class="sec" style="margin-top:14px">Últimos viajes</h3><div>${vjs || '<p class="note">Todavía ninguno. Se apuntan solos cuando muevas el coche.</p>'}</div>
+    <h3 class="sec" style="margin-top:14px">Cargas</h3><div>${cgs || '<p class="note">Todavía ninguna.</p>'}</div>
+    <h3 class="sec" style="margin-top:14px">Ajustes</h3>
+    <div class="inl"><input id="cprecio" inputmode="decimal" placeholder="Precio del kWh en casa (€)" value="${c.ajustes?.precioKWh ?? ""}"><input id="cbat" inputmode="decimal" placeholder="Batería útil (kWh)" value="${c.ajustes?.bateriaKWh ?? ""}"><button class="btn" data-cocheaj>Guardar</button></div>
+    <p class="note">La batería útil del eCitan es de unos 44 kWh (aproximado). Con el precio del kWh te digo cuánto cuesta cada carga.</p>`;
+  if (refresco) { const sc = $("#sheet").scrollTop; $("#sheet").innerHTML = `<div class="asa"></div>` + html; $("#sheet").scrollTop = sc; } else abrir(html);
+}
+
 function abrir(html) { $("#sheet").innerHTML = `<div class="asa"></div>` + html; $("#scrim").classList.add("open"); }
 function cerrarHoja() { $("#scrim").classList.remove("open"); $("#sheet").innerHTML = ""; }
 $("#scrim").addEventListener("click", (e) => { if (e.target.id === "scrim" || e.target.closest("[data-close]")) cerrarHoja(); });
@@ -576,6 +638,12 @@ document.addEventListener("click", async (ev) => {
   if (ds.tabgo) { S.tab = ds.tabgo; pintar(); return; }
   if (ds.avf) { S.avFiltro = ds.avf; pintar(); return; }
   if (ds.d) { hojaDispositivo(ds.d); return; }
+  if (ds.coche !== undefined) { hojaCoche(); return; }
+  if (ds.cochebuscar !== undefined) { t.disabled = true; const r = await api("/api/coche/buscar", { method: "POST", body: {} }).catch((e) => ({ error: e.message })); toast(r.ok ? "¡Coche encontrado!" : "Aún no lo encuentro. ¿Has terminado de conectar MercedesME 2020?", 4000); S.cocheT = 0; await refrescar(); setTimeout(() => hojaCoche(), 1500); return; }
+  if (ds.destadd !== undefined) { const n = $("#dnuevo").value.trim(); if (!n) return; t.disabled = true; toast("Calculando la distancia…"); const r = await api("/api/coche/destinos", { method: "POST", body: { nombre: n, buscar: n } }).catch((e) => ({ error: e.message })); toast(r.ok ? `${n} añadido` : "No pude: " + (r.error || ""), 3500); S.cocheT = 0; await refrescar(); return; }
+  if (ds.destfix) { const q = $("#dq_" + ds.destfix).value.trim(); if (!q) return; t.disabled = true; toast("Buscando…"); const r = await api("/api/coche/destinos", { method: "POST", body: { id: ds.destfix, nombre: ds.nom, buscar: q } }).catch((e) => ({ error: e.message })); toast(r.ok ? "Guardado" : "No pude: " + (r.error || ""), 3500); S.cocheT = 0; await refrescar(); return; }
+  if (ds.destdel) { if (!confirm(ds.pide || "¿Quitar?")) return; await api(`/api/coche/destinos/${ds.destdel}`, { method: "DELETE" }); S.cocheT = 0; await refrescar(); return; }
+  if (ds.cocheaj !== undefined) { await api("/api/coche/ajustes", { method: "POST", body: { precioKWh: $("#cprecio").value.replace(",", "."), bateriaKWh: $("#cbat").value.replace(",", ".") } }); toast("Guardado"); S.cocheT = 0; await refrescar(); return; }
   if (ds.add !== undefined) { asistente(1); return; }
   if (ds.act) { if (!confirmar(t)) return; if (t.classList.contains("tog")) t.classList.toggle("on"); hacer(ds.id, ds.act, ds.valor || null, t); return; }
   if (ds.edit) { hojaEditar(ds.edit); return; }
@@ -667,6 +735,7 @@ async function refrescar() {
     const [e, ev] = await Promise.all([api("/api/estado"), api("/api/eventos")]);
     S.ubicaciones = e.ubicaciones; S.dispositivos = e.dispositivos; S.conexiones = e.conexiones; S.eventos = ev;
     if (!S.ubicaciones.some((u) => u.id === S.ubic)) S.ubic = S.ubicaciones[0]?.id;
+    if (!S.demo && Date.now() - S.cocheT > 60000) { S.cocheT = Date.now(); api("/api/coche").then((c) => { const nuevo = !S.coche; S.coche = c; if ($("#sheet [data-hojacoche]")) hojaCoche(true); else if (nuevo && S.tab === "inicio" && !$("#scrim").classList.contains("open")) pintar(); }).catch(() => {}); }
     if (!$("#scrim").classList.contains("open") || S.tab !== "camaras") pintarParcial();
   } catch (e) { /* sin conexión momentánea */ }
 }

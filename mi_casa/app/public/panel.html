@@ -109,7 +109,7 @@ body.llaman .aviso{display:flex}
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const F = window.fully || null; // Fully Kiosk (solo si tiene activada la interfaz JavaScript)
-const P = { ubic: new URLSearchParams(location.search).get("u"), disp: [], eventos: [], todos: [], timbre: null };
+const P = { coche: null, ubic: new URLSearchParams(location.search).get("u"), disp: [], eventos: [], todos: [], timbre: null };
 
 async function api(ruta, o = {}) {
   const r = await fetch(ruta, { method: o.method || "GET", headers: o.body ? { "Content-Type": "application/json" } : {}, body: o.body ? JSON.stringify(o.body) : undefined, credentials: "same-origin" });
@@ -190,7 +190,9 @@ function pintar() {
     return `<div class="ap"><div><b>${esc(d.nombre)}</b><small style="${s.alarma ? "color:var(--coral)" : ""}">${esc(sub)}</small></div>
       <div style="display:flex;align-items:center;gap:8px"><button class="ico" style="width:40px;height:40px" data-act="nivel" data-valor="${Math.max(1, niv - 1)}" data-id="${esc(d.id)}" data-txt="Potencia ${Math.max(1, niv - 1)}">−</button><b style="min-width:18px;text-align:center" title="Potencia">${s.nivel ?? "–"}</b><button class="ico" style="width:40px;height:40px" data-act="nivel" data-valor="${Math.min(5, niv + 1)}" data-id="${esc(d.id)}" data-txt="Potencia ${Math.min(5, niv + 1)}">+</button>
       <button class="tog${s.on ? " on" : ""}" data-act="${s.on ? "apagar" : "encender"}" data-id="${esc(d.id)}" data-txt="${s.on ? "Apagando la estufa…" : "Encendiendo la estufa…"}" aria-label="Encender o apagar"></button></div></div>`; }).join("");
-  $("#apar").innerHTML = aps.length || est ? `<div class="apar">${est}${aps.map((d) => { const s = d.estado || {};
+  const co = P.coche?.conectado && P.coche.ahora ? (() => { const a = P.coche.ahora;
+    return `<div class="ap"><div><b>🚐 Coche</b><small>${a.rango != null ? Math.round(a.rango) + " km de autonomía" : ""}${a.cargando ? " · ⚡ cargando" : ""}</small></div><b style="font-family:var(--display);font-size:24px;${a.soc != null && a.soc < 25 ? "color:var(--coral)" : ""}">${a.soc != null ? Math.round(a.soc) + " %" : "—"}</b></div>`; })() : "";
+  $("#apar").innerHTML = aps.length || est || co ? `<div class="apar">${co}${est}${aps.map((d) => { const s = d.estado || {};
     const sub = s.online === false ? "Sin conexión" : s.on ? (s.potencia ? Math.round(s.potencia) + " W" : "Encendido") : "Apagado";
     return `<div class="ap"><div><b>${esc(d.nombre)}</b><small>${esc(sub)}</small></div><button class="tog${s.on ? " on" : ""}" data-act="alternar" data-id="${esc(d.id)}" data-txt="${esc(d.nombre)}: ${s.on ? "apagando" : "encendiendo"}…" aria-label="Encender o apagar"></button></div>`; }).join("")}</div>` : "";
   if ($("#avs")) $("#avs").innerHTML = P.eventos.slice(0, 6).map((e) => `<div class="av"><b>${esc(e.texto)}</b><span>${new Date(e.ts).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}</span></div>`).join("") || '<div class="av"><b style="color:var(--muted)">Sin avisos</b></div>';
@@ -318,6 +320,8 @@ reloj(); setInterval(reloj, 10000);
 brillo(); setInterval(brillo, 60000);
 refrescar(); setInterval(refrescar, 5000);
 setTimeout(tiempo, 800); setInterval(tiempo, 20 * 60000);
+const leerCoche = () => api("/api/coche").then((c) => { P.coche = c; pintar(); }).catch(() => {});
+setTimeout(leerCoche, 1500); setInterval(leerCoche, 2 * 60000);
 escuchar();
 </script>
 </body>

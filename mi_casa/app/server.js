@@ -10,6 +10,7 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { interpretar, hecho, esSi } from "./voz.js";
 import { arrancarHomeKit, estadoHomeKit } from "./homekit.js";
+import { arrancarCoche } from "./coche.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA = process.env.DATA_DIR || "/data";
@@ -329,7 +330,7 @@ function ringDescubrir() {
    ================================================================ */
 // el token lo da el Supervisor; con s6 a veces solo está en este fichero
 const HA_TOKEN = process.env.SUPERVISOR_TOKEN || process.env.HASSIO_TOKEN || (() => { for (const f of ["/run/s6/container_environment/SUPERVISOR_TOKEN", "/var/run/s6/container_environment/SUPERVISOR_TOKEN"]) { try { return fs.readFileSync(f, "utf8").trim(); } catch {} } return ""; })();
-const HA_BASES = ["http://supervisor/core/api", "http://172.30.32.2/core/api"];
+const HA_BASES = process.env.HA_URL ? [process.env.HA_URL] : ["http://supervisor/core/api", "http://172.30.32.2/core/api"];
 let haBase = null;
 async function ha(ruta, body) {
   if (!HA_TOKEN) throw new Error("Sin acceso a la estufa");
@@ -479,11 +480,9 @@ app.get("/api/eventos", (req, res) => res.json(eventos.slice(0, Number(req.query
 // el tiempo (Open-Meteo, gratis y sin clave); por defecto San Sadurniño
 const SITIOS = { casa: [43.5326, -8.0566] };
 const tiempoCache = {};
-app.get("/api/tiempo", async (req, res) => {
-  const u = ubicaciones.find((x) => x.id === req.query.u) || ubicaciones[0];
-  const [lat, lon] = u?.lat != null ? [u.lat, u.lon] : SITIOS[u?.id] || SITIOS.casa;
+async function obtenerTiempo(lat, lon) {
   const k = `${lat},${lon}`, c = tiempoCache[k];
-  if (c && Date.now() - c.t < 20 * 60000) return res.json(c.d);
+  if (c && Date.now() - c.t < 20 * 60000) return c.d;
   try {
     const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Europe%2FMadrid&forecast_days=6`;
     const r = await fetchT(url, {}, 10000);
@@ -494,9 +493,18 @@ app.get("/api/tiempo", async (req, res) => {
       dias: (j.daily?.time || []).map((f, i) => ({ fecha: f, codigo: j.daily.weather_code?.[i], max: j.daily.temperature_2m_max?.[i], min: j.daily.temperature_2m_min?.[i], lluvia: j.daily.precipitation_probability_max?.[i] })),
     };
     tiempoCache[k] = { t: Date.now(), d };
-    res.json(d);
-  } catch (e) { if (c) return res.json(c.d); log("Tiempo:", e.message); res.status(502).json({ error: "No hay datos del tiempo ahora" }); }
+    return d;
+  } catch (e) { if (c) return c.d; throw e; }
+}
+app.get("/api/tiempo", async (req, res) => {
+  const u = ubicaciones.find((x) => x.id === req.query.u) || ubicaciones[0];
+  const [lat, lon] = u?.lat != null ? [u.lat, u.lon] : SITIOS[u?.id] || SITIOS.casa;
+  try { res.json(await obtenerTiempo(lat, lon)); }
+  catch (e) { log("Tiempo:", e.message); res.status(502).json({ error: "No hay datos del tiempo ahora" }); }
 });
+
+// el coche (Mercedes eCitan por la conexión MercedesME 2020 de Home Assistant)
+arrancarCoche({ app, ha, haToken: HA_TOKEN, load, save, log, evento, fetchT, obtenerTiempo, casaPorDefecto: SITIOS.casa });
 
 // avisos al instante (timbre): la tablet se queda escuchando aquí
 app.get("/api/en-vivo", (req, res) => {

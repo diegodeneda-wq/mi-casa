@@ -1,0 +1,262 @@
+// ================================================================
+// COCHE — Mercedes eCitan (a través de la conexión MercedesME 2020 de Home Assistant)
+// Apunta solo cada viaje y cada carga, aprende el consumo real (según la temperatura)
+// y calcula para cada destino habitual cuánta batería hace falta para ir y volver.
+// ================================================================
+
+const MIN = 60000;
+const DESTINOS_INICIALES = [
+  { nombre: "Cariño", buscar: "Cariño, A Coruña, España" },
+  { nombre: "A Coruña", buscar: "A Coruña, España" },
+  { nombre: "Viveiro", buscar: "Viveiro, Lugo, España" },
+  { nombre: "Ferrol", buscar: "Ferrol, A Coruña, España" },
+  { nombre: "El Vilar", buscar: "" }, // falta saber dónde está
+  { nombre: "Trabajo", buscar: "" }, // falta saber dónde está
+];
+
+export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetchT, obtenerTiempo, casaPorDefecto }) {
+  const cfg = load("coche.json", { entidades: null, bateriaKWh: 44, precioKWh: null, casa: null });
+  let est = load("coche_estado.json", { ultimo: null, viaje: null, carga: null, avisoBajo: null });
+  let viajes = load("coche_viajes.json", []);
+  let cargas = load("coche_cargas.json", []);
+  let destinos = load("coche_destinos.json", null);
+  let ahora = null; // última lectura del coche
+  let ultimoError = null;
+
+  const guardarCfg = () => save("coche.json", cfg);
+  const guardarEst = () => save("coche_estado.json", est);
+  if (!destinos) { destinos = DESTINOS_INICIALES.map((d, i) => ({ id: "d" + (i + 1), ...d, lat: null, lon: null, kmIda: null, kmVuelta: null })); save("coche_destinos.json", destinos); }
+
+  const casa = () => cfg.casa || { lat: casaPorDefecto[0], lon: casaPorDefecto[1] };
+  const num = (x) => { const n = parseFloat(x); return Number.isFinite(n) ? n : null; };
+  const distKm = (a, b) => { // en línea recta
+    const R = 6371, r = Math.PI / 180, dLa = (b.lat - a.lat) * r, dLo = (b.lon - a.lon) * r;
+    const h = Math.sin(dLa / 2) ** 2 + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.sin(dLo / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(h));
+  };
+
+  /* ---------- buscar las entidades del coche en Home Assistant ---------- */
+  async function buscarEntidades() {
+    const todos = await ha("/states");
+    const ids = todos.map((e) => e.entity_id);
+    const odo = ids.find((i) => i.startsWith("sensor.") && /odometer|kilometraje|odometro/.test(i));
+    if (!odo) return null;
+    const base = odo.slice(7).replace(/_?(odometer|kilometraje|odometro).*$/, "");
+    const de = (re, pref = "sensor.") => ids.find((i) => i.startsWith(pref) && i.includes(base) && re.test(i)) || ids.find((i) => i.startsWith(pref) && re.test(i));
+    return {
+      odo,
+      soc: de(/state_of_charge|_soc\b|charge_level|battery_level|nivel_de_carga/),
+      rango: de(/range_electric|electric_range|rango_electrico|autonomia/),
+      tracker: ids.find((i) => i.startsWith("device_tracker.") && i.includes(base)) || null,
+      cerradura: ids.find((i) => i.startsWith("lock.") && i.includes(base)),
+    };
+  }
+
+  /* ---------- leer el coche ---------- */
+  async function leer() {
+    if (!haToken) return;
+    if (!cfg.entidades) { cfg.entidades = await buscarEntidades(); if (cfg.entidades) { guardarCfg(); log("Coche encontrado:", cfg.entidades.odo); } else return; }
+    const E = cfg.entidades;
+    const st = (id) => (id ? ha(`/states/${id}`).catch(() => null) : null);
+    const [o, s, r, t, l] = await Promise.all([st(E.odo), st(E.soc), st(E.rango), st(E.tracker), st(E.cerradura)]);
+    if (!o || o.state === "unavailable") throw new Error("El coche no da datos ahora");
+    const at = r?.attributes || {};
+    const soc = num(s?.state) ?? num(at.soc) ?? num(at.state_of_charge);
+    const cargando = [at.chargingactive, at.chargingActive, at.charging_active].some((x) => x === true || x === "true" || x === 1);
+    ahora = {
+      ts: Date.now(), odo: num(o.state), soc, rango: num(r?.state),
+      cargando: !!cargando, finCarga: at.endofchargetime || at.endOfChargeTime || null, potencia: num(at.chargingPower ?? at.chargingpower),
+      lat: num(t?.attributes?.latitude), lon: num(t?.attributes?.longitude),
+      cerrado: l ? l.state === "locked" : null,
+      leido: o.last_updated || o.last_changed,
+    };
+    await procesar(ahora);
+  }
+
+  /* ---------- detectar viajes y cargas ---------- */
+  async function temperatura() {
+    try { const c = casa(); return (await obtenerTiempo(c.lat, c.lon))?.ahora?.temp ?? null; } catch { return null; }
+  }
+  function lugar(p) {
+    if (p?.lat == null) return null;
+    const c = casa();
+    if (distKm(p, c) < 1.5) return "Casa";
+    let mejor = null;
+    for (const d of destinos) if (d.lat != null) { const k = distKm(p, d); if (k < 4 && (!mejor || k < mejor.k)) mejor = { k, n: d.nombre }; }
+    return mejor?.n || null;
+  }
+
+  async function procesar(a) {
+    if (a.odo == null) return;
+    const u = est.ultimo;
+    est.ultimo = { ts: a.ts, odo: a.odo, soc: a.soc, lat: a.lat, lon: a.lon };
+    if (!u) return guardarEst();
+
+    // aprender dónde está casa: el coche aparcado de madrugada cerca de San Sadurniño
+    const h = new Date().getHours();
+    if (a.lat != null && h >= 2 && h <= 5 && !est.viaje && distKm(a, { lat: casaPorDefecto[0], lon: casaPorDefecto[1] }) < 15 && (!cfg.casa || distKm(a, cfg.casa) > 0.3)) {
+      cfg.casa = { lat: a.lat, lon: a.lon }; guardarCfg(); log("Coche: casa situada donde aparca de noche");
+      for (const d of destinos) { d.kmIda = d.kmVuelta = null; } save("coche_destinos.json", destinos); rutas().catch(() => {});
+    }
+
+    // VIAJE: los kilómetros suben
+    if (a.odo > u.odo + 0.05) {
+      if (!est.viaje) est.viaje = { ini: u.ts, odo0: u.odo, soc0: u.soc, lat0: u.lat, lon0: u.lon, temps: [] };
+      est.viaje.ultMov = a.ts;
+      const t = await temperatura(); if (t != null) est.viaje.temps.push(t);
+    } else if (est.viaje && a.ts - est.viaje.ultMov > 15 * MIN) {
+      const v = est.viaje; est.viaje = null;
+      const km = +(a.odo - v.odo0).toFixed(1), pct = v.soc0 != null && a.soc != null ? +(v.soc0 - a.soc).toFixed(1) : null;
+      if (km >= 1) {
+        const temp = v.temps.length ? +(v.temps.reduce((x, y) => x + y, 0) / v.temps.length).toFixed(1) : await temperatura();
+        const horas = (v.ultMov - v.ini) / 3600000;
+        const vj = { id: Date.now().toString(36), ini: v.ini, fin: v.ultMov, km, pct, temp, velMedia: horas > 0.05 ? Math.round(km / horas) : null,
+          desde: lugar({ lat: v.lat0, lon: v.lon0 }), hasta: lugar(a), lat0: v.lat0, lon0: v.lon0, lat1: a.lat, lon1: a.lon };
+        viajes.unshift(vj); viajes = viajes.slice(0, 2000); save("coche_viajes.json", viajes);
+        log(`Coche: viaje de ${km} km, ${pct ?? "?"} % de batería`);
+      }
+    }
+
+    // CARGA: la batería sube con el coche parado
+    if (a.soc != null && u.soc != null && !est.viaje) {
+      if (a.soc > u.soc + 0.9) {
+        if (!est.carga) est.carga = { ini: u.ts, soc0: u.soc };
+        est.carga.ult = a.ts; est.carga.soc = a.soc;
+      } else if (est.carga && a.ts - est.carga.ult > 30 * MIN && !a.cargando) {
+        const c = est.carga; est.carga = null;
+        const sube = +(c.soc - c.soc0).toFixed(1);
+        if (sube >= 2) {
+          const kWh = +(sube / 100 * cfg.bateriaKWh).toFixed(1);
+          const cg = { id: Date.now().toString(36), ini: c.ini, fin: c.ult, soc0: c.soc0, soc1: c.soc, kWh, coste: cfg.precioKWh ? +(kWh * cfg.precioKWh).toFixed(2) : null, donde: lugar(a) };
+          cargas.unshift(cg); cargas = cargas.slice(0, 1000); save("coche_cargas.json", cargas);
+          evento({ tipo: "coche", texto: `🔋 Coche cargado: ${Math.round(c.soc0)} % → ${Math.round(c.soc)} %` });
+        }
+      }
+    }
+
+    // AVISO: batería baja por la noche en casa (una vez al día)
+    const hoy = new Date().toISOString().slice(0, 10);
+    if (a.soc != null && a.soc < 25 && h >= 20 && !a.cargando && est.avisoBajo !== hoy && lugar(a) !== null) {
+      est.avisoBajo = hoy;
+      evento({ tipo: "coche", texto: `🔌 Batería del coche al ${Math.round(a.soc)} % · conviene cargar esta noche` });
+    }
+    guardarEst();
+  }
+
+  /* ---------- consumo real ---------- */
+  // % de batería por km. Con pocos viajes, se apoya en la autonomía que calcula el propio coche.
+  function modelo() {
+    const buenos = viajes.filter((v) => v.km >= 3 && v.pct != null && v.pct > 0);
+    const base = ahora?.rango && ahora?.soc ? ahora.soc / ahora.rango : 0.46; // % por km según el coche
+    const pk = buenos.map((v) => v.pct / v.km).sort((a, b) => a - b);
+    const med = pk.length ? pk[Math.floor(pk.length / 2)] : null;
+    const usa = buenos.filter((v) => !med || (v.pct / v.km < med * 3 && v.pct / v.km > med / 3)); // fuera rarezas
+    const kmT = usa.reduce((s, v) => s + v.km, 0);
+    let pctKm = kmT ? usa.reduce((s, v) => s + v.pct, 0) / kmT : base, frio = 0.015, tRef = 15, aprende = false;
+    // efecto del frío aprendido si hay viajes con temperaturas distintas
+    const conT = usa.filter((v) => v.temp != null);
+    if (conT.length >= 6) {
+      const ts = conT.map((v) => v.temp), rng = Math.max(...ts) - Math.min(...ts);
+      if (rng >= 6) {
+        const w = conT.map((v) => v.km), X = conT.map((v) => Math.max(0, tRef - v.temp)), Y = conT.map((v) => v.pct / v.km);
+        const W = w.reduce((a, b) => a + b, 0), mx = X.reduce((s, x, i) => s + x * w[i], 0) / W, my = Y.reduce((s, y, i) => s + y * w[i], 0) / W;
+        const sxx = X.reduce((s, x, i) => s + w[i] * (x - mx) ** 2, 0), sxy = X.reduce((s, x, i) => s + w[i] * (x - mx) * (Y[i] - my), 0);
+        if (sxx > 0) { const b = sxy / sxx, a0 = my - b * mx; if (a0 > 0 && b >= 0) { pctKm = a0; frio = b / a0; aprende = true; } }
+      }
+    } else if (kmT) {
+      // quitar el efecto del frío medio de esos viajes para tener el consumo "a 15°"
+      const tm = conT.length ? conT.reduce((s, v) => s + v.temp, 0) / conT.length : tRef;
+      pctKm = pctKm / (1 + frio * Math.max(0, tRef - tm));
+    }
+    return { pctKm, frio, tRef, viajes: usa.length, km: Math.round(kmT), aprendeFrio: aprende, fiable: usa.length >= 10 && kmT >= 150 };
+  }
+  const pctPara = (km, temp, m) => km * m.pctKm * (1 + m.frio * Math.max(0, m.tRef - (temp ?? m.tRef)));
+
+  // ida y vuelta pueden ser distintas (cuestas): se aprende de los viajes reales a cada sitio
+  function ajusteSentido(d, m, sentido) {
+    const vs = viajes.filter((v) => v.pct > 0 && v.km >= 3 && (sentido === "ida" ? v.desde === "Casa" && v.hasta === d.nombre : v.desde === d.nombre && v.hasta === "Casa"));
+    if (vs.length < 2) return { f: 1, n: vs.length };
+    const r = vs.map((v) => v.pct / pctPara(v.km, v.temp, m)).sort((a, b) => a - b);
+    return { f: r[Math.floor(r.length / 2)], n: vs.length };
+  }
+
+  /* ---------- destinos: dónde están y cuántos km por carretera ---------- */
+  const UA = { "User-Agent": "MiCasa/1.0 (app domestica personal)", "Accept-Language": "es" };
+  async function geocodificar(q) {
+    const r = await fetchT(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=es&q=${encodeURIComponent(q)}`, { headers: UA }, 10000);
+    const j = await r.json(); if (!j[0]) throw new Error(`No encuentro "${q}"`);
+    return { lat: +j[0].lat, lon: +j[0].lon };
+  }
+  async function ruta(a, b) {
+    const r = await fetchT(`https://router.project-osrm.org/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=false`, { headers: UA }, 12000);
+    const j = await r.json(); if (!j.routes?.[0]) throw new Error("Sin ruta");
+    return { km: +(j.routes[0].distance / 1000).toFixed(1), min: Math.round(j.routes[0].duration / 60) };
+  }
+  let calculando = false;
+  async function rutas() {
+    if (calculando) return; calculando = true;
+    try {
+      for (const d of destinos) {
+        try {
+          if (d.lat == null && d.buscar) { Object.assign(d, await geocodificar(d.buscar)); await new Promise((r) => setTimeout(r, 1100)); }
+          if (d.lat != null && d.kmIda == null) {
+            const i = await ruta(casa(), d), v = await ruta(d, casa());
+            d.kmIda = i.km; d.minIda = i.min; d.kmVuelta = v.km; d.minVuelta = v.min; d.error = null;
+          }
+        } catch (e) { d.error = e.message; }
+      }
+      save("coche_destinos.json", destinos);
+    } finally { calculando = false; }
+  }
+
+  /* ---------- API ---------- */
+  app.get("/api/coche", async (req, res) => {
+    const m = modelo();
+    let temp = null; try { temp = await temperatura(); } catch {}
+    const soc = ahora?.soc;
+    const lista = destinos.map((d) => {
+      if (d.kmIda == null) return { ...d, listo: false };
+      const ai = ajusteSentido(d, m, "ida"), av = ajusteSentido(d, m, "vuelta");
+      const ida = pctPara(d.kmIda, temp, m) * ai.f, vuelta = pctPara(d.kmVuelta, temp, m) * av.f;
+      const llegas = soc != null ? soc - ida : null, vuelves = soc != null ? soc - ida - vuelta : null;
+      const veredicto = soc == null ? null : vuelves >= 15 ? "ok" : vuelves >= 5 ? "justo" : llegas >= 10 ? "carga_alli" : "carga_antes";
+      return { ...d, listo: true, ida: Math.ceil(ida), vuelta: Math.ceil(vuelta), total: Math.ceil(ida + vuelta), llegas: llegas == null ? null : Math.floor(llegas), vuelves: vuelves == null ? null : Math.floor(vuelves), veredicto, viajesIda: ai.n, viajesVuelta: av.n };
+    });
+    const mes = new Date(); mes.setDate(1); mes.setHours(0, 0, 0, 0);
+    const vm = viajes.filter((v) => v.ini >= mes.getTime()), cm = cargas.filter((c) => c.ini >= mes.getTime());
+    const kmMes = vm.reduce((s, v) => s + v.km, 0), pctMes = vm.reduce((s, v) => s + (v.pct > 0 ? v.pct : 0), 0);
+    res.json({
+      conectado: !!cfg.entidades, error: ultimoError, ahora, temp,
+      consumo: { kmPorPorcentaje: +(1 / m.pctKm).toFixed(2), kWh100: +(m.pctKm * cfg.bateriaKWh).toFixed(1), frioPorGrado: +(m.frio * 100).toFixed(1), viajes: m.viajes, km: m.km, fiable: m.fiable, aprendeFrio: m.aprendeFrio },
+      destinos: lista,
+      mes: { km: Math.round(kmMes), viajes: vm.length, kWh: +(pctMes / 100 * cfg.bateriaKWh).toFixed(1), cargas: cm.length, coste: cfg.precioKWh ? +(cm.reduce((s, c) => s + c.kWh, 0) * cfg.precioKWh).toFixed(2) : null },
+      viajes: viajes.slice(0, 30), cargas: cargas.slice(0, 15),
+      ajustes: { bateriaKWh: cfg.bateriaKWh, precioKWh: cfg.precioKWh },
+    });
+  });
+  app.post("/api/coche/destinos", async (req, res) => {
+    const nombre = String(req.body?.nombre || "").trim().slice(0, 40), buscar = String(req.body?.buscar || req.body?.nombre || "").trim().slice(0, 120);
+    if (!nombre) return res.status(400).json({ error: "Falta el nombre" });
+    let d = req.body?.id ? destinos.find((x) => x.id === req.body.id) : null;
+    if (!d) { d = { id: "d" + Date.now().toString(36), nombre }; destinos.push(d); }
+    Object.assign(d, { nombre, buscar, lat: null, lon: null, kmIda: null, kmVuelta: null, error: null });
+    save("coche_destinos.json", destinos);
+    await rutas();
+    res.json(d.error ? { ok: false, error: d.error } : { ok: true });
+  });
+  app.delete("/api/coche/destinos/:id", (req, res) => { destinos = destinos.filter((d) => d.id !== req.params.id); save("coche_destinos.json", destinos); res.json({ ok: true }); });
+  app.post("/api/coche/ajustes", (req, res) => {
+    const b = num(req.body?.bateriaKWh), p = num(req.body?.precioKWh);
+    if (b && b > 10 && b < 150) cfg.bateriaKWh = b;
+    if (req.body && "precioKWh" in req.body) cfg.precioKWh = p && p > 0 && p < 2 ? p : null;
+    guardarCfg(); res.json({ ok: true });
+  });
+  app.post("/api/coche/buscar", async (req, res) => { cfg.entidades = null; guardarCfg(); try { await leer(); ultimoError = null; res.json({ ok: !!cfg.entidades }); } catch (e) { res.json({ ok: false, error: e.message }); } });
+
+  /* ---------- en marcha: leer cada 2 minutos (pocas consultas, para no molestar a Mercedes) ---------- */
+  const ciclo = async () => { try { await leer(); ultimoError = null; } catch (e) { if (ultimoError !== e.message) log("Coche:", e.message); ultimoError = e.message; } };
+  setTimeout(ciclo, 20000); setInterval(ciclo, 2 * MIN);
+  setTimeout(() => rutas().catch((e) => log("Coche rutas:", e.message)), 30000);
+  setInterval(() => { if (destinos.some((d) => d.kmIda == null && (d.lat != null || d.buscar))) rutas().catch(() => {}); }, 30 * MIN);
+  return { estado: () => ahora, _procesar: procesar, _modelo: modelo, _viajes: () => viajes, _cargas: () => cargas };
+}
