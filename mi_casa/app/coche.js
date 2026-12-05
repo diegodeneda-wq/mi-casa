@@ -49,6 +49,10 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
       rango: de(/range_electric|electric_range|rango_electrico|autonomia/),
       tracker: ids.find((i) => i.startsWith("device_tracker.") && i.includes(base)) || null,
       cerradura: ids.find((i) => i.startsWith("lock.") && i.includes(base)),
+      carga: ids.find((i) => i.startsWith("binary_sensor.") && i.includes(base) && /charging_active/.test(i)) || null,
+      finCarga: ids.find((i) => i.startsWith("sensor.") && i.includes(base) && /end_of_charge/.test(i)) || null,
+      potencia: ids.find((i) => i.startsWith("sensor.") && i.includes(base) && /charging_power/.test(i)) || null,
+      consumo: ids.find((i) => i.startsWith("sensor.") && i.includes(base) && /electric_consumption_start/.test(i)) || null,
     };
   }
 
@@ -58,14 +62,16 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
     if (!cfg.entidades) { cfg.entidades = await buscarEntidades(); if (cfg.entidades) { guardarCfg(); log("Coche encontrado:", cfg.entidades.odo); } else return; }
     const E = cfg.entidades;
     const st = (id) => (id ? ha(`/states/${id}`).catch(() => null) : null);
-    const [o, s, r, t, l] = await Promise.all([st(E.odo), st(E.soc), st(E.rango), st(E.tracker), st(E.cerradura)]);
+    if (E.carga === undefined) { cfg.entidades = await buscarEntidades(); guardarCfg(); return leer(); } // versión vieja: buscar las nuevas
+    const [o, s, r, t, l, cg, fc, pw] = await Promise.all([st(E.odo), st(E.soc), st(E.rango), st(E.tracker), st(E.cerradura), st(E.carga), st(E.finCarga), st(E.potencia)]);
     if (!o || o.state === "unavailable") throw new Error("El coche no da datos ahora");
     const at = r?.attributes || {};
     const soc = num(s?.state) ?? num(at.soc) ?? num(at.state_of_charge);
-    const cargando = [at.chargingactive, at.chargingActive, at.charging_active].some((x) => x === true || x === "true" || x === 1);
+    const cargando = cg ? cg.state === "on" : [at.chargingactive, at.chargingActive, at.charging_active].some((x) => x === true || x === "true" || x === 1);
+    const finC = fc && !/unknown|unavailable/.test(fc.state) ? fc.state : null;
     ahora = {
       ts: Date.now(), odo: num(o.state), soc, rango: num(r?.state),
-      cargando: !!cargando, finCarga: at.endofchargetime || at.endOfChargeTime || null, potencia: num(at.chargingPower ?? at.chargingpower),
+      cargando: !!cargando, finCarga: finC ? (isNaN(Date.parse(finC)) ? finC : new Date(finC).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" })) : (at.endofchargetime || null), potencia: num(pw?.state) ?? num(at.chargingPower ?? at.chargingpower),
       lat: num(t?.attributes?.latitude), lon: num(t?.attributes?.longitude),
       cerrado: l ? l.state === "locked" : null,
       leido: o.last_updated || o.last_changed,
@@ -255,7 +261,7 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
 
   /* ---------- en marcha: leer cada 2 minutos (pocas consultas, para no molestar a Mercedes) ---------- */
   const ciclo = async () => { try { await leer(); ultimoError = null; } catch (e) { if (ultimoError !== e.message) log("Coche:", e.message); ultimoError = e.message; } };
-  setTimeout(ciclo, 20000); setInterval(ciclo, 2 * MIN);
+  setTimeout(ciclo, 20000); setInterval(ciclo, MIN); // lee de Home Assistant (en casa), no molesta a Mercedes
   setTimeout(() => rutas().catch((e) => log("Coche rutas:", e.message)), 30000);
   setInterval(() => { if (destinos.some((d) => d.kmIda == null && (d.lat != null || d.buscar))) rutas().catch(() => {}); }, 30 * MIN);
   return { estado: () => ahora, _procesar: procesar, _modelo: modelo, _viajes: () => viajes, _cargas: () => cargas };
