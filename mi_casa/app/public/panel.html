@@ -17,10 +17,15 @@
 html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font-family:var(--body);user-select:none}
 body{background:radial-gradient(90% 70% at 100% 0%,rgba(47,224,183,.10) 0%,rgba(15,28,36,0) 60%),var(--bg)}
 .panel{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(300px,1fr);gap:clamp(10px,1.6vw,20px);height:100vh;padding:clamp(10px,1.6vw,20px)}
-@media (orientation:portrait){.panel{grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) auto}}
+@media (orientation:portrait){.panel{grid-template-columns:1fr;grid-template-rows:auto auto}}
 
 /* timbre en directo */
-.cam{position:relative;cursor:pointer;border-radius:22px;overflow:hidden;background:#000;border:1px solid var(--line);min-height:0}
+.izq{display:flex;flex-direction:column;gap:clamp(8px,1.2vw,14px);min-height:0}
+/* el recuadro del timbre toma la forma de su imagen: sin franjas negras */
+.cam{position:relative;border-radius:22px;overflow:hidden;background:#000;border:1px solid var(--line);width:100%;aspect-ratio:var(--ar,16/9);max-height:78%;flex:none}
+.cam img.foto{object-fit:cover!important}
+.izq .tiempo{flex:1 1 auto;flex-direction:row;align-items:center;gap:clamp(10px,2vw,28px);padding:clamp(10px,1.4vw,18px) clamp(14px,2vw,24px)}
+.izq .tiempo .hoy{flex:none} .izq .dias{flex:1;border-top:0;border-left:1px solid var(--line);padding:0 0 0 clamp(10px,1.6vw,20px)}
 .cam iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .cam .et{position:absolute;left:14px;top:12px;display:flex;gap:8px;align-items:center;z-index:2;pointer-events:none}
 .chip{background:rgba(0,0,0,.55);backdrop-filter:blur(6px);color:#fff;font-weight:700;font-size:14px;padding:6px 12px;border-radius:99px;display:flex;align-items:center;gap:6px}
@@ -91,14 +96,21 @@ body.llaman .aviso{display:flex}
   .tiempo{padding:6px 12px;gap:4px} .tiempo .tico{font-size:30px} .tiempo .hoy b{font-size:26px} .tiempo .hoy small{font-size:12px;margin-top:1px}
   .dia{font-size:11.5px} .dia i{font-size:15px;margin:0} .dia .ll{display:none} .dias{padding-top:4px}
 }
+/* el tiempo debajo del timbre: grande */
+.izq .tiempo .tico{font-size:clamp(44px,5vw,72px)} .izq .tiempo .hoy b{font-size:clamp(38px,4.4vw,60px)}
+.izq .tiempo .hoy small{font-size:clamp(13px,1.3vw,16px);margin-top:4px;max-width:26ch}
+.izq .dia{font-size:clamp(13px,1.2vw,15px)} .izq .dia i{font-size:clamp(22px,2.4vw,32px);margin:4px 0} .izq .dia .ll{display:block}
 </style>
 </head>
 <body>
 <div class="panel">
+  <div class="izq">
   <div class="cam" id="cam">
     <div class="et"><span class="chip" id="camNom">Timbre</span></div>
     <button class="vivo" id="vivo">▶ Ver en directo</button>
     <div class="sin" id="sin">Cargando la foto del timbre…</div>
+  </div>
+    <div class="tiempo" id="tiempo"><div class="hoy"><span class="tico">⛅</span><div><b id="tTemp">--°</b><small id="tDesc">Cargando el tiempo…</small></div></div><div class="dias" id="tDias"></div></div>
   </div>
   <div class="lado">
     <div class="reloj">
@@ -108,7 +120,6 @@ body.llaman .aviso{display:flex}
     <div class="aviso" id="aviso"><span>🔔 Llaman al timbre</span><button id="vale">Vale</button></div>
     <div id="accs"></div>
     <div id="apar"></div>
-    <div class="tiempo" id="tiempo"><div class="hoy"><span class="tico">⛅</span><div><b id="tTemp">--°</b><small id="tDesc">Cargando el tiempo…</small></div></div><div class="dias" id="tDias"></div></div>
   </div>
 </div>
 <div id="noche"></div>
@@ -216,12 +227,14 @@ function pintar() {
    (un directo abierto siempre hace que Ring dé la llamada por "respondida" y no avise a nadie) */
 let ultimoT = 0, quieto = 0, arranque = 0, finDirecto = null, fotoT = null;
 const enDirecto = () => !!$("#cam iframe");
+function forma(w, h) { if (w > 50 && h > 50) { const ar = `${w}/${h}`; if ($("#cam").style.getPropertyValue("--ar") !== ar) { $("#cam").style.setProperty("--ar", ar); try { localStorage.setItem("mc_ar", ar); } catch {} } } }
+try { const ar = localStorage.getItem("mc_ar"); if (ar) $("#cam").style.setProperty("--ar", ar); } catch {}
 function foto() {
   if (!P.timbre || enDirecto()) return;
   let img = $("#cam img.foto");
   if (!img) { img = document.createElement("img"); img.className = "foto"; img.alt = ""; img.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:contain"; $("#cam").appendChild(img);
     img.onload = () => { $("#sin").style.display = "none"; }; }
-  const n = new Image(); n.onload = () => { img.src = n.src; $("#sin").style.display = "none"; }; n.src = `/api/foto/${encodeURIComponent(P.timbre.id)}?t=${Date.now()}`;
+  const n = new Image(); n.onload = () => { img.src = n.src; $("#sin").style.display = "none"; forma(n.naturalWidth, n.naturalHeight); }; n.src = `/api/foto/${encodeURIComponent(P.timbre.id)}?t=${Date.now()}`;
   $("#camNom").innerHTML = `${esc(P.timbre.nombre)} · foto`; $("#vivo").textContent = "▶ Ver en directo"; $("#vivo").classList.remove("on");
 }
 const SEGUIDO = true; // directo siempre (se renueva tras cada llamada)
@@ -244,7 +257,7 @@ setInterval(() => {
   const f = $("#cam iframe"); if (!f) return;
   let v = null; try { v = f.contentDocument.querySelector("video"); } catch {}
   const t = v ? v.currentTime : 0;
-  if (v && v.videoWidth > 0) $("#sin").style.display = "none";
+  if (v && v.videoWidth > 0) { $("#sin").style.display = "none"; forma(v.videoWidth, v.videoHeight); }
   if (t > ultimoT) { ultimoT = t; quieto = 0; return; }
   quieto += 10;
   if ((ultimoT > 0 && quieto >= 40) || (ultimoT === 0 && Date.now() - arranque > 60000)) { if (SEGUIDO && !pausado) directo(); else cortarDirecto(); }
