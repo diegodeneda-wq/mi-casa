@@ -10,6 +10,7 @@ const mesTxt = (t = Date.now()) => hoyTxt(t).slice(0, 7);
 export function arrancarConsumos({ app, ha, haToken, load, save, log, dispositivos, estados }) {
   const C = load("consumos.json", { kgSaco: 15, precioSaco: 6, precioGasolina: null, precioKWh: null, minAcum: 0, porNivel: {}, dias: {}, sacos: [], odoMes: {} });
   const guardar = () => save("consumos.json", C);
+  if (!C.odoProv) { C.odoProv = {}; for (const b of Object.keys(C.odoMes || {})) for (const m of Object.keys(C.odoMes[b])) C.odoProv[`${b}|${m}`] = 1; }
   const estufa = () => dispositivos().find((d) => d.marca === "ha" && d.tipo === "estufa");
 
   /* ---------- contar el tiempo que la estufa está encendida (cada minuto) ---------- */
@@ -28,7 +29,7 @@ export function arrancarConsumos({ app, ha, haToken, load, save, log, dispositiv
   async function minutosDesde(ts) {
     const d = estufa(); if (!d || !haToken) return 0;
     const ini = new Date(ts).toISOString();
-    const h = await ha(`/history/period/${encodeURIComponent(ini)}?filter_entity_id=sensor.${d.haBase}_status&minimal_response&no_attributes`);
+    const h = await ha(`/history/period/${encodeURIComponent(ini)}?end_time=${encodeURIComponent(new Date().toISOString())}&filter_entity_id=sensor.${d.haBase}_status&minimal_response&no_attributes`);
     const lista = h?.[0] || [];
     let min = 0;
     for (let i = 0; i < lista.length; i++) {
@@ -71,19 +72,19 @@ export function arrancarConsumos({ app, ha, haToken, load, save, log, dispositiv
     const bases = todos.filter((e) => /^sensor\..+_odometer$/.test(e.entity_id)).map((e) => e.entity_id.slice(7, -9));
     const mes = mesTxt(); let cambia = false;
     for (const b of bases) { // kilómetros al empezar el mes: del historial de Home Assistant (si lo tiene)
-      C.odoMes[b] = C.odoMes[b] || {};
-      if (C.odoMes[b][mes] == null) {
+      C.odoMes[b] = C.odoMes[b] || {}; C.odoProv = C.odoProv || {};
+      if (C.odoMes[b][mes] == null || C.odoProv[`${b}|${mes}`]) {
         try {
           const ini = new Date(`${mes}-01T00:00:00`).toISOString();
-          const h = await ha(`/history/period/${encodeURIComponent(ini)}?filter_entity_id=sensor.${b}_odometer&minimal_response&no_attributes`);
+          const h = await ha(`/history/period/${encodeURIComponent(ini)}?end_time=${encodeURIComponent(new Date().toISOString())}&filter_entity_id=sensor.${b}_odometer&minimal_response&no_attributes`);
           const pri = (h?.[0] || []).map((x) => parseFloat(x.state)).find((n) => Number.isFinite(n));
-          if (pri != null) { C.odoMes[b][mes] = pri; cambia = true; }
+          if (pri != null) { C.odoMes[b][mes] = pri; delete C.odoProv[`${b}|${mes}`]; cambia = true; }
         } catch {}
       }
     }
     const out = bases.map((b) => {
       const odo = v(`sensor.${b}_odometer`), elec = v(`sensor.${b}_state_of_charge`) != null;
-      if (odo != null && C.odoMes[b][mes] == null) { C.odoMes[b][mes] = odo; cambia = true; }
+      if (odo != null && C.odoMes[b][mes] == null) { C.odoMes[b][mes] = odo; C.odoProv[`${b}|${mes}`] = 1; cambia = true; }
       const kmMes = odo != null ? Math.round(odo - C.odoMes[b][mes]) : null;
       const consumo = elec ? v(`sensor.${b}_electric_consumption_reset`) : v(`sensor.${b}_liquid_consumption_reset`); // media del coche
       const precio = elec ? precioKWh : C.precioGasolina;
