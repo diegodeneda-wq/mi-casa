@@ -43,13 +43,34 @@ if (!secretos.voz_token) { secretos.voz_token = crypto.randomBytes(18).toString(
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 
 const oyentes = new Set(); // pantallas conectadas en directo (tablet del salón, móviles abiertos)
+function emitir(obj) { const linea = `data: ${JSON.stringify(obj)}\n\n`; for (const r of oyentes) { try { r.write(linea); } catch {} } }
 function evento(e) {
-  const ev = { id: crypto.randomUUID(), ts: Date.now(), ...e };
+  const { voz, ...resto } = e;
+  const ev = { id: crypto.randomUUID(), ts: Date.now(), ...resto };
   eventos.unshift(ev);
   eventos = eventos.slice(0, 400);
   save("eventos.json", eventos);
-  const linea = `data: ${JSON.stringify(ev)}\n\n`;
-  for (const r of oyentes) { try { r.write(linea); } catch {} }
+  emitir(ev);
+  if (voz) hablar(voz, ev.tipo);
+}
+// VOZ: la tablet dice en alto lo que pasa (voz de Google de Home Assistant, en español)
+const audios = new Map(); // id -> mp3 (los últimos)
+async function hablar(texto, tipo) {
+  let audio = null;
+  try {
+    const motor = (await ha("/states")).map((x) => x.entity_id).filter((i) => i.startsWith("tts.")).sort((a) => (a.includes("google") ? -1 : 1))[0];
+    if (!motor) throw new Error("sin voz en Home Assistant");
+    const r = await ha("/tts_get_url", { engine_id: motor, message: texto, language: "es", cache: true });
+    const ruta = r.path || new URL(r.url).pathname;
+    const base = haBase ? haBase.replace(/\/api$/, "") : null;
+    const mp3 = await fetchT(base + ruta, { headers: { Authorization: `Bearer ${HA_TOKEN}` } }, 10000);
+    if (!mp3.ok) throw new Error(`HTTP ${mp3.status}`);
+    const id = crypto.randomUUID().slice(0, 12);
+    audios.set(id, Buffer.from(await mp3.arrayBuffer()));
+    while (audios.size > 30) audios.delete(audios.keys().next().value);
+    audio = `/api/voz-audio/${id}`;
+  } catch (e) { log("Voz:", e.message); }
+  emitir({ tipo: "voz", de: tipo, texto, audio }); // sin audio, la tablet lo intenta con su propia voz
 }
 
 /* ---------------- utilidades HTTP ---------------- */
@@ -288,7 +309,7 @@ async function ringConectar() {
       c.onNewNotification?.subscribe((n) => log("Ring aviso:", c.name, n?.android_config?.category || "?"));
       c.onDoorbellPressed.subscribe(() => {
         const d = dispositivos.find((x) => x.marca === "ring" && x.ringId === String(c.id));
-        evento({ tipo: "timbre", disp: d?.id, ubic: d?.ubicacion, texto: `🔔 Han llamado al timbre (${d?.nombre || c.name})` });
+        evento({ tipo: "timbre", disp: d?.id, ubic: d?.ubicacion, texto: `🔔 Han llamado al timbre (${d?.nombre || c.name})`, voz: "Están llamando a la puerta" });
         // el directo abierto se queda "enganchado" a esta llamada y Ring ya no avisaría de la siguiente:
         // se corta la conexión de vídeo con Ring y la tablet abre una nueva
         clearTimeout(ring.renovar); ring.renovar = setTimeout(() => { log("Timbre: renuevo la conexión de vídeo"); go2rtcArrancar(); }, 5000);
@@ -346,6 +367,7 @@ async function ha(ruta, body) {
   throw ultimo;
 }
 const ESTUFA_TXT = { OFF: "Apagada", "STAND-BY": "En espera", START: "Arrancando", "LOAD PELLET": "Cargando pellet", "FLAME LIGHT": "Encendiendo", WORK: "Encendida", "CLEANING FIRE-POT": "Limpiando el brasero", "CLEANING FINAL": "Apagándose" };
+const estufaMemo = new Map();
 async function estufaEstado(d) {
   const b = d.haBase; // p. ej. "estufa_pellets_sansa"
   const leer = (id) => ha(`/states/${id}`).catch(() => null);
@@ -353,7 +375,15 @@ async function estufaEstado(d) {
   if (!cl || cl.state === "unavailable") return { online: false };
   const fase = st?.state || "";
   const num = (x) => (x && !isNaN(parseFloat(x.state)) ? parseFloat(x.state) : null);
-  const alarma = al && al.state && al.state !== "0" && al.state !== "unknown" ? al.state : null;
+  const cruda = al && al.state && al.state !== "0" && al.state !== "unknown" ? al.state : null;
+  // las estufas dan alarmas pasajeras al arrancar: solo cuenta si dura 5 minutos seguidos
+  const m = estufaMemo.get(d.id) || {}; estufaMemo.set(d.id, m);
+  if (cruda !== m.cruda) { m.cruda = cruda; m.desde = Date.now(); }
+  const alarma = cruda && Date.now() - m.desde >= 5 * 60000 ? cruda : null;
+  if (alarma && m.avisada !== alarma) { m.avisada = alarma; evento({ tipo: "estufa", disp: d.id, ubic: d.ubicacion, texto: `⚠️ La estufa tiene la alarma ${alarma}`, voz: `Atención. La estufa tiene la alarma ${alarma.replace(/\s+/g, " ").split("").join(" ")}. Revísala, por favor.` }); }
+  if (!cruda) m.avisada = null;
+  if (fase === "WORK" && m.fase && m.fase !== "WORK" && ["START", "LOAD PELLET", "FLAME LIGHT"].includes(m.fase)) evento({ tipo: "estufa", disp: d.id, ubic: d.ubicacion, texto: "🔥 La estufa ya está encendida", voz: "La estufa ya está encendida" });
+  m.fase = fase;
   return { online: true, on: cl.state === "heat", fase, texto: alarma ? `Alarma ${alarma}` : ESTUFA_TXT[fase] || (cl.state === "heat" ? "Encendida" : "Apagada"), temperatura: num(aire), humos: num(humo), nivel: num(niv), alarma };
 }
 async function estufaAccion(d, a, v) {
@@ -414,12 +444,20 @@ function personaDeNuki(nombre) {
   const n = (nombre || "").toLowerCase(), m = personas.filter((p) => n.includes(p.toLowerCase()));
   return m.length === 1 ? m[0] : (nombre || "Alguien");
 }
+function fraseVoz(d, a, v) {
+  const n = conArticulo(d.nombre);
+  if (d.tipo === "cerradura") return a === "cerrar" ? `Cerrando ${n}` : `Abriendo ${n}`;
+  if (d.tipo === "portal") return v === "cerrar" ? `Cerrando ${n}` : `Abriendo ${n}`;
+  if (d.marca === "ha") return a === "nivel" ? `Estufa a potencia ${v}` : a === "apagar" || (a === "alternar" && estados.get(d.id)?.on) ? "Apagando la estufa" : "Encendiendo la estufa";
+  if (a === "encender" || a === "apagar" || a === "alternar") { const on = a === "encender" || (a === "alternar" && !estados.get(d.id)?.on); return `${on ? "Encendiendo" : "Apagando"} ${n}`; }
+  return null;
+}
 async function accion(d, a, v, quien) {
   if (d.marca === "shelly") await (d.conexion === "nube" ? shellyCloudAccion(d, a, v) : shellyLocalAccion(d, a, v));
   else if (d.marca === "nuki") await nukiAccion(d, a);
   else if (d.marca === "ha") await estufaAccion(d, a, v);
   else throw new Error("Este dispositivo no tiene acciones");
-  evento({ tipo: d.tipo === "cerradura" ? "cerradura" : "accion", disp: d.id, ubic: d.ubicacion, texto: textoAccion(quien, d, a, v) });
+  evento({ tipo: d.tipo === "cerradura" ? "cerradura" : "accion", disp: d.id, ubic: d.ubicacion, texto: textoAccion(quien, d, a, v), voz: fraseVoz(d, a, v) });
   setTimeout(() => leerEstado(d), 1500);
 }
 
@@ -450,6 +488,7 @@ app.post("/api/login", (req, res) => {
 });
 app.post("/api/salir", (req, res) => { const t = cookie(req, "mc"); if (t) { delete sesiones[t]; save("sesiones.json", sesiones); } res.setHeader("Set-Cookie", "mc=; Path=/; Max-Age=0"); res.json({ ok: true }); });
 
+app.get("/api/voz-audio/:id", (req, res) => { const b = audios.get(req.params.id); if (!b) return res.status(404).end(); res.set({ "Content-Type": "audio/mpeg", "Cache-Control": "no-store" }); res.end(b); });
 app.use("/api", (req, res, next) => autenticado(req) ? next() : res.status(401).json({ error: "Entra con tu PIN" }));
 
 app.post("/api/yo", (req, res) => {
@@ -478,7 +517,7 @@ app.get("/api/estado", async (req, res) => {
 app.post("/api/diag", (req, res) => { log("visor:", JSON.stringify(req.body || {}).slice(0, 400)); res.json({ ok: true }); });
 app.get("/api/eventos", (req, res) => res.json(eventos.slice(0, Number(req.query.n || 100))));
 // el tiempo (Open-Meteo, gratis y sin clave); por defecto San Sadurniño
-const SITIOS = { casa: [43.5326, -8.0566] };
+const SITIOS = { casa: [43.5326, -8.0566], carino: [43.7406, -7.8676] };
 const tiempoCache = {};
 async function obtenerTiempo(lat, lon) {
   const k = `${lat},${lon}`, c = tiempoCache[k];
@@ -499,7 +538,7 @@ async function obtenerTiempo(lat, lon) {
 }
 app.get("/api/tiempo", async (req, res) => {
   const u = ubicaciones.find((x) => x.id === req.query.u) || ubicaciones[0];
-  const [lat, lon] = u?.lat != null ? [u.lat, u.lon] : SITIOS[u?.id] || SITIOS.casa;
+  const [lat, lon] = SITIOS[req.query.sitio] || (u?.lat != null ? [u.lat, u.lon] : SITIOS[u?.id] || SITIOS.casa);
   try { res.json(await obtenerTiempo(lat, lon)); }
   catch (e) { log("Tiempo:", e.message); res.status(502).json({ error: "No hay datos del tiempo ahora" }); }
 });
@@ -529,7 +568,7 @@ app.post("/api/alarma", async (req, res) => {
     if (l.hasAlarmBaseStation) { on ? await l.armAway() : await l.disarm(); }
     else await l.setLocationMode(on ? "away" : "disarmed");
     const quien = quienEs(req) || "Alguien";
-    evento({ tipo: "alarma", ubic: req.body?.u || ubicaciones[0]?.id, texto: `${quien} ${on ? "activó" : "desactivó"} la alarma` });
+    evento({ tipo: "alarma", ubic: req.body?.u || ubicaciones[0]?.id, texto: `${quien} ${on ? "activó" : "desactivó"} la alarma`, voz: on ? "Alarma activada. La casa queda protegida." : "Alarma desactivada. Bienvenidos a casa." });
     log(`Alarma ${on ? "activada" : "desactivada"} (${l.name})`);
     res.json({ ok: true });
   } catch (e) { res.status(502).json({ error: e.message }); }
@@ -549,7 +588,8 @@ app.get("/api/en-vivo", (req, res) => {
 app.post("/api/timbre/prueba", (req, res) => {
   const d = dispositivos.find((x) => x.id === req.body?.id) || dispositivos.find((x) => x.tipo === "timbre");
   const ev = { id: crypto.randomUUID(), ts: Date.now(), tipo: "timbre", prueba: true, disp: d?.id, ubic: d?.ubicacion, texto: `🔔 Prueba del timbre (${d?.nombre || "timbre"})` };
-  for (const r of oyentes) { try { r.write(`data: ${JSON.stringify(ev)}\n\n`); } catch {} } // no se guarda en Avisos
+  emitir(ev); // no se guarda en Avisos
+  hablar("Esto es una prueba. Están llamando a la puerta.", "timbre");
   res.json({ ok: true, pantallas: oyentes.size });
 });
 

@@ -135,7 +135,7 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
           const kWh = +(sube / 100 * cfg.bateriaKWh).toFixed(1);
           const cg = { id: Date.now().toString(36), ini: c.ini, fin: c.ult, soc0: c.soc0, soc1: c.soc, kWh, coste: cfg.precioKWh ? +(kWh * cfg.precioKWh).toFixed(2) : null, donde: lugar(a) };
           cargas.unshift(cg); cargas = cargas.slice(0, 1000); save("coche_cargas.json", cargas);
-          evento({ tipo: "coche", texto: `🔋 Coche cargado: ${Math.round(c.soc0)} % → ${Math.round(c.soc)} %` });
+          evento({ tipo: "coche", texto: `🔋 Coche cargado: ${Math.round(c.soc0)} % → ${Math.round(c.soc)} %`, voz: `El coche ya está cargado, al ${Math.round(c.soc)} por ciento` });
         }
       }
     }
@@ -144,7 +144,7 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
     const hoy = new Date().toISOString().slice(0, 10);
     if (a.soc != null && a.soc < 25 && h >= 20 && !a.cargando && est.avisoBajo !== hoy && lugar(a) !== null) {
       est.avisoBajo = hoy;
-      evento({ tipo: "coche", texto: `🔌 Batería del coche al ${Math.round(a.soc)} % · conviene cargar esta noche` });
+      evento({ tipo: "coche", texto: `🔌 Batería del coche al ${Math.round(a.soc)} % · conviene cargar esta noche`, voz: `La batería del coche está al ${Math.round(a.soc)} por ciento. Conviene cargarlo esta noche.` });
     }
     guardarEst();
   }
@@ -240,6 +240,20 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
       viajes: viajes.slice(0, 30).map(conLugares), casaFijada: !!cfg.casa, cargas: cargas.slice(0, 15),
       ajustes: { bateriaKWh: cfg.bateriaKWh, precioKWh: cfg.precioKWh },
     });
+  });
+  // todos los coches de la cuenta (eCitan eléctrico y GLC de gasolina), para el panel
+  app.get("/api/coches", async (req, res) => {
+    try {
+      const todos = await ha("/states"), por = (id) => todos.find((e) => e.entity_id === id);
+      const bases = todos.filter((e) => /^sensor\..+_odometer$/.test(e.entity_id)).map((e) => e.entity_id.slice(7, -9));
+      const v = (id) => { const e = por(id); const n = parseFloat(e?.state); return Number.isFinite(n) ? n : null; };
+      res.json(bases.map((b) => {
+        const soc = v(`sensor.${b}_state_of_charge`), elec = soc != null;
+        return { id: b, matricula: b.toUpperCase(), electrico: elec, soc, autonomia: elec ? v(`sensor.${b}_range_electric`) : v(`sensor.${b}_range_liquid`),
+          deposito: v(`sensor.${b}_fuel_level`), km: v(`sensor.${b}_odometer`), cargando: por(`binary_sensor.${b}_charging_active`)?.state === "on",
+          cerrado: por(`lock.${b}_lock`) ? por(`lock.${b}_lock`).state === "locked" : null };
+      }).sort((a, b) => (b.electrico ? 1 : 0) - (a.electrico ? 1 : 0)));
+    } catch (e) { res.status(502).json({ error: e.message }); }
   });
   app.post("/api/coche/destinos", async (req, res) => {
     const nombre = String(req.body?.nombre || "").trim().slice(0, 40), buscar = String(req.body?.buscar || req.body?.nombre || "").trim().slice(0, 120);

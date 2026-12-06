@@ -27,6 +27,13 @@ body{background:radial-gradient(90% 70% at 100% 0%,rgba(47,224,183,.10) 0%,rgba(
 .izq .tiempo{flex:1 1 auto;flex-direction:column;justify-content:space-evenly;gap:clamp(8px,1.4vh,16px);padding:clamp(10px,1.4vw,18px) clamp(14px,2vw,24px)}
 .izq .tiempo .arriba{display:flex;align-items:center;gap:clamp(10px,2vw,28px)}
 .izq .tiempo .hoy{flex:none} .izq .dias{flex:1;border-top:0;border-left:1px solid var(--line);padding:0 0 0 clamp(10px,1.6vw,20px)}
+.otro{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:clamp(13px,1.2vw,15px);border-top:1px solid var(--line);padding-top:clamp(6px,1vh,10px)}
+.otro b{color:var(--ink);font-family:var(--display);font-size:clamp(16px,1.6vw,20px)} .otro i{font-style:normal;font-size:clamp(18px,1.8vw,24px)}
+.coches{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:8px 0 6px}
+.car{display:flex;align-items:center;gap:8px;min-width:0} .car svg{width:clamp(66px,7vw,96px);height:auto;flex:none}
+.car b{display:block;font-family:var(--display);font-weight:800;font-size:clamp(18px,2vw,26px);line-height:1} .car small{display:block;color:var(--muted);font-size:12px;margin-top:2px;white-space:nowrap}
+.car b.baja{color:var(--coral)}
+#voz.off{opacity:.45}
 .horas{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;border-top:1px solid var(--line);padding-top:clamp(6px,1.2vh,14px)}
 .hr{text-align:center;color:var(--muted);font-size:clamp(12px,1.1vw,14px);line-height:1.3}
 .hr i{display:block;font-style:normal;font-size:clamp(18px,2vw,26px);margin:2px 0} .hr b{color:var(--ink);font-weight:700;font-size:clamp(14px,1.3vw,17px)}
@@ -122,12 +129,12 @@ body.llaman .aviso{display:flex}
     <button class="vivo" id="vivo">▶ Ver en directo</button>
     <div class="sin" id="sin">Cargando la foto del timbre…</div>
   </div>
-    <div class="tiempo" id="tiempo"><div class="arriba"><div class="hoy"><span class="tico">⛅</span><div><b id="tTemp">--°</b><small id="tDesc">Cargando el tiempo…</small></div></div><div class="dias" id="tDias"></div></div><div class="horas" id="tHoras"></div></div>
+    <div class="tiempo" id="tiempo"><div class="arriba"><div class="hoy"><span class="tico">⛅</span><div><b id="tTemp">--°</b><small id="tDesc">Cargando el tiempo…</small></div></div><div class="dias" id="tDias"></div></div><div class="horas" id="tHoras"></div><div class="otro" id="tCar"></div></div>
   </div>
   <div class="lado">
     <div class="reloj">
       <div><b id="hora">--:--</b><small id="fecha"></small></div>
-      <div class="ir"><button class="ico" id="prueba" title="Probar el aviso del timbre">🔔</button><button class="ico" id="menu" title="Menú completo">☰</button></div>
+      <div class="ir"><button class="ico" id="voz" title="Voz: activar o silenciar">🔊</button><button class="ico" id="prueba" title="Probar el aviso del timbre">🔔</button><button class="ico" id="menu" title="Menú completo">☰</button></div>
     </div>
     <div class="aviso" id="aviso"><span>🔔 Llaman al timbre</span><button id="vale">Vale</button></div>
     <div id="accs"></div>
@@ -151,6 +158,22 @@ async function api(ruta, o = {}) {
   return j;
 }
 function toast(t, ms = 2600) { const e = document.createElement("div"); e.className = "toast"; e.textContent = t; document.body.appendChild(e); setTimeout(() => e.remove(), ms); }
+
+/* ---------- dibujos de los coches ---------- */
+const RUEDA = (x) => `<circle cx="${x}" cy="44" r="8.5" fill="#0b0c0e"/><circle cx="${x}" cy="44" r="4.6" fill="#9aa3ab"/><circle cx="${x}" cy="44" r="1.6" fill="#555c63"/>`;
+// furgoneta alta tipo Citan, negra
+const FURGO = `<svg viewBox="0 0 124 56" aria-label="eCitan"><ellipse cx="62" cy="53" rx="56" ry="2.6" fill="rgba(0,0,0,.35)"/>
+  <path d="M6 44 L6 24 Q7 14 18 13 L74 11 Q83 11 89 18 L100 28 Q116 30 118 38 L118 44 Z" fill="#15171a" stroke="#3b4148" stroke-width="1"/>
+  <path d="M20 17 L44 16 L44 27 L19 27 Z" fill="#5f7a8f"/><path d="M48 16 L68 15 L68 27 L48 27 Z" fill="#5f7a8f"/>
+  <path d="M72 15 L82 15 Q86 16 92 26 L72 27 Z" fill="#7d98ad"/><path d="M46 13 L46 44" stroke="#2a2f35"/><path d="M70 12 L70 44" stroke="#2a2f35"/>
+  <rect x="110" y="33" width="7" height="3" rx="1.5" fill="#e8eef2"/><rect x="6" y="30" width="3" height="5" rx="1" fill="#b3261e"/>
+  ${RUEDA(26)}${RUEDA(98)}</svg>`;
+// SUV tipo GLC, gris oscuro
+const SUV = `<svg viewBox="0 0 124 56" aria-label="GLC"><ellipse cx="62" cy="53" rx="56" ry="2.6" fill="rgba(0,0,0,.35)"/>
+  <path d="M5 44 L6 32 Q8 26 20 24 L36 14 Q43 11 54 11 L76 11 Q85 11 93 19 L102 26 Q116 28 118 36 L118 44 Z" fill="#40464d" stroke="#5c646c" stroke-width="1"/>
+  <path d="M39 16 Q44 13 54 13 L58 13 L58 24 L30 24 Z" fill="#6f8aa0"/><path d="M62 13 L76 13 Q84 13 90 22 L91 24 L62 24 Z" fill="#7d98ad"/>
+  <path d="M60 13 L60 44" stroke="#2f3439"/><rect x="109" y="31" width="8" height="3" rx="1.5" fill="#e8eef2"/><rect x="5" y="31" width="3" height="5" rx="1" fill="#b3261e"/>
+  ${RUEDA(27)}${RUEDA(97)}</svg>`;
 
 /* ---------- el tiempo ---------- */
 const WMO = [[0, "☀️", "Despejado"], [1, "🌤️", "Casi despejado"], [2, "⛅", "Nubes y claros"], [3, "☁️", "Nublado"], [45, "🌫️", "Niebla"], [48, "🌫️", "Niebla"],
@@ -176,6 +199,10 @@ async function tiempo() {
       return `<div class="dia">${esc(n.charAt(0).toUpperCase() + n.slice(1))}<i>${wmo(d.codigo)[1]}</i><b>${r0(d.max)}°</b> ${r0(d.min)}°${d.lluvia ? `<span class="ll">💧${r0(d.lluvia)}%</span>` : ""}</div>`;
     }).join("");
   } catch (e) { if (e.message !== "PIN") $("#tDesc").textContent = "Sin datos del tiempo ahora"; }
+  try {
+    const c = await api("/api/tiempo?sitio=carino"), h = c.dias?.[0] || {}, [, ico, txt] = wmo(c.ahora?.codigo ?? h.codigo);
+    $("#tCar").innerHTML = `<span>Cariño</span><i>${ico}</i><b>${r0(c.ahora?.temp)}°</b><span>${esc(txt)} · ${r0(h.max)}° / ${r0(h.min)}°${h.lluvia ? ` · 💧 ${r0(h.lluvia)} %` : ""}</span>`;
+  } catch { $("#tCar").textContent = ""; }
 }
 
 /* ---------- reloj ---------- */
@@ -227,8 +254,9 @@ function pintar() {
     return `<div class="ap"><div><b>${esc(d.nombre)}</b><small style="${s.alarma ? "color:var(--coral)" : ""}">${esc(sub)}</small></div>
       <div style="display:flex;align-items:center;gap:8px"><button class="ico" style="width:40px;height:40px" data-act="nivel" data-valor="${Math.max(1, niv - 1)}" data-id="${esc(d.id)}" data-txt="Potencia ${Math.max(1, niv - 1)}">−</button><b style="min-width:18px;text-align:center" title="Potencia">${s.nivel ?? "–"}</b><button class="ico" style="width:40px;height:40px" data-act="nivel" data-valor="${Math.min(5, niv + 1)}" data-id="${esc(d.id)}" data-txt="Potencia ${Math.min(5, niv + 1)}">+</button>
       <button class="tog${s.on ? " on" : ""}" data-act="${s.on ? "apagar" : "encender"}" data-id="${esc(d.id)}" data-txt="${s.on ? "Apagando la estufa…" : "Encendiendo la estufa…"}" aria-label="Encender o apagar"></button></div></div>`; }).join("");
-  const co = P.coche?.conectado && P.coche.ahora ? (() => { const a = P.coche.ahora;
-    return `<div class="ap"><div><b>🚐 Coche</b><small>${a.rango != null ? Math.round(a.rango) + " km de autonomía" : ""}${a.cargando ? " · ⚡ cargando" : ""}</small></div><b style="font-family:var(--display);font-size:24px;${a.soc != null && a.soc < 25 ? "color:var(--coral)" : ""}">${a.soc != null ? Math.round(a.soc) + " %" : "—"}</b></div>`; })() : "";
+  const co = P.coches?.length ? `<div class="coches">${P.coches.slice(0, 2).map((c) => c.electrico
+      ? `<div class="car">${FURGO}<div><b class="${c.soc != null && c.soc < 25 ? "baja" : ""}">${c.soc != null ? Math.round(c.soc) + " %" : "—"}</b><small>${c.autonomia != null ? Math.round(c.autonomia) + " km" : ""}${c.cargando ? " · ⚡" : ""}</small></div></div>`
+      : `<div class="car">${SUV}<div><b>${c.autonomia != null ? Math.round(c.autonomia) + " km" : "—"}</b><small>${c.deposito != null ? "⛽ " + Math.round(c.deposito) + " %" : "autonomía"}</small></div></div>`).join("")}</div>` : "";
   $("#apar").innerHTML = aps.length || est || co ? `<div class="apar">${co}${est}${aps.map((d) => { const s = d.estado || {};
     const sub = s.online === false ? "Sin conexión" : s.on ? (s.potencia ? Math.round(s.potencia) + " W" : "Encendido") : "Apagado";
     return `<div class="ap"><div><b>${esc(d.nombre)}</b><small>${esc(sub)}</small></div><button class="tog${s.on ? " on" : ""}" data-act="alternar" data-id="${esc(d.id)}" data-txt="${esc(d.nombre)}: ${s.on ? "apagando" : "encendiendo"}…" aria-label="Encender o apagar"></button></div>`; }).join("")}</div>` : "";
@@ -319,11 +347,39 @@ $("#vale").onclick = colgar;
 $("#prueba").onclick = async () => { try { await api("/api/timbre/prueba", { method: "POST", body: { id: P.timbre?.id } }); } catch (e) { toast("No se pudo: " + e.message); } };
 $("#menu").onclick = () => { location.href = "/?desde=panel"; };
 
+/* ---------- voz: la tablet dice en alto lo que pasa ---------- */
+let vozOn = true; try { vozOn = localStorage.getItem("mc_voz") !== "0"; } catch {}
+const pintaVoz = () => { $("#voz").textContent = vozOn ? "🔊" : "🔇"; $("#voz").classList.toggle("off", !vozOn); };
+pintaVoz();
+$("#voz").onclick = () => { vozOn = !vozOn; try { localStorage.setItem("mc_voz", vozOn ? "1" : "0"); } catch {} pintaVoz(); toast(vozOn ? "Voz activada" : "Voz silenciada"); if (vozOn) decir({ texto: "Voz activada" }); };
+const cola = []; let hablando = false;
+function decir(v) {
+  if (!vozOn) return;
+  const h = new Date().getHours(), noche = h >= 23 || h < 8;
+  if (noche && !["timbre", "alarma", "estufa"].includes(v.de)) return; // de noche solo lo importante
+  cola.push(v); if (!hablando) siguiente();
+}
+function siguiente() {
+  const v = cola.shift(); if (!v) { hablando = false; return; }
+  hablando = true; brillo(true);
+  const fin = () => setTimeout(siguiente, 400);
+  if (v.audio) { const a = new Audio(v.audio); a.onended = fin; a.onerror = () => propia(v.texto, fin); a.play().catch(() => propia(v.texto, fin)); }
+  else propia(v.texto, fin);
+}
+function propia(texto, fin) { // por si no llega el audio: la voz del propio aparato, si la tiene
+  try {
+    const u = new SpeechSynthesisUtterance(texto); u.lang = "es-ES";
+    const vs = speechSynthesis.getVoices().filter((x) => /^es/i.test(x.lang)); const f = vs.find((x) => /female|mujer|m[oó]nica|helena|laura|elena|google/i.test(x.name)) || vs[0]; if (f) u.voice = f;
+    u.onend = fin; u.onerror = fin; speechSynthesis.speak(u); setTimeout(fin, 8000);
+  } catch { fin(); }
+}
+
 // escuchar al servidor en directo
 function escuchar() {
   const es = new EventSource("/api/en-vivo");
   es.onmessage = (m) => {
     let ev; try { ev = JSON.parse(m.data); } catch { return; }
+    if (ev.tipo === "voz") { setTimeout(() => decir(ev), ev.de === "timbre" ? 2300 : 0); return; }
     if (ev.tipo === "timbre" && (!ev.ubic || ev.ubic === P.ubic)) llaman(ev);
     else refrescar();
   };
@@ -369,7 +425,7 @@ refrescar(); setInterval(refrescar, 5000);
 setTimeout(tiempo, 800); setInterval(tiempo, 20 * 60000);
 const leerAlarma = () => api("/api/alarma").then((a) => { P.alarma = a; pintar(); }).catch(() => {});
 setTimeout(leerAlarma, 1200); setInterval(leerAlarma, 30000);
-const leerCoche = () => api("/api/coche").then((c) => { P.coche = c; pintar(); }).catch(() => {});
+const leerCoche = () => api("/api/coches").then((c) => { P.coches = c; pintar(); }).catch(() => {});
 setTimeout(leerCoche, 1500); setInterval(leerCoche, 2 * 60000);
 escuchar();
 </script>
