@@ -79,7 +79,8 @@ export function arrancarConsumos({ app, ha, haToken, load, save, log, dispositiv
           const h = await ha(`/history/period/${encodeURIComponent(ini)}?end_time=${encodeURIComponent(new Date().toISOString())}&filter_entity_id=sensor.${b}_odometer&minimal_response&no_attributes`);
           const pri = (h?.[0] || []).map((x) => parseFloat(x.state)).find((n) => Number.isFinite(n));
           if (pri != null) { C.odoMes[b][mes] = pri; delete C.odoProv[`${b}|${mes}`]; cambia = true; }
-        } catch {}
+          else log(`Consumos: sin historial de km para ${b}`);
+        } catch (e) { log("Consumos km del mes:", e.message); }
       }
     }
     const out = bases.map((b) => {

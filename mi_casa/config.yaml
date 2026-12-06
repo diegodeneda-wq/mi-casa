@@ -1,5 +1,5 @@
 name: Mi Casa
-version: "0.13.1"
+version: "0.13.2"
 slug: mi_casa
 description: Tu propia app para Nuki, Reolink, Shelly y Ring en todas tus casas
 url: "https://github.com/diegodeneda-wq/mi-casa"
