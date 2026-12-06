@@ -33,6 +33,7 @@ body{background:radial-gradient(90% 70% at 100% 0%,rgba(47,224,183,.10) 0%,rgba(
 .car{display:flex;align-items:center;gap:8px;min-width:0} .car svg{width:clamp(66px,7vw,96px);height:auto;flex:none}
 .car b{display:block;font-family:var(--display);font-weight:800;font-size:clamp(18px,2vw,26px);line-height:1} .car small{display:block;color:var(--muted);font-size:12px;margin-top:2px;white-space:nowrap}
 .car b.baja{color:var(--coral)}
+.car .cimg{width:clamp(84px,9vw,124px);height:auto;flex:none;filter:drop-shadow(0 4px 6px rgba(0,0,0,.45)) drop-shadow(0 0 10px rgba(160,200,230,.18))}
 #voz.off{opacity:.45}
 .horas{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;border-top:1px solid var(--line);padding-top:clamp(6px,1.2vh,14px)}
 .hr{text-align:center;color:var(--muted);font-size:clamp(12px,1.1vw,14px);line-height:1.3}
@@ -175,6 +176,9 @@ const SUV = `<svg viewBox="0 0 124 56" aria-label="GLC"><ellipse cx="62" cy="53"
   <path d="M60 13 L60 44" stroke="#2f3439"/><rect x="109" y="31" width="8" height="3" rx="1.5" fill="#e8eef2"/><rect x="5" y="31" width="3" height="5" rx="1" fill="#b3261e"/>
   ${RUEDA(27)}${RUEDA(97)}</svg>`;
 
+// foto real del coche si la hay (sacada de la app de Mercedes); si no, el dibujo
+const fotoCoche = (id, svg) => `<img class="cimg" src="/coches/${esc(id)}.png" alt="" onerror="this.style.display='none';this.nextElementSibling.style.display='block'"><span style="display:none">${svg}</span>`;
+
 /* ---------- el tiempo ---------- */
 const WMO = [[0, "☀️", "Despejado"], [1, "🌤️", "Casi despejado"], [2, "⛅", "Nubes y claros"], [3, "☁️", "Nublado"], [45, "🌫️", "Niebla"], [48, "🌫️", "Niebla"],
   [51, "🌦️", "Llovizna"], [53, "🌦️", "Llovizna"], [55, "🌦️", "Llovizna fuerte"], [56, "🌧️", "Llovizna helada"], [57, "🌧️", "Llovizna helada"],
@@ -255,8 +259,8 @@ function pintar() {
       <div style="display:flex;align-items:center;gap:8px"><button class="ico" style="width:40px;height:40px" data-act="nivel" data-valor="${Math.max(1, niv - 1)}" data-id="${esc(d.id)}" data-txt="Potencia ${Math.max(1, niv - 1)}">−</button><b style="min-width:18px;text-align:center" title="Potencia">${s.nivel ?? "–"}</b><button class="ico" style="width:40px;height:40px" data-act="nivel" data-valor="${Math.min(5, niv + 1)}" data-id="${esc(d.id)}" data-txt="Potencia ${Math.min(5, niv + 1)}">+</button>
       <button class="tog${s.on ? " on" : ""}" data-act="${s.on ? "apagar" : "encender"}" data-id="${esc(d.id)}" data-txt="${s.on ? "Apagando la estufa…" : "Encendiendo la estufa…"}" aria-label="Encender o apagar"></button></div></div>`; }).join("");
   const co = P.coches?.length ? `<div class="coches">${P.coches.slice(0, 2).map((c) => c.electrico
-      ? `<div class="car">${FURGO}<div><b class="${c.soc != null && c.soc < 25 ? "baja" : ""}">${c.soc != null ? Math.round(c.soc) + " %" : "—"}</b><small>${c.autonomia != null ? Math.round(c.autonomia) + " km" : ""}${c.cargando ? " · ⚡" : ""}</small></div></div>`
-      : `<div class="car">${SUV}<div><b>${c.autonomia != null ? Math.round(c.autonomia) + " km" : "—"}</b><small>${c.deposito != null ? "⛽ " + Math.round(c.deposito) + " %" : "autonomía"}</small></div></div>`).join("")}</div>` : "";
+      ? `<div class="car">${fotoCoche(c.id, FURGO)}<div><b class="${c.soc != null && c.soc < 25 ? "baja" : ""}">${c.soc != null ? Math.round(c.soc) + " %" : "—"}</b><small>${c.autonomia != null ? Math.round(c.autonomia) + " km" : ""}${c.cargando ? " · ⚡" : ""}</small></div></div>`
+      : `<div class="car">${fotoCoche(c.id, SUV)}<div><b>${c.autonomia != null ? Math.round(c.autonomia) + " km" : "—"}</b><small>${c.deposito != null ? "⛽ " + Math.round(c.deposito) + " %" : "autonomía"}</small></div></div>`).join("")}</div>` : "";
   $("#apar").innerHTML = aps.length || est || co ? `<div class="apar">${co}${est}${aps.map((d) => { const s = d.estado || {};
     const sub = s.online === false ? "Sin conexión" : s.on ? (s.potencia ? Math.round(s.potencia) + " W" : "Encendido") : "Apagado";
     return `<div class="ap"><div><b>${esc(d.nombre)}</b><small>${esc(sub)}</small></div><button class="tog${s.on ? " on" : ""}" data-act="alternar" data-id="${esc(d.id)}" data-txt="${esc(d.nombre)}: ${s.on ? "apagando" : "encendiendo"}…" aria-label="Encender o apagar"></button></div>`; }).join("")}</div>` : "";

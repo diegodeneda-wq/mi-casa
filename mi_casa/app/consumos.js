@@ -1,0 +1,125 @@
+// ================================================================
+// CONSUMOS — pellets de la estufa (horas encendida y sacos que echáis)
+// y lo que gastan los coches (eCitan eléctrica y GLC de gasolina).
+// ================================================================
+
+const ENCENDIDA = new Set(["START", "LOAD PELLET", "FLAME LIGHT", "WORK", "CLEANING FIRE-POT"]);
+const hoyTxt = (t = Date.now()) => new Date(t).toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" }); // AAAA-MM-DD
+const mesTxt = (t = Date.now()) => hoyTxt(t).slice(0, 7);
+
+export function arrancarConsumos({ app, ha, haToken, load, save, log, dispositivos, estados }) {
+  const C = load("consumos.json", { kgSaco: 15, precioSaco: 6, precioGasolina: null, precioKWh: null, minAcum: 0, porNivel: {}, dias: {}, sacos: [], odoMes: {} });
+  const guardar = () => save("consumos.json", C);
+  const estufa = () => dispositivos().find((d) => d.marca === "ha" && d.tipo === "estufa");
+
+  /* ---------- contar el tiempo que la estufa está encendida (cada minuto) ---------- */
+  setInterval(() => {
+    const d = estufa(); if (!d) return;
+    const s = estados.get(d.id);
+    if (s?.online && ENCENDIDA.has(s.fase)) {
+      C.minAcum += 1;
+      const dia = hoyTxt(); C.dias[dia] = (C.dias[dia] || 0) + 1;
+      if (s.nivel) C.porNivel[s.nivel] = (C.porNivel[s.nivel] || 0) + 1;
+      if (C.minAcum % 5 === 0) guardar();
+    }
+  }, 60000);
+
+  // minutos encendida desde una hora del pasado, sacados del historial de Home Assistant
+  async function minutosDesde(ts) {
+    const d = estufa(); if (!d || !haToken) return 0;
+    const ini = new Date(ts).toISOString();
+    const h = await ha(`/history/period/${encodeURIComponent(ini)}?filter_entity_id=sensor.${d.haBase}_status&minimal_response&no_attributes`);
+    const lista = h?.[0] || [];
+    let min = 0;
+    for (let i = 0; i < lista.length; i++) {
+      const a = Math.max(Date.parse(lista[i].last_changed), ts), b = i + 1 < lista.length ? Date.parse(lista[i + 1].last_changed) : Date.now();
+      if (ENCENDIDA.has(lista[i].state) && b > a) min += (b - a) / 60000;
+    }
+    return Math.round(min);
+  }
+
+  /* ---------- cálculo ---------- */
+  function pellets() {
+    const s = [...C.sacos].sort((a, b) => a.ts - b.ts);
+    let porHora = null; // sacos por hora
+    if (s.length >= 2) {
+      // lo que echáis en cada carga es lo que se gastó desde la anterior (si rellenáis más o menos hasta el mismo nivel)
+      const sacos = s.slice(1).reduce((t, x) => t + x.fraccion, 0), horas = (s.at(-1).min - s[0].min) / 60;
+      if (horas >= 1) porHora = sacos / horas;
+    }
+    const ult = s.at(-1), horasDesde = ult ? (C.minAcum - ult.min) / 60 : null;
+    const dia = hoyTxt(), semana = Object.entries(C.dias).filter(([f]) => Date.parse(f) >= Date.now() - 7 * 86400000).reduce((t, [, m]) => t + m, 0);
+    const mes = mesTxt(), sacosMes = s.filter((x) => mesTxt(x.ts) === mes).reduce((t, x) => t + x.fraccion, 0);
+    const niveles = Object.entries(C.porNivel), totN = niveles.reduce((t, [, m]) => t + m, 0);
+    return {
+      horasHoy: +((C.dias[dia] || 0) / 60).toFixed(1), horasSemana: +(semana / 60).toFixed(1), horasTotal: +(C.minAcum / 60).toFixed(1),
+      sacos: s.slice(-12).reverse().map((x) => ({ id: x.id, ts: x.ts, fraccion: x.fraccion })),
+      sacosMes: +sacosMes.toFixed(2), gastoMes: +(sacosMes * C.precioSaco).toFixed(2),
+      porHora: porHora && { sacos: +porHora.toFixed(3), kg: +(porHora * C.kgSaco).toFixed(2), euros: +(porHora * C.precioSaco).toFixed(2) },
+      horasPorSaco: porHora ? +(1 / porHora).toFixed(1) : null,
+      desdeUltima: ult ? { horas: +horasDesde.toFixed(1), sacos: porHora ? +(horasDesde * porHora).toFixed(2) : null } : null,
+      nivelMedio: totN ? +(niveles.reduce((t, [n, m]) => t + n * m, 0) / totN).toFixed(1) : null,
+      kgSaco: C.kgSaco, precioSaco: C.precioSaco,
+    };
+  }
+
+  async function coches() {
+    if (!haToken) return [];
+    const todos = await ha("/states"), por = (id) => todos.find((e) => e.entity_id === id);
+    const v = (id) => { const n = parseFloat(por(id)?.state); return Number.isFinite(n) ? n : null; };
+    const precioKWh = C.precioKWh ?? load("coche.json", {}).precioKWh ?? null;
+    const bases = todos.filter((e) => /^sensor\..+_odometer$/.test(e.entity_id)).map((e) => e.entity_id.slice(7, -9));
+    const mes = mesTxt(); let cambia = false;
+    for (const b of bases) { // kilómetros al empezar el mes: del historial de Home Assistant (si lo tiene)
+      C.odoMes[b] = C.odoMes[b] || {};
+      if (C.odoMes[b][mes] == null) {
+        try {
+          const ini = new Date(`${mes}-01T00:00:00`).toISOString();
+          const h = await ha(`/history/period/${encodeURIComponent(ini)}?filter_entity_id=sensor.${b}_odometer&minimal_response&no_attributes`);
+          const pri = (h?.[0] || []).map((x) => parseFloat(x.state)).find((n) => Number.isFinite(n));
+          if (pri != null) { C.odoMes[b][mes] = pri; cambia = true; }
+        } catch {}
+      }
+    }
+    const out = bases.map((b) => {
+      const odo = v(`sensor.${b}_odometer`), elec = v(`sensor.${b}_state_of_charge`) != null;
+      if (odo != null && C.odoMes[b][mes] == null) { C.odoMes[b][mes] = odo; cambia = true; }
+      const kmMes = odo != null ? Math.round(odo - C.odoMes[b][mes]) : null;
+      const consumo = elec ? v(`sensor.${b}_electric_consumption_reset`) : v(`sensor.${b}_liquid_consumption_reset`); // media del coche
+      const precio = elec ? precioKWh : C.precioGasolina;
+      const eur100 = consumo != null && precio ? +(consumo * precio).toFixed(2) : null;
+      return { id: b, matricula: b.toUpperCase(), electrico: elec, consumo, unidad: elec ? "kWh/100 km" : "L/100 km",
+        eur100, eurKm: eur100 != null ? +(eur100 / 100).toFixed(3) : null, kmMes, costeMes: eur100 != null && kmMes != null ? +(kmMes * eur100 / 100).toFixed(2) : null,
+        nivel: elec ? v(`sensor.${b}_state_of_charge`) : v(`sensor.${b}_fuel_level`), autonomia: elec ? v(`sensor.${b}_range_electric`) : v(`sensor.${b}_range_liquid`),
+        km: odo, falta: precio ? null : elec ? "precio del kWh" : "precio de la gasolina" };
+    }).sort((a, b) => (b.electrico ? 1 : 0) - (a.electrico ? 1 : 0));
+    if (cambia) guardar();
+    return out;
+  }
+
+  /* ---------- API ---------- */
+  app.get("/api/consumos", async (req, res) => {
+    let cs = []; try { cs = await coches(); } catch (e) { log("Consumos coches:", e.message); }
+    res.json({ estufa: estufa() ? pellets() : null, coches: cs, precios: { saco: C.precioSaco, kgSaco: C.kgSaco, gasolina: C.precioGasolina, kWh: C.precioKWh ?? load("coche.json", {}).precioKWh ?? null } });
+  });
+  app.post("/api/consumos/saco", async (req, res) => {
+    const f = Number(req.body?.fraccion); if (!(f > 0 && f <= 5)) return res.status(400).json({ error: "Cantidad no válida" });
+    const ts = Number(req.body?.ts) && Number(req.body.ts) < Date.now() ? Number(req.body.ts) : Date.now();
+    let min = C.minAcum;
+    // primera carga con hora pasada: contar las horas de estufa desde entonces con el historial
+    if (!C.sacos.length && ts < Date.now() - 5 * 60000) { try { const m = await minutosDesde(ts); C.minAcum = Math.max(C.minAcum, m); min = C.minAcum - m; const dia = hoyTxt(); C.dias[dia] = Math.max(C.dias[dia] || 0, hoyTxt(ts) === dia ? m : 0); } catch (e) { log("Consumos historial:", e.message); } }
+    else if (ts < Date.now() - 5 * 60000) { try { min = C.minAcum - (await minutosDesde(ts)); } catch {} }
+    C.sacos.push({ id: Date.now().toString(36), ts, fraccion: +f.toFixed(3), min });
+    guardar(); res.json({ ok: true });
+  });
+  app.delete("/api/consumos/saco/:id", (req, res) => { C.sacos = C.sacos.filter((x) => x.id !== req.params.id); guardar(); res.json({ ok: true }); });
+  app.post("/api/consumos/ajustes", (req, res) => {
+    const n = (x) => { const v = parseFloat(String(x ?? "").replace(",", ".")); return Number.isFinite(v) && v > 0 ? v : null; };
+    const b = req.body || {};
+    if ("precioSaco" in b && n(b.precioSaco)) C.precioSaco = n(b.precioSaco);
+    if ("kgSaco" in b && n(b.kgSaco)) C.kgSaco = n(b.kgSaco);
+    if ("precioGasolina" in b) C.precioGasolina = n(b.precioGasolina);
+    if ("precioKWh" in b) C.precioKWh = n(b.precioKWh);
+    guardar(); res.json({ ok: true });
+  });
+}

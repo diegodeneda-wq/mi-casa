@@ -209,7 +209,7 @@ input[type=range]{padding:0;accent-color:var(--accent);background:none;border:0}
   <button data-tab="inicio" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12H3l9-9 9 9h-2"/><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/><path d="M9 21v-6a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v6"/></svg>Inicio</button>
   <button data-tab="camaras"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 10l4.6-2.3A1 1 0 0 1 21 8.6v6.8a1 1 0 0 1-1.4.9L15 14z"/><rect x="3" y="6" width="12" height="12" rx="2"/></svg>Cámaras</button>
   <button data-tab="accesos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/><circle cx="12" cy="16" r="1"/></svg>Accesos</button>
-  <button data-tab="energia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3v7h6l-8 11v-7H5l8-11"/></svg>Energía</button>
+  <button data-tab="energia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3v7h6l-8 11v-7H5l8-11"/></svg>Consumos</button>
   <button data-tab="avisos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 5a2 2 0 1 1 4 0 7 7 0 0 1 4 6v3a4 4 0 0 0 2 3H4a4 4 0 0 0 2-3v-3a7 7 0 0 1 4-6"/><path d="M9 17v1a3 3 0 0 0 6 0v-1"/></svg>Avisos<span class="num" id="numAv" hidden></span></button>
 </nav>
 
@@ -259,7 +259,7 @@ function icono(tipo, size) {
 const MARCAS = { nuki: { label: "Nuki", tipo: "cerradura" }, shelly: { label: "Shelly", tipo: "enchufe" }, reolink: { label: "Reolink", tipo: "camara" }, ring: { label: "Ring", tipo: "timbre" } };
 
 /* ---------- estado ---------- */
-const S = { persona: null, personas: ["Diego", "Alba"], demo: false, ubic: null, tab: "inicio", ubicaciones: [], dispositivos: [], conexiones: {}, eventos: [], visto: 0, avFiltro: "aqui", coche: null, cocheT: 0, alarma: null, alarmaT: 0 };
+const S = { persona: null, personas: ["Diego", "Alba"], demo: false, ubic: null, tab: "inicio", ubicaciones: [], dispositivos: [], conexiones: {}, eventos: [], visto: 0, avFiltro: "aqui", coche: null, cocheT: 0, alarma: null, alarmaT: 0, consumos: null, consumosT: 0 };
 try { S.ubic = localStorage.getItem("mc_ubic"); S.visto = Number(localStorage.getItem("mc_visto") || 0); } catch {}
 const ls = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 
@@ -303,7 +303,7 @@ function pintar() {
   document.querySelectorAll("nav.tabs button").forEach((b) => b.setAttribute("aria-current", b.dataset.tab === S.tab ? "page" : "false"));
   const nuevos = S.eventos.filter((e) => e.ts > S.visto && e.tipo !== "accion").length;
   $("#numAv").hidden = !nuevos || S.tab === "avisos"; $("#numAv").textContent = nuevos > 9 ? "9+" : nuevos;
-  const v = { inicio: vInicio, camaras: vCamaras, accesos: vAccesos, energia: vEnergia, avisos: vAvisos }[S.tab]();
+  const v = { inicio: vInicio, camaras: vCamaras, accesos: vAccesos, energia: vConsumos, avisos: vAvisos }[S.tab]();
   $("#view").innerHTML = (S.demo ? `<div class="demo">Modo demostración · datos de ejemplo</div>` : "") + v;
   if (S.tab === "camaras") cargarFotos();
 }
@@ -377,12 +377,50 @@ function tarjetaAcceso(d) {
   <div class="btns"><button class="btn ${cA}" data-pos="abierta" data-act="pestillo" data-id="${esc(d.id)}" data-txt="Abriendo la puerta…">Abrir</button><button class="btn ${cC}" data-pos="cerrada" data-act="cerrar" data-id="${esc(d.id)}" data-txt="Cerrando la puerta…">Cerrar</button></div></div>`;
 }
 
-function vEnergia() {
+const FR = { 0.333: "⅓", 0.5: "½", 0.667: "⅔", 1: "1" };
+const frac = (f) => FR[f] || (Math.abs(f - 1 / 3) < 0.01 ? "⅓" : Math.abs(f - 2 / 3) < 0.01 ? "⅔" : String(+f.toFixed(2)).replace(".", ","));
+const eur = (x) => x == null ? "—" : x.toLocaleString("es-ES", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+const n1 = (x) => x == null ? "—" : String(x).replace(".", ",");
+function vConsumos() {
+  const c = S.consumos;
+  if (!c) { if (!S.demo) { S.consumosT = 0; setTimeout(refrescar, 50); } return `<div class="card"><div class="nada">Cargando consumos…</div></div>`; }
+  let h = "";
+  const e = c.estufa;
+  if (e) {
+    h += `<h3 class="sec">🔥 Estufa · pellets</h3>
+    <div class="kv"><div><b>${n1(e.horasHoy)} h</b><small>encendida hoy</small></div><div><b>${n1(e.horasSemana)} h</b><small>últimos 7 días</small></div><div><b>${eur(e.gastoMes)}</b><small>en pellets este mes</small></div></div>
+    <div class="card" style="padding:14px;margin-top:8px">
+      ${e.porHora ? `<p style="margin:0 0 6px"><b style="font-size:20px">${eur(e.porHora.euros)}</b> por hora encendida · ${n1(e.porHora.kg)} kg/h</p><p class="note" style="margin:0">Un saco de ${e.kgSaco} kg te dura unas <b>${n1(e.horasPorSaco)} horas</b> de estufa${e.nivelMedio ? ` (potencia media ${n1(e.nivelMedio)})` : ""}.</p>`
+        : `<p class="note" style="margin:0">Para calcular cuánto gasta por hora necesito <b>la próxima vez que echéis pellets</b>: apuntadla aquí con el botón. Cuanto más parecido rellenéis la tolva cada vez, más exacto sale.</p>`}
+      ${e.desdeUltima ? `<p class="note" style="margin:8px 0 0">Desde la última carga: <b>${n1(e.desdeUltima.horas)} h</b> encendida${e.desdeUltima.sacos != null ? ` · ≈ ${frac(e.desdeUltima.sacos)} de saco gastado` : ""}.</p>` : ""}
+    </div>
+    <p class="note" style="margin:10px 0 6px">¿Habéis echado pellets? Toca cuánto:</p>
+    <div class="btns" style="display:grid;grid-template-columns:repeat(4,1fr)!important">${[[1 / 3, "⅓ saco"], [0.5, "½ saco"], [2 / 3, "⅔ saco"], [1, "1 saco"]].map(([f, t]) => `<button class="btn" data-saco="${f}">${t}</button>`).join("")}</div>
+    <div class="inl"><input id="sacoOtro" inputmode="decimal" placeholder="Otra cantidad (sacos, p. ej. 1,5)"><button class="btn ghost" data-saco="otro">Apuntar</button></div>
+    ${e.sacos.length ? `<div style="margin-top:8px">${e.sacos.slice(0, 6).map((x) => `<div class="vj"><div>🪵 ${frac(x.fraccion)} de saco</div><span>${hora(x.ts)} <button class="btn ghost" style="padding:2px 8px;font-size:12px;margin-left:6px" data-sacodel="${esc(x.id)}">Quitar</button></span></div>`).join("")}</div>` : ""}`;
+  }
+  if (c.coches?.length) {
+    h += `<h3 class="sec" style="margin-top:16px">🚗 Coches</h3>`;
+    h += c.coches.map((k) => `<div class="card" style="padding:12px 14px;margin-bottom:8px">
+      <div style="display:flex;align-items:center;gap:12px"><img src="/coches/${esc(k.id)}.png" alt="" style="width:110px;height:auto" onerror="this.outerHTML='<span style=&quot;font-size:40px&quot;>${k.electrico ? "🚐" : "🚙"}</span>'">
+      <div style="flex:1;min-width:0"><b style="font-size:17px">${k.electrico ? "eCitan" : "GLC"}</b> <small class="note">${esc(k.matricula)}</small><br><span class="note">${k.electrico ? `🔋 ${k.nivel ?? "—"} %` : `⛽ ${k.nivel ?? "—"} %`} · ${k.autonomia != null ? Math.round(k.autonomia) + " km" : ""}</span></div></div>
+      <div class="kv" style="margin-top:10px"><div><b>${n1(k.consumo)}</b><small>${k.unidad}</small></div><div><b>${k.eurKm != null ? k.eurKm.toFixed(3).replace(".", ",") + " €" : "—"}</b><small>por km</small></div><div><b>${k.kmMes ?? "—"} km</b><small>este mes${k.costeMes != null ? " · " + eur(k.costeMes) : ""}</small></div></div>
+      ${k.falta ? `<p class="note" style="margin:8px 0 0">Pon el ${k.falta} abajo para ver lo que te cuesta.</p>` : ""}
+      ${k.electrico ? `<button class="btn ghost" style="width:100%;margin-top:8px" data-coche>Viajes y destinos ›</button>` : ""}</div>`).join("");
+  }
+  h += `<h3 class="sec" style="margin-top:16px">Precios</h3>
+    <div class="inl"><label class="note" style="flex:1;display:flex;flex-direction:column;gap:4px;min-width:0">Saco de pellets (€)<input id="pSaco" inputmode="decimal" placeholder="6" value="${c.precios.saco ?? ""}"></label><label class="note" style="flex:1;display:flex;flex-direction:column;gap:4px;min-width:0">Kg por saco<input id="pKg" inputmode="decimal" placeholder="15" value="${c.precios.kgSaco ?? ""}"></label></div>
+    <div class="inl"><label class="note" style="flex:1;display:flex;flex-direction:column;gap:4px;min-width:0">Luz en casa (€/kWh)<input id="pKWh" inputmode="decimal" placeholder="0,15" value="${c.precios.kWh ?? ""}"></label><label class="note" style="flex:1;display:flex;flex-direction:column;gap:4px;min-width:0">Gasolina (€/litro)<input id="pGas" inputmode="decimal" placeholder="1,55" value="${c.precios.gasolina ?? ""}"></label></div>
+    <button class="btn" style="width:100%;margin-top:8px" data-precios>Guardar precios</button>
+    <p class="note">El consumo de cada coche es la media que calcula el propio coche. El de los pellets sale de las horas que está encendida la estufa y de lo que vais echando.</p>`;
+  return h + `<h3 class="sec" style="margin-top:16px">Enchufes</h3>` + vEnergia(true);
+}
+function vEnergia(dentro) {
   const tot = (id) => S.dispositivos.filter((d) => d.ubicacion === id).reduce((a, d) => a + (d.estado?.potencia || 0), 0);
   const es = disp().filter((d) => d.marca === "shelly" && d.tipo !== "portal");
-  return `<div class="hero"><div class="txt"><span class="k">${esc(ubicDe(S.ubic).emoji)} ${esc(ubicDe(S.ubic).nombre)} · consumo ahora</span><span class="n">${watts(tot(S.ubic)) || "0 W"}</span><span class="s">${es.filter((d) => d.estado?.on).length} encendidos de ${es.length}</span></div>${icono("luz", 64)}</div>
+  return `${dentro ? "" : `<div class="hero"><div class="txt"><span class="k">`}${dentro ? "" : `${esc(ubicDe(S.ubic).emoji)} ${esc(ubicDe(S.ubic).nombre)} · consumo ahora</span>`}${dentro ? "" : `<span class="n">${watts(tot(S.ubic)) || "0 W"}</span><span class="s">${es.filter((d) => d.estado?.on).length} encendidos de ${es.length}</span></div>${icono("luz", 64)}</div>`}
   <div class="kpis">${S.ubicaciones.map((u) => `<button class="kpi${u.id === S.ubic ? " on" : ""}" data-u="${esc(u.id)}"><span class="k">${esc(u.emoji)} ${esc(u.nombre)}</span><b>${watts(tot(u.id)) || "0 W"}</b></button>`).join("")}</div>
-  <h3 class="sec">Enchufes y aparatos</h3>
+  ${dentro ? "" : `<h3 class="sec">Enchufes y aparatos</h3>`}
   <div class="card">${es.length ? es.map((d) => { const s = d.estado || {}; const e = textoEstado(d);
     return `<div class="row">${icono(d.tipo)}<button class="t" data-d="${esc(d.id)}" style="background:none;border:0;padding:0;text-align:left"><b>${esc(d.nombre)}</b><small>${esc(e.t)}${s.temperatura ? ` · ${Math.round(s.temperatura)} °C` : ""}</small></button>${esInterruptor(d) ? `<button class="tog${s.on ? " on" : ""}" data-act="alternar" data-id="${esc(d.id)}" aria-label="Encender o apagar"></button>` : `<span class="h">${d.tipo === "persiana" && s.posicion != null ? s.posicion + " %" : ""}</span>`}</div>`; }).join("") : '<div class="nada">No hay enchufes Shelly en esta ubicación.</div>'}</div>`;
 }
@@ -648,6 +686,9 @@ document.addEventListener("click", async (ev) => {
   if (ds.avf) { S.avFiltro = ds.avf; pintar(); return; }
   if (ds.d) { hojaDispositivo(ds.d); return; }
   if (ds.alarma !== undefined) { const on = ds.alarma === "1"; t.disabled = true; try { await api("/api/alarma", { method: "POST", body: { activar: on, u: S.ubic } }); toast(on ? "Alarma activada" : "Alarma desactivada"); S.alarma = { ...S.alarma, activa: on, texto: on ? "Activada" : "Desactivada" }; pintar(); setTimeout(() => { S.alarmaT = 0; refrescar(); }, 3000); } catch (e) { toast("No se pudo: " + e.message, 4000); t.disabled = false; } return; }
+  if (ds.saco) { let f = ds.saco === "otro" ? parseFloat(($("#sacoOtro").value || "").replace(",", ".")) : Number(ds.saco); if (!(f > 0)) { toast("Pon la cantidad en sacos"); return; } t.disabled = true; await api("/api/consumos/saco", { method: "POST", body: { fraccion: f } }).then(() => toast("Apuntado 🪵")).catch((e) => toast("No pude: " + e.message)); S.consumosT = 0; await refrescar(); return; }
+  if (ds.sacodel) { if (!confirm("¿Quitar esta carga de pellets?")) return; await api(`/api/consumos/saco/${ds.sacodel}`, { method: "DELETE" }); S.consumosT = 0; await refrescar(); return; }
+  if (ds.precios !== undefined) { await api("/api/consumos/ajustes", { method: "POST", body: { precioSaco: $("#pSaco").value, kgSaco: $("#pKg").value, precioKWh: $("#pKWh").value, precioGasolina: $("#pGas").value } }); toast("Precios guardados"); S.consumosT = 0; await refrescar(); return; }
   if (ds.coche !== undefined) { hojaCoche(); return; }
   if (ds.cochebuscar !== undefined) { t.disabled = true; const r = await api("/api/coche/buscar", { method: "POST", body: {} }).catch((e) => ({ error: e.message })); toast(r.ok ? "¡Coche encontrado!" : "Aún no lo encuentro. ¿Has terminado de conectar MercedesME 2020?", 4000); S.cocheT = 0; await refrescar(); setTimeout(() => hojaCoche(), 1500); return; }
   if (ds.destadd !== undefined) { const n = $("#dnuevo").value.trim(); if (!n) return; t.disabled = true; toast("Calculando la distancia…"); const r = await api("/api/coche/destinos", { method: "POST", body: { nombre: n, buscar: n } }).catch((e) => ({ error: e.message })); toast(r.ok ? `${n} añadido` : "No pude: " + (r.error || ""), 3500); S.cocheT = 0; await refrescar(); return; }
@@ -746,6 +787,7 @@ async function refrescar() {
     const [e, ev] = await Promise.all([api("/api/estado"), api("/api/eventos")]);
     S.ubicaciones = e.ubicaciones; S.dispositivos = e.dispositivos; S.conexiones = e.conexiones; S.eventos = ev;
     if (!S.ubicaciones.some((u) => u.id === S.ubic)) S.ubic = S.ubicaciones[0]?.id;
+    if (!S.demo && S.tab === "energia" && Date.now() - S.consumosT > 60000) { S.consumosT = Date.now(); api("/api/consumos").then((c) => { S.consumos = c; if (S.tab === "energia" && !$("#scrim").classList.contains("open")) pintar(); }).catch(() => {}); }
     if (!S.demo && Date.now() - S.alarmaT > 30000) { S.alarmaT = Date.now(); api(`/api/alarma?u=${encodeURIComponent(S.ubic || "")}`).then((a) => { const nuevo = !S.alarma; S.alarma = a; if (nuevo && S.tab === "inicio" && !$("#scrim").classList.contains("open")) pintar(); }).catch(() => {}); }
     if (!S.demo && Date.now() - S.cocheT > 60000) { S.cocheT = Date.now(); api("/api/coche").then((c) => { const nuevo = !S.coche; S.coche = c; if ($("#sheet [data-hojacoche]")) hojaCoche(true); else if (nuevo && S.tab === "inicio" && !$("#scrim").classList.contains("open")) pintar(); }).catch(() => {}); }
     if (!$("#scrim").classList.contains("open") || S.tab !== "camaras") pintarParcial();
