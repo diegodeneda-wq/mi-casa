@@ -24,8 +24,14 @@ body{background:radial-gradient(90% 70% at 100% 0%,rgba(47,224,183,.10) 0%,rgba(
 /* el recuadro del timbre toma la forma de su imagen: sin franjas negras */
 .cam{position:relative;border-radius:22px;overflow:hidden;background:#000;border:1px solid var(--line);width:100%;aspect-ratio:var(--ar,16/9);max-height:78%;flex:none}
 .cam img.foto{object-fit:cover!important}
-.izq .tiempo{flex:1 1 auto;flex-direction:row;align-items:center;gap:clamp(10px,2vw,28px);padding:clamp(10px,1.4vw,18px) clamp(14px,2vw,24px)}
+.izq .tiempo{flex:1 1 auto;flex-direction:column;justify-content:space-evenly;gap:clamp(8px,1.4vh,16px);padding:clamp(10px,1.4vw,18px) clamp(14px,2vw,24px)}
+.izq .tiempo .arriba{display:flex;align-items:center;gap:clamp(10px,2vw,28px)}
 .izq .tiempo .hoy{flex:none} .izq .dias{flex:1;border-top:0;border-left:1px solid var(--line);padding:0 0 0 clamp(10px,1.6vw,20px)}
+.horas{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;border-top:1px solid var(--line);padding-top:clamp(6px,1.2vh,14px)}
+.hr{text-align:center;color:var(--muted);font-size:clamp(12px,1.1vw,14px);line-height:1.3}
+.hr i{display:block;font-style:normal;font-size:clamp(18px,2vw,26px);margin:2px 0} .hr b{color:var(--ink);font-weight:700;font-size:clamp(14px,1.3vw,17px)}
+.hr .ll{display:block;color:#7cc4ff;font-size:11.5px;min-height:1.2em}
+.hr.ahora{color:var(--accent)} .hr.ahora b{color:var(--accent)}
 .cam iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
 .cam .et{position:absolute;left:14px;top:12px;display:flex;gap:8px;align-items:center;z-index:2;pointer-events:none}
 .chip{background:rgba(0,0,0,.55);backdrop-filter:blur(6px);color:#fff;font-weight:700;font-size:14px;padding:6px 12px;border-radius:99px;display:flex;align-items:center;gap:6px}
@@ -36,7 +42,7 @@ body{background:radial-gradient(90% 70% at 100% 0%,rgba(47,224,183,.10) 0%,rgba(
 .cam .sin{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:16px;text-align:center;padding:20px}
 
 /* columna derecha */
-.lado{display:flex;flex-direction:column;gap:clamp(6px,1vh,10px);min-height:0;overflow:hidden}
+.lado{display:flex;flex-direction:column;gap:clamp(6px,1vh,10px);min-height:0;height:100%;overflow:hidden}
 .reloj{display:flex;justify-content:space-between;align-items:flex-end}
 .reloj b{font-family:var(--display);font-weight:800;font-size:clamp(34px,4.6vw,58px);line-height:.9;letter-spacing:-.03em}
 .reloj small{display:block;color:var(--muted);font-size:clamp(13px,1.4vw,17px);margin-top:6px}
@@ -47,7 +53,13 @@ body{background:radial-gradient(90% 70% at 100% 0%,rgba(47,224,183,.10) 0%,rgba(
 .acc .cab b{font-family:var(--display);font-weight:800;font-size:clamp(17px,1.8vw,22px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .acc .cab span{font-weight:700;font-size:14px;color:var(--muted)}
 .acc .cab span.ok{color:var(--accent)} .acc .cab span.alarma{color:var(--coral)} .acc .cab span.mal{color:var(--coral)}
-.btns{display:grid;grid-template-columns:repeat(2,minmax(84px,1fr));gap:8px}
+.btns{display:grid;grid-template-columns:repeat(2,minmax(96px,1fr));gap:8px;height:100%}
+#accs{display:flex;flex-direction:column;gap:clamp(6px,1vh,10px);flex:1 1 auto;min-height:0}
+#accs .acc{flex:1 1 0;min-height:0;margin:0!important;align-items:stretch;grid-template-columns:minmax(100px,1fr) minmax(0,1.6fr)}
+#accs .btns{grid-template-columns:1fr 1fr} #accs .btn{padding-left:4px;padding-right:4px;overflow:hidden;text-overflow:ellipsis}
+#accs .acc .cab{justify-content:center}
+#accs .btn{min-height:clamp(52px,8vh,96px);font-size:clamp(15px,1.6vw,24px);border-radius:16px}
+#apar{flex:none}
 .btn{font:inherit;font-weight:800;font-size:clamp(17px,1.9vw,22px);border:0;border-radius:16px;padding:clamp(11px,1.9vh,16px) 10px;cursor:pointer;background:var(--accent);color:var(--accent-ink);transition:transform .08s}
 .btn.g{background:var(--surface2);color:var(--ink);border:1px solid var(--line)}
 .btn.sol{background:var(--sol);color:#2a2200;box-shadow:0 0 18px rgba(255,214,90,.35)}
@@ -110,7 +122,7 @@ body.llaman .aviso{display:flex}
     <button class="vivo" id="vivo">▶ Ver en directo</button>
     <div class="sin" id="sin">Cargando la foto del timbre…</div>
   </div>
-    <div class="tiempo" id="tiempo"><div class="hoy"><span class="tico">⛅</span><div><b id="tTemp">--°</b><small id="tDesc">Cargando el tiempo…</small></div></div><div class="dias" id="tDias"></div></div>
+    <div class="tiempo" id="tiempo"><div class="arriba"><div class="hoy"><span class="tico">⛅</span><div><b id="tTemp">--°</b><small id="tDesc">Cargando el tiempo…</small></div></div><div class="dias" id="tDias"></div></div><div class="horas" id="tHoras"></div></div>
   </div>
   <div class="lado">
     <div class="reloj">
@@ -156,6 +168,9 @@ async function tiempo() {
     $("#tiempo .tico").textContent = ico;
     $("#tTemp").textContent = `${r0(t.ahora?.temp)}°`;
     $("#tDesc").innerHTML = `${esc(txt)} · <em>${r0(hoy.max)}° / ${r0(hoy.min)}°</em>${hoy.lluvia != null ? ` · 💧 ${r0(hoy.lluvia)} %` : ""}${t.ahora?.viento != null ? ` · 💨 ${r0(t.ahora.viento)} km/h` : ""}`;
+    const ya = Date.now() - 3600000;
+    $("#tHoras").innerHTML = (t.horas || []).filter((h) => new Date(h.hora).getTime() >= ya).slice(0, 8).map((h, i) =>
+      `<div class="hr${i === 0 ? " ahora" : ""}">${i === 0 ? "Ahora" : new Date(h.hora).getHours() + " h"}<i>${wmo(h.codigo)[1]}</i><b>${r0(h.temp)}°</b><span class="ll">${h.lluvia >= 10 ? "💧" + r0(h.lluvia) + "%" : ""}</span></div>`).join("");
     $("#tDias").innerHTML = (t.dias || []).slice(1, 6).map((d) => {
       const n = new Date(d.fecha + "T12:00").toLocaleDateString("es-ES", { weekday: "short" }).replace(".", "");
       return `<div class="dia">${esc(n.charAt(0).toUpperCase() + n.slice(1))}<i>${wmo(d.codigo)[1]}</i><b>${r0(d.max)}°</b> ${r0(d.min)}°${d.lluvia ? `<span class="ll">💧${r0(d.lluvia)}%</span>` : ""}</div>`;

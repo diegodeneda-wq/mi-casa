@@ -484,13 +484,14 @@ async function obtenerTiempo(lat, lon) {
   const k = `${lat},${lon}`, c = tiempoCache[k];
   if (c && Date.now() - c.t < 20 * 60000) return c.d;
   try {
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Europe%2FMadrid&forecast_days=6`;
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Europe%2FMadrid&forecast_days=6`;
     const r = await fetchT(url, {}, 10000);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const j = await r.json();
     const d = {
       ahora: { temp: j.current?.temperature_2m, codigo: j.current?.weather_code, viento: j.current?.wind_speed_10m },
       dias: (j.daily?.time || []).map((f, i) => ({ fecha: f, codigo: j.daily.weather_code?.[i], max: j.daily.temperature_2m_max?.[i], min: j.daily.temperature_2m_min?.[i], lluvia: j.daily.precipitation_probability_max?.[i] })),
+      horas: (j.hourly?.time || []).map((h, i) => ({ hora: h, temp: j.hourly.temperature_2m?.[i], codigo: j.hourly.weather_code?.[i], lluvia: j.hourly.precipitation_probability?.[i] })),
     };
     tiempoCache[k] = { t: Date.now(), d };
     return d;
