@@ -259,7 +259,7 @@ function icono(tipo, size) {
 const MARCAS = { nuki: { label: "Nuki", tipo: "cerradura" }, shelly: { label: "Shelly", tipo: "enchufe" }, reolink: { label: "Reolink", tipo: "camara" }, ring: { label: "Ring", tipo: "timbre" } };
 
 /* ---------- estado ---------- */
-const S = { persona: null, personas: ["Diego", "Alba"], demo: false, ubic: null, tab: "inicio", ubicaciones: [], dispositivos: [], conexiones: {}, eventos: [], visto: 0, avFiltro: "aqui", coche: null, cocheT: 0 };
+const S = { persona: null, personas: ["Diego", "Alba"], demo: false, ubic: null, tab: "inicio", ubicaciones: [], dispositivos: [], conexiones: {}, eventos: [], visto: 0, avFiltro: "aqui", coche: null, cocheT: 0, alarma: null, alarmaT: 0 };
 try { S.ubic = localStorage.getItem("mc_ubic"); S.visto = Number(localStorage.getItem("mc_visto") || 0); } catch {}
 const ls = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
 
@@ -327,6 +327,7 @@ function vInicio() {
   const heroIco = locks.length ? "cerradura" : "casa";
   return `
   <div class="hero"><div class="txt"><span class="k">${esc(u.emoji)} ${esc(u.nombre)}</span><span class="n${alerta ? " alerta" : ""}">${esc(n)}</span><span class="s">${partes.join(" &nbsp;·&nbsp; ") || "&nbsp;"}</span></div>${icono(heroIco, 64)}</div>
+  ${tarjetaAlarma()}
   ${tarjetaCoche()}
   <h3 class="sec">Dispositivos</h3>
   <div class="cats">${ds.map((d) => { const e = textoEstado(d); const off = d.estado && (d.estado.online === false || ("on" in d.estado && !d.estado.on));
@@ -404,6 +405,13 @@ function vAvisos() {
 }
 
 /* ---------- hoja inferior ---------- */
+/* ---------- ALARMA (Ring) ---------- */
+function tarjetaAlarma() {
+  const a = S.alarma; if (!a?.tipo || S.ubic !== (S.ubicaciones[0]?.id)) return "";
+  return `<h3 class="sec">Alarma</h3><div class="acc"><div class="top"><span style="font-size:28px">🛡️</span><div class="t"><b>Alarma</b><small style="color:${a.activa ? "#F4876A" : "var(--accent,#2FE0B7)"};font-weight:700">${esc(a.texto || "")}</small></div></div>
+    <div class="btns"><button class="btn${a.activa ? " ghost" : ""}" data-alarma="1">Activar</button><button class="btn${a.activa ? "" : " ghost"}" data-alarma="0">Desactivar</button></div></div>`;
+}
+
 /* ---------- COCHE ---------- */
 function tarjetaCoche() {
   const c = S.coche; if (!c) return "";
@@ -639,6 +647,7 @@ document.addEventListener("click", async (ev) => {
   if (ds.tabgo) { S.tab = ds.tabgo; pintar(); return; }
   if (ds.avf) { S.avFiltro = ds.avf; pintar(); return; }
   if (ds.d) { hojaDispositivo(ds.d); return; }
+  if (ds.alarma !== undefined) { const on = ds.alarma === "1"; t.disabled = true; try { await api("/api/alarma", { method: "POST", body: { activar: on, u: S.ubic } }); toast(on ? "Alarma activada" : "Alarma desactivada"); S.alarma = { ...S.alarma, activa: on, texto: on ? "Activada" : "Desactivada" }; pintar(); setTimeout(() => { S.alarmaT = 0; refrescar(); }, 3000); } catch (e) { toast("No se pudo: " + e.message, 4000); t.disabled = false; } return; }
   if (ds.coche !== undefined) { hojaCoche(); return; }
   if (ds.cochebuscar !== undefined) { t.disabled = true; const r = await api("/api/coche/buscar", { method: "POST", body: {} }).catch((e) => ({ error: e.message })); toast(r.ok ? "¡Coche encontrado!" : "Aún no lo encuentro. ¿Has terminado de conectar MercedesME 2020?", 4000); S.cocheT = 0; await refrescar(); setTimeout(() => hojaCoche(), 1500); return; }
   if (ds.destadd !== undefined) { const n = $("#dnuevo").value.trim(); if (!n) return; t.disabled = true; toast("Calculando la distancia…"); const r = await api("/api/coche/destinos", { method: "POST", body: { nombre: n, buscar: n } }).catch((e) => ({ error: e.message })); toast(r.ok ? `${n} añadido` : "No pude: " + (r.error || ""), 3500); S.cocheT = 0; await refrescar(); return; }
@@ -737,6 +746,7 @@ async function refrescar() {
     const [e, ev] = await Promise.all([api("/api/estado"), api("/api/eventos")]);
     S.ubicaciones = e.ubicaciones; S.dispositivos = e.dispositivos; S.conexiones = e.conexiones; S.eventos = ev;
     if (!S.ubicaciones.some((u) => u.id === S.ubic)) S.ubic = S.ubicaciones[0]?.id;
+    if (!S.demo && Date.now() - S.alarmaT > 30000) { S.alarmaT = Date.now(); api(`/api/alarma?u=${encodeURIComponent(S.ubic || "")}`).then((a) => { const nuevo = !S.alarma; S.alarma = a; if (nuevo && S.tab === "inicio" && !$("#scrim").classList.contains("open")) pintar(); }).catch(() => {}); }
     if (!S.demo && Date.now() - S.cocheT > 60000) { S.cocheT = Date.now(); api("/api/coche").then((c) => { const nuevo = !S.coche; S.coche = c; if ($("#sheet [data-hojacoche]")) hojaCoche(true); else if (nuevo && S.tab === "inicio" && !$("#scrim").classList.contains("open")) pintar(); }).catch(() => {}); }
     if (!$("#scrim").classList.contains("open") || S.tab !== "camaras") pintarParcial();
   } catch (e) { /* sin conexión momentánea */ }

@@ -503,6 +503,37 @@ app.get("/api/tiempo", async (req, res) => {
   catch (e) { log("Tiempo:", e.message); res.status(502).json({ error: "No hay datos del tiempo ahora" }); }
 });
 
+// ALARMA de casa (Ring): con central de alarma usa armar/desarmar; si no, los "Modos" de Ring
+async function ringUbicacion(ubic) {
+  if (!ring.api) throw new Error("Ring no está conectado");
+  const locs = await ring.api.getLocations();
+  const cam = dispositivos.find((d) => d.marca === "ring" && d.ubicacion === (ubic || ubicaciones[0]?.id) && ring.camaras.get(d.ringId));
+  const locId = cam ? ring.camaras.get(cam.ringId)?.data?.location_id : null;
+  return locs.find((l) => l.id === locId) || locs[0];
+}
+const MODO_TXT = { disarmed: "Desactivada", home: "En casa", away: "Activada", none: "Desactivada", some: "En casa", all: "Activada" };
+app.get("/api/alarma", async (req, res) => {
+  try {
+    const l = await ringUbicacion(req.query.u);
+    if (!l) return res.json({ tipo: null });
+    if (l.hasAlarmBaseStation) { const m = await l.getAlarmMode(); return res.json({ tipo: "alarma", activa: m !== "none", modo: m, texto: MODO_TXT[m] || m, sitio: l.name }); }
+    if (!(await l.supportsLocationModeSwitching())) return res.json({ tipo: null, sitio: l.name });
+    const r = await l.getLocationMode();
+    res.json({ tipo: "modos", activa: r.mode !== "disarmed", modo: r.mode, texto: MODO_TXT[r.mode] || r.mode, sitio: l.name, soloLectura: !!r.readOnly });
+  } catch (e) { res.status(502).json({ error: e.message }); }
+});
+app.post("/api/alarma", async (req, res) => {
+  try {
+    const l = await ringUbicacion(req.body?.u), on = !!req.body?.activar;
+    if (l.hasAlarmBaseStation) { on ? await l.armAway() : await l.disarm(); }
+    else await l.setLocationMode(on ? "away" : "disarmed");
+    const quien = quienEs(req) || "Alguien";
+    evento({ tipo: "alarma", ubic: req.body?.u || ubicaciones[0]?.id, texto: `${quien} ${on ? "activó" : "desactivó"} la alarma` });
+    log(`Alarma ${on ? "activada" : "desactivada"} (${l.name})`);
+    res.json({ ok: true });
+  } catch (e) { res.status(502).json({ error: e.message }); }
+});
+
 // el coche (Mercedes eCitan por la conexión MercedesME 2020 de Home Assistant)
 arrancarCoche({ app, ha, haToken: HA_TOKEN, load, save, log, evento, fetchT, obtenerTiempo, casaPorDefecto: SITIOS.casa });
 

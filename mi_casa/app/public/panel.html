@@ -31,19 +31,19 @@ body{background:radial-gradient(90% 70% at 100% 0%,rgba(47,224,183,.10) 0%,rgba(
 .cam .sin{position:absolute;inset:0;display:grid;place-items:center;color:var(--muted);font-size:16px;text-align:center;padding:20px}
 
 /* columna derecha */
-.lado{display:flex;flex-direction:column;gap:clamp(8px,1.3vw,14px);min-height:0}
+.lado{display:flex;flex-direction:column;gap:clamp(6px,1vh,10px);min-height:0;overflow:hidden}
 .reloj{display:flex;justify-content:space-between;align-items:flex-end}
-.reloj b{font-family:var(--display);font-weight:800;font-size:clamp(40px,6vw,72px);line-height:.9;letter-spacing:-.03em}
+.reloj b{font-family:var(--display);font-weight:800;font-size:clamp(34px,4.6vw,58px);line-height:.9;letter-spacing:-.03em}
 .reloj small{display:block;color:var(--muted);font-size:clamp(13px,1.4vw,17px);margin-top:6px}
 .reloj .ir{display:flex;gap:8px}
 .ico{width:48px;height:48px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);display:grid;place-items:center;font-size:20px;cursor:pointer}
-.acc{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:clamp(10px,1.3vw,16px)}
-.acc .cab{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:10px}
-.acc .cab b{font-family:var(--display);font-weight:800;font-size:clamp(18px,2vw,24px)}
+.acc{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:8px 10px 8px 14px;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px}
+.acc .cab{display:flex;flex-direction:column;gap:2px;min-width:0}
+.acc .cab b{font-family:var(--display);font-weight:800;font-size:clamp(17px,1.8vw,22px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .acc .cab span{font-weight:700;font-size:14px;color:var(--muted)}
-.acc .cab span.ok{color:var(--accent)} .acc .cab span.mal{color:var(--coral)}
-.btns{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.btn{font:inherit;font-weight:800;font-size:clamp(17px,1.9vw,22px);border:0;border-radius:16px;padding:clamp(14px,2.2vh,22px) 8px;cursor:pointer;background:var(--accent);color:var(--accent-ink);transition:transform .08s}
+.acc .cab span.ok{color:var(--accent)} .acc .cab span.alarma{color:var(--coral)} .acc .cab span.mal{color:var(--coral)}
+.btns{display:grid;grid-template-columns:repeat(2,minmax(84px,1fr));gap:8px}
+.btn{font:inherit;font-weight:800;font-size:clamp(17px,1.9vw,22px);border:0;border-radius:16px;padding:clamp(11px,1.9vh,16px) 10px;cursor:pointer;background:var(--accent);color:var(--accent-ink);transition:transform .08s}
 .btn.g{background:var(--surface2);color:var(--ink);border:1px solid var(--line)}
 .btn.sol{background:var(--sol);color:#2a2200;box-shadow:0 0 18px rgba(255,214,90,.35)}
 .btn.ver{background:var(--accent);color:var(--accent-ink);box-shadow:0 0 18px rgba(47,224,183,.35)}
@@ -51,19 +51,19 @@ body{background:radial-gradient(90% 70% at 100% 0%,rgba(47,224,183,.10) 0%,rgba(
 .acc .cab span.amar{color:var(--sol)}
 .btn:active{transform:scale(.97)} .btn.wait{opacity:.55;pointer-events:none}
 .apar{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:4px 14px}
-.ap{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-top:1px solid var(--line)}
+.ap{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line)}
 .ap:first-child{border-top:0} .ap b{font-size:clamp(16px,1.7vw,19px)} .ap small{display:block;color:var(--muted);font-size:13px}
 .tog{width:64px;height:36px;border-radius:99px;border:0;background:var(--surface2);position:relative;cursor:pointer;flex:none;outline:1px solid var(--line)}
 .tog::after{content:"";position:absolute;left:4px;top:4px;width:28px;height:28px;border-radius:50%;background:var(--muted);transition:left .15s}
 .tog.on{background:var(--accent)} .tog.on::after{left:32px;background:#fff}
-.tiempo{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:clamp(10px,1.4vw,16px);flex:1;min-height:0;display:flex;flex-direction:column;justify-content:space-between;gap:10px;overflow:hidden}
+.tiempo{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:10px 14px;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;justify-content:space-between;gap:6px}
 .tiempo .hoy{display:flex;align-items:center;gap:clamp(10px,1.4vw,18px)}
-.tiempo .tico{font-size:clamp(52px,6.5vw,84px);line-height:1}
-.tiempo .hoy b{font-family:var(--display);font-weight:800;font-size:clamp(40px,5vw,64px);line-height:1;letter-spacing:-.02em}
+.tiempo .tico{font-size:clamp(36px,4.2vw,56px);line-height:1}
+.tiempo .hoy b{font-family:var(--display);font-weight:800;font-size:clamp(30px,3.6vw,46px);line-height:1;letter-spacing:-.02em}
 .tiempo .hoy small{display:block;color:var(--muted);font-size:clamp(14px,1.5vw,17px);margin-top:6px}
 .tiempo .hoy small em{font-style:normal;color:var(--ink);font-weight:700}
-.dias{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;border-top:1px solid var(--line);padding-top:10px}
-.dia{text-align:center;font-size:13px;color:var(--muted)} .dia i{display:block;font-style:normal;font-size:24px;margin:3px 0}
+.dias{display:grid;grid-template-columns:repeat(5,1fr);gap:4px;border-top:1px solid var(--line);padding-top:6px}
+.dia{text-align:center;font-size:12.5px;color:var(--muted);line-height:1.25} .dia i{display:block;font-style:normal;font-size:20px;margin:1px 0}
 .dia b{color:var(--ink);font-weight:700} .dia .ll{display:block;color:#7cc4ff;font-size:12px}
 .avisos{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:8px 14px;flex:1;min-height:0;overflow:hidden}
 .avisos h3{margin:6px 0 4px;font-size:12px;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
@@ -82,6 +82,15 @@ body.llaman .aviso{display:flex}
 /* noche: oscurecer si Fully no deja bajar el brillo de verdad */
 #noche{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity 1.5s;z-index:40}
 #pin{position:fixed;inset:0;display:none;place-items:center;background:var(--bg);z-index:60;text-align:center;font-size:18px}
+/* pantallas bajas (tablet en horizontal): todo más compacto para que quepa el tiempo de la semana */
+@media (max-height:700px){
+  .reloj b{font-size:32px} .reloj small{font-size:13px;margin-top:2px} .ico{width:40px;height:40px;font-size:17px}
+  .btn{padding:9px 8px;font-size:16px} .acc{padding:6px 8px 6px 12px} .acc .cab b{font-size:16px}
+  .ap{padding:4px 0} .ap b{font-size:15px} .ap small{font-size:12px}
+  .tog{width:52px;height:30px} .tog::after{width:22px;height:22px} .tog.on::after{left:26px}
+  .tiempo{padding:6px 12px;gap:4px} .tiempo .tico{font-size:30px} .tiempo .hoy b{font-size:26px} .tiempo .hoy small{font-size:12px;margin-top:1px}
+  .dia{font-size:11.5px} .dia i{font-size:15px;margin:0} .dia .ll{display:none} .dias{padding-top:4px}
+}
 </style>
 </head>
 <body>
@@ -180,9 +189,11 @@ function pintar() {
     const abrir = d.tipo === "portal" ? `data-act="encender" data-txt="Abriendo el portal…"` : `data-act="pestillo" data-txt="Abriendo la puerta…"`;
     const cerrar = d.tipo === "portal" ? `data-act="encender" data-valor="cerrar" data-txt="Cerrando el portal…"` : `data-act="cerrar" data-txt="Cerrando la puerta…"`;
     const cA = "", cC = "g"; // colores de siempre: Abrir verde, Cerrar gris
-    return `<div class="acc" style="margin-bottom:8px"><div class="cab"><b>${esc(d.nombre)}</b><span class="${c}">${esc(est)}</span></div>
+    return `<div class="acc" style="margin-bottom:6px"><div class="cab"><b>${esc(d.nombre)}</b><span class="${c}">${esc(est)}</span></div>
       <div class="btns"><button class="btn ${cA}" ${abrir} data-pos="abierta" data-id="${esc(d.id)}">Abrir</button><button class="btn ${cC}" ${cerrar} data-pos="cerrada" data-id="${esc(d.id)}">Cerrar</button></div></div>`;
-  }).join("");
+  }).join("") + (P.alarma?.tipo ? (() => { const a = P.alarma;
+    return `<div class="acc" style="margin-bottom:6px"><div class="cab"><b>🛡️ Alarma</b><span class="${a.activa ? "alarma" : "ok"}">${esc(a.texto || "")}</span></div>
+      <div class="btns"><button class="btn${a.activa ? " g" : ""}" data-alarma="1">Activar</button><button class="btn${a.activa ? "" : " g"}" data-alarma="0">Desactivar</button></div></div>`; })() : "");
   const aps = P.disp.filter((d) => d.marca === "shelly" && d.tipo !== "portal" && d.tipo !== "persiana");
   const est = P.disp.filter((d) => d.marca === "ha").map((d) => { const s = d.estado || {};
     const sub = s.online === false ? "Sin conexión" : `${s.texto || "—"}${s.temperatura != null ? " · " + s.temperatura + " °C" : ""}`;
@@ -309,6 +320,14 @@ document.addEventListener("pointerdown", () => {
 
 /* ---------- botones ---------- */
 document.addEventListener("click", async (ev) => {
+  const al = ev.target.closest("[data-alarma]");
+  if (al) {
+    const on = al.dataset.alarma === "1"; al.classList.add("wait");
+    try { await api("/api/alarma", { method: "POST", body: { activar: on, u: P.ubic } }); toast(on ? "Alarma activada" : "Alarma desactivada"); P.alarma = { ...P.alarma, activa: on, texto: on ? "Activada" : "Desactivada" }; pintar(); setTimeout(leerAlarma, 3000); }
+    catch (e) { if (e.message !== "PIN") toast("No se pudo: " + e.message, 4000); }
+    finally { al.classList.remove("wait"); }
+    return;
+  }
   const b = ev.target.closest("[data-act]"); if (!b) return;
   b.classList.add("wait");
   try { await api("/api/accion", { method: "POST", body: { id: b.dataset.id, accion: b.dataset.act, valor: b.dataset.valor } }); toast(b.dataset.txt || "Hecho"); setTimeout(refrescar, 1800); setTimeout(refrescar, 5000); }
@@ -320,6 +339,8 @@ reloj(); setInterval(reloj, 10000);
 brillo(); setInterval(brillo, 60000);
 refrescar(); setInterval(refrescar, 5000);
 setTimeout(tiempo, 800); setInterval(tiempo, 20 * 60000);
+const leerAlarma = () => api("/api/alarma").then((a) => { P.alarma = a; pintar(); }).catch(() => {});
+setTimeout(leerAlarma, 1200); setInterval(leerAlarma, 30000);
 const leerCoche = () => api("/api/coche").then((c) => { P.coche = c; pintar(); }).catch(() => {});
 setTimeout(leerCoche, 1500); setInterval(leerCoche, 2 * 60000);
 escuchar();
