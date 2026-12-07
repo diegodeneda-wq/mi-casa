@@ -110,7 +110,7 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
       if (!est.viaje) est.viaje = { ini: u.ts, odo0: u.odo, soc0: u.soc, lat0: u.lat, lon0: u.lon, temps: [] };
       est.viaje.ultMov = a.ts;
       const t = await temperatura(); if (t != null) est.viaje.temps.push(t);
-    } else if (est.viaje && a.ts - est.viaje.ultMov > 15 * MIN) {
+    } else if (est.viaje && a.ts - est.viaje.ultMov > 8 * MIN) { // parada de 8 min = fin de viaje (p. ej. dejar a los perros)
       const v = est.viaje; est.viaje = null;
       const km = +(a.odo - v.odo0).toFixed(1), pct = v.soc0 != null && a.soc != null ? +(v.soc0 - a.soc).toFixed(1) : null;
       if (km >= 1) {
@@ -120,6 +120,7 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
           desde: lugar({ lat: v.lat0, lon: v.lon0 }), hasta: lugar(a), lat0: v.lat0, lon0: v.lon0, lat1: a.lat, lon1: a.lon };
         viajes.unshift(vj); viajes = viajes.slice(0, 2000); save("coche_viajes.json", viajes);
         log(`Coche: viaje de ${km} km, ${pct ?? "?"} % de batería`);
+        ponerNombres(vj).catch(() => {});
       }
     }
 
@@ -179,7 +180,27 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
   const pctPara = (km, temp, m) => km * m.pctKm * (1 + m.frio * Math.max(0, m.tRef - (temp ?? m.tRef)));
 
   // ida y vuelta pueden ser distintas (cuestas): se aprende de los viajes reales a cada sitio
-  const conLugares = (v) => (v.lat0 != null || v.lat1 != null ? { ...v, desde: lugar({ lat: v.lat0, lon: v.lon0 }) ?? v.desde, hasta: lugar({ lat: v.lat1, lon: v.lon1 }) ?? v.hasta } : v);
+  const conLugares = (v) => (v.lat0 != null || v.lat1 != null ? { ...v, desde: lugar({ lat: v.lat0, lon: v.lon0 }) ?? v.desde ?? v.nomDesde ?? null, hasta: lugar({ lat: v.lat1, lon: v.lon1 }) ?? v.hasta ?? v.nomHasta ?? null } : v);
+  // sitios sin nombre: se pregunta a OpenStreetMap el pueblo (o el aeropuerto, etc.)
+  const nomCache = {};
+  async function nombreSitio(p) {
+    if (p?.lat == null) return null;
+    const k = p.lat.toFixed(3) + "," + p.lon.toFixed(3);
+    if (k in nomCache) return nomCache[k];
+    const r = await fetchT(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&lat=${p.lat}&lon=${p.lon}`, { headers: UA }, 10000);
+    const j = await r.json(), ad = j.address || {};
+    const especial = ["aeroway", "amenity", "tourism", "shop", "leisure"].includes(j.category) && j.name ? j.name : null;
+    const n = especial || ad.village || ad.hamlet || ad.town || ad.city || ad.municipality || null;
+    nomCache[k] = n; return n;
+  }
+  const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function ponerNombres(v) {
+    let cambio = false;
+    if (!lugar({ lat: v.lat0, lon: v.lon0 }) && !v.nomDesde && v.lat0 != null) { v.nomDesde = await nombreSitio({ lat: v.lat0, lon: v.lon0 }); cambio = true; await espera(1200); }
+    if (!lugar({ lat: v.lat1, lon: v.lon1 }) && !v.nomHasta && v.lat1 != null) { v.nomHasta = await nombreSitio({ lat: v.lat1, lon: v.lon1 }); cambio = true; await espera(1200); }
+    if (cambio) save("coche_viajes.json", viajes);
+  }
+  setTimeout(async () => { for (const v of viajes.slice(0, 60)) { try { await ponerNombres(v); } catch {} } }, 30000);
   function ajusteSentido(d, m, sentido) {
     const vs = viajes.map(conLugares).filter((v) => v.pct > 0 && v.km >= 3 && (sentido === "ida" ? v.desde === "Casa" && v.hasta === d.nombre : v.desde === d.nombre && v.hasta === "Casa"));
     if (vs.length < 2) return { f: 1, n: vs.length };
