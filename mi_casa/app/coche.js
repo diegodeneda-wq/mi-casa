@@ -110,7 +110,7 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
       if (!est.viaje) est.viaje = { ini: u.ts, odo0: u.odo, soc0: u.soc, lat0: u.lat, lon0: u.lon, temps: [] };
       est.viaje.ultMov = a.ts;
       const t = await temperatura(); if (t != null) est.viaje.temps.push(t);
-    } else if (est.viaje && a.ts - est.viaje.ultMov > 8 * MIN) { // parada de 8 min = fin de viaje (p. ej. dejar a los perros)
+    } else if (est.viaje && a.ts - est.viaje.ultMov > 15 * MIN) {
       const v = est.viaje; est.viaje = null;
       const km = +(a.odo - v.odo0).toFixed(1), pct = v.soc0 != null && a.soc != null ? +(v.soc0 - a.soc).toFixed(1) : null;
       if (km >= 1) {
