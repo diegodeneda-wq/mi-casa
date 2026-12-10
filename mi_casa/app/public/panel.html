@@ -120,9 +120,23 @@ body.llaman .aviso{display:flex}
 .izq .tiempo .tico{font-size:clamp(44px,5vw,72px)} .izq .tiempo .hoy b{font-size:clamp(38px,4.4vw,60px)}
 .izq .tiempo .hoy small{font-size:clamp(13px,1.3vw,16px);margin-top:4px;max-width:26ch}
 .izq .dia{font-size:clamp(13px,1.2vw,15px)} .izq .dia i{font-size:clamp(22px,2.4vw,32px);margin:4px 0} .izq .dia .ll{display:block}
+/* temas */
+#fx{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:0}
+.panel{position:relative;z-index:1}
+#temas{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.7);display:grid;place-items:center}
+#temas .tcaja{background:var(--bg);border:1px solid var(--line);border-radius:22px;padding:16px;width:min(1100px,94vw);max-height:90vh;overflow:auto}
+#temas .tcab{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;font-size:22px;font-family:var(--display)}
+#temas .trej{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:12px}
+#temas .tt{font:inherit;color:var(--ink);background:var(--surface);border:2px solid var(--line);border-radius:16px;padding:8px;text-align:left;cursor:pointer;display:flex;flex-direction:column;gap:3px}
+#temas .tt.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+#temas .tm{display:block;height:70px;border-radius:10px;margin-bottom:4px}
+#temas .tt b{font-size:16px} #temas .tt small{color:var(--muted);font-size:12.5px}
+body[data-tema="elegante"] .reloj b,body[data-tema="elegante"] .acc .cab b{color:#e2c16b}
+body[data-tema="neon"] .acc,body[data-tema="neon"] .tiempo,body[data-tema="neon"] .apar{box-shadow:0 0 14px color-mix(in srgb,var(--line) 45%,transparent)}
 </style>
 </head>
 <body>
+<canvas id="fx"></canvas>
 <div class="panel">
   <div class="izq">
   <div class="cam" id="cam">
@@ -135,7 +149,7 @@ body.llaman .aviso{display:flex}
   <div class="lado">
     <div class="reloj">
       <div><b id="hora">--:--</b><small id="fecha"></small></div>
-      <div class="ir"><button class="ico" id="voz" title="Voz: activar o silenciar">🔊</button><button class="ico" id="prueba" title="Probar el aviso del timbre">🔔</button><button class="ico" id="menu" title="Menú completo">☰</button></div>
+      <div class="ir"><button class="ico" id="voz" title="Voz: activar o silenciar">🔊</button><button class="ico" id="prueba" title="Probar el aviso del timbre">🔔</button><button class="ico" id="temaBtn" title="Cambiar el fondo">🎨</button><button class="ico" id="menu" title="Menú completo">☰</button></div>
     </div>
     <div class="aviso" id="aviso"><span>🔔 Llaman al timbre</span><button id="vale">Vale</button></div>
     <div id="accs"></div>
@@ -375,6 +389,148 @@ function colgar() { document.body.classList.remove("llaman"); try { audio && aud
 $("#vale").onclick = colgar;
 $("#prueba").onclick = async () => { try { await api("/api/timbre/prueba", { method: "POST", body: { id: P.timbre?.id } }); } catch (e) { toast("No se pudo: " + e.message); } };
 $("#menu").onclick = () => { location.href = "/?desde=panel"; };
+/* ================= TEMAS DEL PANEL: mismos botones, distinto fondo ================= */
+const TEMAS = [
+  { id: "auto", nombre: "Automático", desc: "Según la época del año", muestra: "linear-gradient(135deg,#1d3b2a,#6b1f1f 50%,#1e3a5c)" },
+  { id: "micasa", nombre: "Mi Casa", desc: "El de siempre", v: {}, fondo: "radial-gradient(90% 70% at 100% 0%,rgba(47,224,183,.10) 0%,rgba(15,28,36,0) 60%),#0F1C24" },
+  { id: "elegante", nombre: "Elegante", desc: "Negro y dorado", v: { bg: "#0b0b0d", surface: "#15151a", surface2: "#1f1f26", line: "#3a3222", muted: "#a59a83", ink: "#f3ede0", sol: "#e2c16b" },
+    fondo: "radial-gradient(80% 60% at 0% 0%,rgba(226,193,107,.10),transparent 60%),radial-gradient(70% 60% at 100% 100%,rgba(226,193,107,.07),transparent 60%),#0b0b0d", fx: "brillos" },
+  { id: "grafito", nombre: "Grafito", desc: "Sobrio y limpio", v: { bg: "#16181b", surface: "#202327", surface2: "#2a2e33", line: "#33383e", muted: "#9aa1a9", ink: "#eef1f4" }, fondo: "#16181b" },
+  { id: "navidad", nombre: "Navidad", desc: "Luces y nieve", v: { bg: "#0d1f17", surface: "rgba(20,40,30,.86)", surface2: "#21402f", line: "#5a2a2a", muted: "#b9c9b9", ink: "#fff7ea", sol: "#ffcf5a" },
+    fondo: "radial-gradient(70% 50% at 50% 0%,rgba(200,40,40,.22),transparent 70%),linear-gradient(180deg,#0d1f17,#081510)", fx: "navidad" },
+  { id: "invierno", nombre: "Invierno", desc: "Nieve cayendo", v: { bg: "#0e1a2b", surface: "rgba(22,38,60,.84)", surface2: "#26415f", line: "#34557a", muted: "#a9c1d9", ink: "#f2f8ff" },
+    fondo: "linear-gradient(180deg,#0e1a2b,#16304d 70%,#2a4a6b)", fx: "nieve" },
+  { id: "primavera", nombre: "Primavera", desc: "Pétalos al viento", v: { bg: "#13241a", surface: "rgba(28,48,36,.84)", surface2: "#2c4a37", line: "#4f6b4a", muted: "#c1d6bf", ink: "#f6fff3" },
+    fondo: "radial-gradient(60% 50% at 90% 10%,rgba(255,170,200,.20),transparent 70%),linear-gradient(160deg,#13241a,#1e3a28)", fx: "petalos" },
+  { id: "verano", nombre: "Verano", desc: "Atardecer cálido", v: { bg: "#1d1220", surface: "rgba(45,26,40,.82)", surface2: "#4a2c3c", line: "#6b3f45", muted: "#e3bfae", ink: "#fff4ea", sol: "#ffc35a" },
+    fondo: "linear-gradient(170deg,#2b1530 0%,#6b2c3a 55%,#c4613a 100%)", fx: "bokeh" },
+  { id: "otono", nombre: "Otoño", desc: "Hojas cayendo", v: { bg: "#1f140d", surface: "rgba(44,29,19,.85)", surface2: "#4a3121", line: "#6b4a2b", muted: "#d6b894", ink: "#fff3e3" },
+    fondo: "radial-gradient(70% 60% at 0% 100%,rgba(214,110,40,.22),transparent 70%),linear-gradient(180deg,#1f140d,#2e1d10)", fx: "hojas" },
+  { id: "aurora", nombre: "Aurora boreal", desc: "Animado", v: { bg: "#050c16", surface: "rgba(12,24,38,.78)", surface2: "#1b3348", line: "#24425a", muted: "#9fbcd0", ink: "#eef8ff" },
+    fondo: "linear-gradient(180deg,#050c16,#0a1a2a)", fx: "aurora" },
+  { id: "estrellas", nombre: "Noche estrellada", desc: "Con estrellas fugaces", v: { bg: "#070a18", surface: "rgba(16,20,44,.8)", surface2: "#232a55", line: "#2e3768", muted: "#a7add6", ink: "#f1f2ff" },
+    fondo: "radial-gradient(80% 60% at 50% 100%,rgba(80,60,160,.25),transparent 70%),#070a18", fx: "estrellas" },
+  { id: "oceano", nombre: "Océano", desc: "Burbujas del fondo", v: { bg: "#03202b", surface: "rgba(6,44,58,.82)", surface2: "#0d4a5e", line: "#13627a", muted: "#97c9d6", ink: "#eafcff" },
+    fondo: "linear-gradient(180deg,#05303f,#021820)", fx: "burbujas" },
+  { id: "lluvia", nombre: "Lluvia gallega", desc: "Orballo en la ventana", v: { bg: "#121a20", surface: "rgba(26,36,44,.84)", surface2: "#2c3c48", line: "#3a4c58", muted: "#a5b6c1", ink: "#eef4f7" },
+    fondo: "linear-gradient(180deg,#1b252c,#0e1418)", fx: "lluvia" },
+  { id: "neon", nombre: "Neón", desc: "Brillos de colores", v: { bg: "#0a0614", surface: "rgba(22,12,40,.85)", surface2: "#2b1850", line: "#7a2bd6", muted: "#c3a8ee", ink: "#fbf6ff" },
+    fondo: "radial-gradient(60% 50% at 0% 0%,rgba(255,0,170,.18),transparent 70%),radial-gradient(60% 50% at 100% 100%,rgba(0,220,255,.16),transparent 70%),#0a0614", fx: "neon" },
+  { id: "bosque", nombre: "Bosque", desc: "Luciérnagas de noche", v: { bg: "#0a140d", surface: "rgba(18,32,22,.84)", surface2: "#24402c", line: "#2f4d36", muted: "#a9c4ad", ink: "#f1fbf2" },
+    fondo: "radial-gradient(80% 60% at 50% 100%,rgba(60,120,60,.22),transparent 70%),#0a140d", fx: "luciernagas" },
+  { id: "chimenea", nombre: "Chimenea", desc: "Chispas del fuego", v: { bg: "#160b07", surface: "rgba(38,20,13,.85)", surface2: "#4a2818", line: "#6b3520", muted: "#e0b69c", ink: "#fff1e6", sol: "#ffb347" },
+    fondo: "radial-gradient(70% 55% at 50% 110%,rgba(255,110,30,.35),transparent 70%),#160b07", fx: "chispas" },
+];
+const VARS = { bg: "--bg", surface: "--surface", surface2: "--surface2", line: "--line", muted: "--muted", ink: "--ink", sol: "--sol" };
+const BASE = { bg: "#0F1C24", surface: "#1B2A34", surface2: "#24363F", line: "#2C3F49", muted: "#8FA3AB", ink: "#E8F1F2", sol: "#FFD65A" };
+function temaAuto() {
+  const d = new Date(), m = d.getMonth() + 1, dia = d.getDate(), k = m * 100 + dia;
+  if (k >= 1201 || k <= 106) return "navidad";
+  if (k >= 321 && k < 621) return "primavera";
+  if (k >= 621 && k < 923) return "verano";
+  if (k >= 923 && k < 1201) return "otono";
+  return "invierno";
+}
+let temaElegido = (() => { try { return localStorage.getItem("mc_tema") || "micasa"; } catch { return "micasa"; } })();
+function aplicarTema(id) {
+  const real = id === "auto" ? temaAuto() : id;
+  const t = TEMAS.find((x) => x.id === real) || TEMAS[1];
+  const r = document.documentElement.style;
+  for (const [k, css] of Object.entries(VARS)) r.setProperty(css, (t.v && t.v[k]) || BASE[k]);
+  document.body.style.background = t.fondo || BASE.bg;
+  document.body.dataset.tema = t.id;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", (t.v && t.v.bg) || BASE.bg);
+  efecto(t.fx || null);
+}
+function elegirTema() {
+  const o = document.createElement("div"); o.id = "temas";
+  o.innerHTML = `<div class="tcaja"><div class="tcab"><b>🎨 Elige el fondo</b><button class="ico" data-cerrar>✕</button></div>
+    <div class="trej">${TEMAS.map((t) => `<button class="tt${t.id === temaElegido ? " sel" : ""}" data-t="${t.id}"><span class="tm" style="background:${t.muestra || t.fondo}"></span><b>${t.nombre}</b><small>${t.desc}</small></button>`).join("")}</div></div>`;
+  o.addEventListener("click", (e) => {
+    if (e.target === o || e.target.closest("[data-cerrar]")) return o.remove();
+    const b = e.target.closest("[data-t]"); if (!b) return;
+    temaElegido = b.dataset.t; try { localStorage.setItem("mc_tema", temaElegido); } catch {}
+    aplicarTema(temaElegido); o.querySelectorAll(".tt").forEach((x) => x.classList.toggle("sel", x === b));
+    setTimeout(() => o.remove(), 350);
+  });
+  document.body.appendChild(o);
+}
+/* efectos animados ligeros en un lienzo detrás de todo (30 fotogramas/s, se para de noche) */
+let fxTipo = null, fxP = [], fxT = 0, fxRaf = 0;
+function efecto(tipo) {
+  fxTipo = tipo; fxP = []; const c = document.getElementById("fx"); if (!c) return;
+  c.width = innerWidth; c.height = innerHeight; c.getContext("2d").clearRect(0, 0, c.width, c.height);
+  cancelAnimationFrame(fxRaf); if (!tipo) return;
+  const W = c.width, H = c.height, R = Math.random, N = { nieve: 70, navidad: 55, petalos: 26, hojas: 22, bokeh: 18, estrellas: 120, burbujas: 30, lluvia: 90, luciernagas: 26, chispas: 40, brillos: 30, neon: 0, aurora: 0 }[tipo] ?? 0;
+  for (let i = 0; i < N; i++) fxP.push({ x: R() * W, y: R() * H, r: R(), a: R() * 6.28, s: 0.4 + R() });
+  let ult = 0;
+  const paso = (t) => {
+    fxRaf = requestAnimationFrame(paso);
+    if (t - ult < 33 || document.hidden || (document.getElementById("noche")?.style.opacity > 0.3)) return; ult = t; fxT += 0.033;
+    dibuja(c.getContext("2d"), W, H);
+  };
+  fxRaf = requestAnimationFrame(paso);
+}
+function dibuja(g, W, H) {
+  g.clearRect(0, 0, W, H); const T = fxT, R = Math.random;
+  const caer = (p, vy, vx) => { p.y += vy * p.s; p.x += vx; if (p.y > H + 20) { p.y = -20; p.x = R() * W; } if (p.x > W + 20) p.x = -20; if (p.x < -20) p.x = W + 20; };
+  if (fxTipo === "nieve" || fxTipo === "navidad") {
+    g.fillStyle = "rgba(255,255,255,.85)";
+    for (const p of fxP) { caer(p, 1.2, Math.sin(T + p.a) * 0.5); g.beginPath(); g.arc(p.x, p.y, 1 + p.r * 2.6, 0, 6.28); g.fill(); }
+    if (fxTipo === "navidad") { // guirnalda de luces arriba
+      const cols = ["#ff4d4d", "#ffd65a", "#4dff88", "#4dc3ff", "#ff7ad9"], n = Math.ceil(W / 46);
+      g.strokeStyle = "rgba(40,70,50,.9)"; g.lineWidth = 2; g.beginPath();
+      for (let i = 0; i <= n; i++) { const x = i * 46, y = 10 + Math.sin(i * 0.9) * 6; i ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke();
+      for (let i = 0; i < n; i++) { const x = i * 46 + 23, y = 16 + Math.sin(i * 0.9 + 0.45) * 6, on = Math.sin(T * 2 + i * 1.7) > -0.3;
+        g.fillStyle = cols[i % 5]; g.globalAlpha = on ? 1 : 0.25; g.shadowColor = cols[i % 5]; g.shadowBlur = on ? 14 : 0;
+        g.beginPath(); g.ellipse(x, y, 4.5, 6.5, 0, 0, 6.28); g.fill(); }
+      g.globalAlpha = 1; g.shadowBlur = 0;
+    }
+  } else if (fxTipo === "petalos" || fxTipo === "hojas") {
+    const cols = fxTipo === "hojas" ? ["#d9622b", "#e8a33a", "#b8401f", "#8a5a2b"] : ["#ffb3cf", "#ffd1e0", "#ff9ec2", "#fff0f5"];
+    for (const [i, p] of fxP.entries()) { caer(p, fxTipo === "hojas" ? 1.1 : 0.8, 0.6 + Math.sin(T + p.a) * 0.8); p.a += 0.02;
+      g.save(); g.translate(p.x, p.y); g.rotate(p.a); g.fillStyle = cols[i % 4]; g.globalAlpha = 0.85;
+      const s = fxTipo === "hojas" ? 7 + p.r * 6 : 4 + p.r * 4; g.beginPath(); g.ellipse(0, 0, s, s * 0.5, 0, 0, 6.28); g.fill(); g.restore(); }
+  } else if (fxTipo === "bokeh" || fxTipo === "brillos") {
+    for (const p of fxP) { p.y -= 0.15 * p.s; p.x += Math.sin(T * 0.3 + p.a) * 0.2; if (p.y < -60) { p.y = H + 60; p.x = R() * W; }
+      const r = fxTipo === "bokeh" ? 18 + p.r * 40 : 1 + p.r * 2, a = fxTipo === "bokeh" ? 0.08 + 0.06 * Math.sin(T + p.a) : 0.3 + 0.5 * Math.abs(Math.sin(T * 1.5 + p.a));
+      g.fillStyle = fxTipo === "bokeh" ? `rgba(255,190,120,${a})` : `rgba(240,210,140,${a})`; g.beginPath(); g.arc(p.x, p.y, r, 0, 6.28); g.fill(); }
+  } else if (fxTipo === "estrellas") {
+    for (const p of fxP) { g.fillStyle = `rgba(255,255,255,${0.25 + 0.6 * Math.abs(Math.sin(T * (0.5 + p.s) + p.a))})`; g.fillRect(p.x, p.y * 0.85, 1 + p.r * 1.6, 1 + p.r * 1.6); }
+    const f = fxP.fugaz || (fxP.fugaz = { t: 0 }); f.t -= 0.033;
+    if (f.t < -6 + R() * 2) { f.t = 1.2; f.x = R() * W * 0.7; f.y = R() * H * 0.3; }
+    if (f.t > 0) { const k = 1.2 - f.t, x = f.x + k * 520, y = f.y + k * 220, gr = g.createLinearGradient(x - 120, y - 50, x, y);
+      gr.addColorStop(0, "rgba(255,255,255,0)"); gr.addColorStop(1, "rgba(255,255,255,.9)"); g.strokeStyle = gr; g.lineWidth = 2; g.beginPath(); g.moveTo(x - 120, y - 50); g.lineTo(x, y); g.stroke(); }
+  } else if (fxTipo === "burbujas") {
+    g.strokeStyle = "rgba(180,240,255,.35)"; g.lineWidth = 1.2;
+    for (const p of fxP) { p.y -= 0.7 * p.s; p.x += Math.sin(T + p.a) * 0.4; if (p.y < -20) { p.y = H + 20; p.x = R() * W; } g.beginPath(); g.arc(p.x, p.y, 2 + p.r * 7, 0, 6.28); g.stroke(); }
+    for (let i = 0; i < 3; i++) { g.fillStyle = `rgba(120,220,255,${0.035})`; g.beginPath(); g.moveTo(W * (0.2 + i * 0.3) + Math.sin(T * 0.3 + i) * 40, 0); g.lineTo(W * (0.1 + i * 0.3), H); g.lineTo(W * (0.25 + i * 0.3), H); g.closePath(); g.fill(); }
+  } else if (fxTipo === "lluvia") {
+    g.strokeStyle = "rgba(170,200,220,.35)"; g.lineWidth = 1;
+    for (const p of fxP) { p.y += 9 * p.s; p.x -= 1.5; if (p.y > H) { p.y = -20; p.x = R() * W * 1.1; } g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x - 2, p.y + 12 + p.r * 10); g.stroke(); }
+  } else if (fxTipo === "luciernagas" || fxTipo === "chispas") {
+    for (const p of fxP) {
+      if (fxTipo === "chispas") { p.y -= 1.3 * p.s; p.x += Math.sin(T * 2 + p.a) * 0.7; if (p.y < H * 0.25 + p.r * 100) { p.y = H + 10; p.x = W * 0.2 + R() * W * 0.6; } }
+      else { p.x += Math.cos(T * 0.4 + p.a) * 0.5; p.y += Math.sin(T * 0.5 + p.a * 2) * 0.4; }
+      const a = fxTipo === "chispas" ? Math.max(0, (p.y - H * 0.25) / (H * 0.75)) : 0.25 + 0.75 * Math.max(0, Math.sin(T * 1.2 + p.a * 3));
+      g.fillStyle = fxTipo === "chispas" ? `rgba(255,${140 + p.r * 80 | 0},60,${a})` : `rgba(210,255,120,${a})`;
+      g.shadowColor = g.fillStyle; g.shadowBlur = 8; g.beginPath(); g.arc(p.x, p.y, 1.5 + p.r * 1.5, 0, 6.28); g.fill(); }
+    g.shadowBlur = 0;
+  } else if (fxTipo === "aurora") {
+    const cols = ["rgba(60,255,170,", "rgba(80,180,255,", "rgba(170,90,255,"];
+    for (let b = 0; b < 3; b++) { g.beginPath(); g.moveTo(0, H);
+      for (let x = 0; x <= W; x += 24) g.lineTo(x, H * (0.28 + b * 0.09) + Math.sin(x / 180 + T * 0.4 + b * 2) * 50 + Math.sin(x / 70 + T * 0.7 + b) * 14);
+      g.lineTo(W, H); g.closePath(); const gr = g.createLinearGradient(0, H * 0.15, 0, H * 0.8);
+      gr.addColorStop(0, cols[b] + "0)"); gr.addColorStop(0.3, cols[b] + "0.12)"); gr.addColorStop(1, cols[b] + "0)"); g.fillStyle = gr; g.fill(); }
+  } else if (fxTipo === "neon") {
+    const h = (T * 20) % 360; document.documentElement.style.setProperty("--line", `hsl(${(h + 280) % 360} 80% 55%)`);
+  }
+}
+addEventListener("resize", () => efecto(fxTipo));
+
+$("#temaBtn").onclick = elegirTema;
+aplicarTema(temaElegido);
+setInterval(() => { if (temaElegido === "auto") aplicarTema("auto"); }, 3600000);
 
 /* ---------- voz: la tablet dice en alto lo que pasa ---------- */
 let vozOn = true; try { vozOn = localStorage.getItem("mc_voz") !== "0"; } catch {}
