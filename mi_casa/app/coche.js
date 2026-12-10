@@ -191,8 +191,8 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
     for (const v of viajes) {
       const d = dia(v.ini || v.fin), de = lugar({ lat: v.lat0, lon: v.lon0 }) ?? v.desde, a = lugar({ lat: v.lat1, lon: v.lon1 }) ?? v.hasta;
       if (d === "2026-12-07" && v.km >= 95 && v.km <= 130 && de === "Casa") { v.desdeFijo = "Casa"; v.hastaFijo = "Aeropuerto de Santiago (por Bardaos)"; n++; }
-      else if (d === "2026-12-06" && v.km >= 26 && v.km <= 34 && de === "Cariño" && a !== "Casa") { v.hastaFijo = "Cedeira"; n++; }
-      else if (d === "2026-12-06" && v.km >= 20 && v.km < 26 && a === "Casa" && de !== "Cariño") { v.desdeFijo = "Cedeira"; v.hastaFijo = "Casa"; n++; }
+      else if (d === "2026-12-06" && v.km >= 18 && v.km <= 35 && de === "Cariño" && a !== "Casa") { v.hastaFijo = "Cedeira"; n++; }
+      else if (d === "2026-12-06" && v.km >= 18 && v.km <= 35 && a === "Casa" && de !== "Cariño") { v.desdeFijo = "Cedeira"; v.hastaFijo = "Casa"; n++; }
     }
     cfg.nombres1 = true; guardarCfg(); if (n) { save("coche_viajes.json", viajes); log(`Coche: puestos nombres a ${n} viajes`); }
   })();
