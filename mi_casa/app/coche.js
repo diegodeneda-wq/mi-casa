@@ -201,8 +201,8 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
     hasta: v.hastaFijo ?? (v.lat1 != null ? lugar({ lat: v.lat1, lon: v.lon1 }) : null) ?? v.hasta ?? v.nomHasta ?? null });
   // nombres que dijo Diego para viajes que quedaron sin nombre (se aplica una sola vez)
   (function nombresDeDiego() {
-    if (cfg.nombres1) return;
-    const dia = (ts) => new Date(ts).toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
+    if (cfg.nombres2) return;
+    const dia = (ts) => new Date(ts + 3600000).toISOString().slice(0, 10); // hora de España en diciembre (sin depender de idiomas del sistema)
     let n = 0;
     for (const v of viajes) {
       const d = dia(v.ini || v.fin), de = lugar({ lat: v.lat0, lon: v.lon0 }) ?? v.desde, a = lugar({ lat: v.lat1, lon: v.lon1 }) ?? v.hasta;
@@ -210,7 +210,7 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
       else if (d === "2026-12-06" && v.km >= 18 && v.km <= 35 && de === "Cariño" && a !== "Casa") { v.hastaFijo = "Cedeira"; n++; }
       else if (d === "2026-12-06" && v.km >= 18 && v.km <= 35 && a === "Casa" && de !== "Cariño") { v.desdeFijo = "Cedeira"; v.hastaFijo = "Casa"; n++; }
     }
-    cfg.nombres1 = true; guardarCfg(); if (n) { save("coche_viajes.json", viajes); log(`Coche: puestos nombres a ${n} viajes`); }
+    cfg.nombres2 = true; guardarCfg(); if (n) { save("coche_viajes.json", viajes); log(`Coche: puestos nombres a ${n} viajes`); }
   })();
   // sitios sin nombre: se pregunta a OpenStreetMap el pueblo (o el aeropuerto, etc.)
   const nomCache = {};
@@ -218,15 +218,16 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
     if (p?.lat == null) return null;
     const k = p.lat.toFixed(3) + "," + p.lon.toFixed(3);
     if (k in nomCache) return nomCache[k];
-    const r = await fetchT(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&lat=${p.lat}&lon=${p.lon}`, { headers: UA }, 10000);
+    // a nivel de pueblo/ciudad (no la aldea o la calle exacta)
+    const r = await fetchT(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&lat=${p.lat}&lon=${p.lon}`, { headers: UA }, 10000);
     const j = await r.json(), ad = j.address || {};
-    const especial = ["aeroway", "amenity", "tourism", "shop", "leisure"].includes(j.category) && j.name ? j.name : null;
-    const n = especial || ad.village || ad.hamlet || ad.town || ad.city || ad.municipality || null;
+    const n = ad.city || ad.town || ad.village || ad.municipality || j.name || null;
     nomCache[k] = n; return n;
   }
   const espera = (ms) => new Promise((r) => setTimeout(r, ms));
   async function ponerNombres(v) {
     let cambio = false;
+    if (v.nomV !== 2) { delete v.nomDesde; delete v.nomHasta; v.nomV = 2; cambio = true; }
     if (!lugar({ lat: v.lat0, lon: v.lon0 }) && !v.nomDesde && v.lat0 != null) { v.nomDesde = await nombreSitio({ lat: v.lat0, lon: v.lon0 }); cambio = true; await espera(1200); }
     if (!lugar({ lat: v.lat1, lon: v.lon1 }) && !v.nomHasta && v.lat1 != null) { v.nomHasta = await nombreSitio({ lat: v.lat1, lon: v.lon1 }); cambio = true; await espera(1200); }
     if (cambio) save("coche_viajes.json", viajes);
