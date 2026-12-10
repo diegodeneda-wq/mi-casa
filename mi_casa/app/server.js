@@ -281,6 +281,7 @@ function go2rtcConfig() {
   if (!Object.keys(streams).length) y.push("  {}");
   fs.writeFileSync(file("go2rtc.yaml"), y.join("\n").replace("streams:\n  {}", "streams: {}") + "\n");
 }
+let go2rtcInicio = 0;
 function go2rtcArrancar() {
   if (!fs.existsSync(GO2RTC_BIN)) return;
   go2rtcConfig();
@@ -289,6 +290,10 @@ function go2rtcArrancar() {
   // errores de vídeo al registro del complemento (sin claves)
   go2rtc.stdout.on("data", (b) => { for (const l of String(b).split("\n")) if (/ERR|WRN/.test(l)) console.log("vídeo:", l.replace(/refresh_token=[^&\s"]+/g, "refresh_token=***").replace(/:\/\/[^@\s]+@/g, "://***@").slice(0, 300)); });
   go2rtc.stderr.on("data", (b) => { for (const l of String(b).split("\n")) if (/ERR|WRN|error/i.test(l)) console.log("vídeo:", l.replace(/refresh_token=[^&\s"]+/g, "refresh_token=***").replace(/:\/\/[^@\s]+@/g, "://***@").slice(0, 300)); });
+  // solo si el vídeo de Ring falla por la clave caducada se reinicia (una vez, no cada x tiempo)
+  const claveCaducada = (b) => { const t = String(b); if (/ring/i.test(t) && /401|unauthori[sz]ed|invalid_grant|refresh.?token/i.test(t) && Date.now() - (go2rtcInicio || 0) > 120000) { log("Vídeo: clave de Ring caducada, renuevo la conexión"); setTimeout(go2rtcArrancar, 1000); } };
+  go2rtc.stdout.on("data", claveCaducada); go2rtc.stderr.on("data", claveCaducada);
+  go2rtcInicio = Date.now();
   go2rtc.on("exit", () => { go2rtc = null; setTimeout(go2rtcArrancar, 5000); });
   log("go2rtc arrancado");
 }
@@ -302,7 +307,8 @@ async function ringConectar() {
   try {
     const { RingApi } = await import("ring-client-api");
     const api = new RingApi({ refreshToken: secretos.ring_token, cameraStatusPollingSeconds: 30, avoidSnapshotBatteryDrain: true });
-    api.onRefreshTokenUpdated.subscribe(({ newRefreshToken }) => { secretos.ring_token = newRefreshToken; save("secretos.json", secretos); clearTimeout(ring.reinicio); ring.reinicio = setTimeout(go2rtcArrancar, 10000); });
+    // Ring cambia la clave de vez en cuando: se guarda, pero el vídeo NO se reinicia (solo al timbrar)
+    api.onRefreshTokenUpdated.subscribe(({ newRefreshToken }) => { secretos.ring_token = newRefreshToken; save("secretos.json", secretos); });
     const cams = await api.getCameras();
     ring.api = api; ring.camaras = new Map(cams.map((c) => [String(c.id), c])); ring.estado = "conectado";
     for (const c of cams) {
@@ -563,9 +569,26 @@ app.get("/api/alarma", async (req, res) => {
     res.json({ tipo: "modos", activa: r.mode !== "disarmed", modo: r.mode, texto: MODO_TXT[r.mode] || r.mode, sitio: l.name, soloLectura: !!r.readOnly });
   } catch (e) { res.status(502).json({ error: e.message }); }
 });
+// código para DESACTIVAR la alarma (activar no lo pide). Se guarda solo su huella, no el número
+const ALARMA_HUELLA = "5ae6dd0371f347441cc77df9c0b5f4373371ac6b345eaa56da9cc82ddde25e4f";
+const huellaAlarma = (c) => crypto.createHash("sha256").update("mi-casa-alarma:" + String(c ?? "")).digest("hex");
+const intentosAlarma = { fallos: 0, hasta: 0 };
 app.post("/api/alarma", async (req, res) => {
   try {
-    const l = await ringUbicacion(req.body?.u), on = !!req.body?.activar;
+    const on = !!req.body?.activar;
+    if (!on) {
+      if (Date.now() < intentosAlarma.hasta) return res.status(429).json({ error: "Demasiados intentos. Espera unos minutos." });
+      if (!crypto.timingSafeEqual(Buffer.from(huellaAlarma(req.body?.codigo)), Buffer.from(ALARMA_HUELLA))) {
+        intentosAlarma.fallos++;
+        if (intentosAlarma.fallos >= 5) { intentosAlarma.hasta = Date.now() + 5 * 60000; intentosAlarma.fallos = 0; }
+        const quien = quienEs(req) || "Alguien";
+        log(`Alarma: código incorrecto (${quien})`);
+        evento({ tipo: "alarma", ubic: req.body?.u || ubicaciones[0]?.id, texto: `⚠️ ${quien} puso un código incorrecto para desactivar la alarma` });
+        return res.status(403).json({ error: "Código incorrecto" });
+      }
+      intentosAlarma.fallos = 0;
+    }
+    const l = await ringUbicacion(req.body?.u);
     if (l.hasAlarmBaseStation) { on ? await l.armAway() : await l.disarm(); }
     else await l.setLocationMode(on ? "away" : "disarmed");
     const quien = quienEs(req) || "Alguien";

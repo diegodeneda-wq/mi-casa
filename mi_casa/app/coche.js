@@ -180,7 +180,22 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
   const pctPara = (km, temp, m) => km * m.pctKm * (1 + m.frio * Math.max(0, m.tRef - (temp ?? m.tRef)));
 
   // ida y vuelta pueden ser distintas (cuestas): se aprende de los viajes reales a cada sitio
-  const conLugares = (v) => (v.lat0 != null || v.lat1 != null ? { ...v, desde: lugar({ lat: v.lat0, lon: v.lon0 }) ?? v.desde ?? v.nomDesde ?? null, hasta: lugar({ lat: v.lat1, lon: v.lon1 }) ?? v.hasta ?? v.nomHasta ?? null } : v);
+  const conLugares = (v) => ({ ...v,
+    desde: v.desdeFijo ?? (v.lat0 != null ? lugar({ lat: v.lat0, lon: v.lon0 }) : null) ?? v.desde ?? v.nomDesde ?? null,
+    hasta: v.hastaFijo ?? (v.lat1 != null ? lugar({ lat: v.lat1, lon: v.lon1 }) : null) ?? v.hasta ?? v.nomHasta ?? null });
+  // nombres que dijo Diego para viajes que quedaron sin nombre (se aplica una sola vez)
+  (function nombresDeDiego() {
+    if (cfg.nombres1) return;
+    const dia = (ts) => new Date(ts).toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" });
+    let n = 0;
+    for (const v of viajes) {
+      const d = dia(v.ini || v.fin), de = lugar({ lat: v.lat0, lon: v.lon0 }) ?? v.desde, a = lugar({ lat: v.lat1, lon: v.lon1 }) ?? v.hasta;
+      if (d === "2026-12-07" && v.km >= 95 && v.km <= 130 && de === "Casa") { v.desdeFijo = "Casa"; v.hastaFijo = "Aeropuerto de Santiago (por Bardaos)"; n++; }
+      else if (d === "2026-12-06" && v.km >= 26 && v.km <= 34 && de === "Cariño" && a !== "Casa") { v.hastaFijo = "Cedeira"; n++; }
+      else if (d === "2026-12-06" && v.km >= 20 && v.km < 26 && a === "Casa" && de !== "Cariño") { v.desdeFijo = "Cedeira"; v.hastaFijo = "Casa"; n++; }
+    }
+    cfg.nombres1 = true; guardarCfg(); if (n) { save("coche_viajes.json", viajes); log(`Coche: puestos nombres a ${n} viajes`); }
+  })();
   // sitios sin nombre: se pregunta a OpenStreetMap el pueblo (o el aeropuerto, etc.)
   const nomCache = {};
   async function nombreSitio(p) {

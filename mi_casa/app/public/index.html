@@ -271,6 +271,31 @@ async function api(ruta, o = {}) {
   if (!r.ok) throw new Error(j.error || `Error ${r.status}`);
   return j;
 }
+// teclado para el código de la alarma (solo para desactivar)
+function pedirCodigo(titulo = "Código para desactivar la alarma") {
+  return new Promise((ok) => {
+    const o = document.createElement("div");
+    o.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.72);display:grid;place-items:center;font-family:inherit";
+    o.innerHTML = `<div style="background:#1b2530;color:#fff;border-radius:22px;padding:22px 22px 18px;width:min(330px,90vw);text-align:center;box-shadow:0 10px 40px #0008">
+      <div style="font-weight:700;font-size:17px;margin-bottom:12px">🛡️ ${titulo}</div>
+      <div data-puntos style="font-size:30px;letter-spacing:14px;height:40px;margin-bottom:12px">····</div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">
+        ${[1,2,3,4,5,6,7,8,9,"✕",0,"⌫"].map((k) => `<button data-k="${k}" style="height:64px;border-radius:16px;border:0;font-size:24px;font-weight:700;background:${k === "✕" ? "#3a2a2a" : "#2a3744"};color:#fff">${k}</button>`).join("")}
+      </div></div>`;
+    let c = "";
+    const pinta = () => { o.querySelector("[data-puntos]").textContent = "●".repeat(c.length) + "·".repeat(Math.max(0, 4 - c.length)); };
+    const fin = (v) => { o.remove(); ok(v); };
+    o.addEventListener("click", (e) => {
+      if (e.target === o) return fin(null);
+      const k = e.target.closest("[data-k]")?.dataset.k; if (k == null) return;
+      if (k === "✕") return fin(null);
+      if (k === "⌫") { c = c.slice(0, -1); return pinta(); }
+      if (c.length < 8) c += k; pinta();
+      if (c.length === 4) setTimeout(() => fin(c), 150);
+    });
+    document.body.appendChild(o);
+  });
+}
 function toast(t, ms = 2600) { const e = document.createElement("div"); e.className = "toast"; e.textContent = t; document.body.appendChild(e); setTimeout(() => e.remove(), ms); }
 
 const disp = () => S.dispositivos.filter((d) => d.ubicacion === S.ubic);
@@ -685,7 +710,7 @@ document.addEventListener("click", async (ev) => {
   if (ds.tabgo) { S.tab = ds.tabgo; pintar(); return; }
   if (ds.avf) { S.avFiltro = ds.avf; pintar(); return; }
   if (ds.d) { hojaDispositivo(ds.d); return; }
-  if (ds.alarma !== undefined) { const on = ds.alarma === "1"; t.disabled = true; try { await api("/api/alarma", { method: "POST", body: { activar: on, u: S.ubic } }); toast(on ? "Alarma activada" : "Alarma desactivada"); S.alarma = { ...S.alarma, activa: on, texto: on ? "Activada" : "Desactivada" }; pintar(); setTimeout(() => { S.alarmaT = 0; refrescar(); }, 3000); } catch (e) { toast("No se pudo: " + e.message, 4000); t.disabled = false; } return; }
+  if (ds.alarma !== undefined) { const on = ds.alarma === "1"; let codigo; if (!on) { codigo = await pedirCodigo(); if (codigo == null) return; } t.disabled = true; try { await api("/api/alarma", { method: "POST", body: { activar: on, u: S.ubic, codigo } }); toast(on ? "Alarma activada" : "Alarma desactivada"); S.alarma = { ...S.alarma, activa: on, texto: on ? "Activada" : "Desactivada" }; pintar(); setTimeout(() => { S.alarmaT = 0; refrescar(); }, 3000); } catch (e) { toast("No se pudo: " + e.message, 4000); t.disabled = false; } return; }
   if (ds.saco) { let f = ds.saco === "otro" ? parseFloat(($("#sacoOtro").value || "").replace(",", ".")) : Number(ds.saco); if (!(f > 0)) { toast("Pon la cantidad en sacos"); return; } t.disabled = true; await api("/api/consumos/saco", { method: "POST", body: { fraccion: f } }).then(() => toast("Apuntado 🪵")).catch((e) => toast("No pude: " + e.message)); S.consumosT = 0; await refrescar(); return; }
   if (ds.sacodel) { if (!confirm("¿Quitar esta carga de pellets?")) return; await api(`/api/consumos/saco/${ds.sacodel}`, { method: "DELETE" }); S.consumosT = 0; await refrescar(); return; }
   if (ds.precios !== undefined) { await api("/api/consumos/ajustes", { method: "POST", body: { precioSaco: $("#pSaco").value, kgSaco: $("#pKg").value, precioKWh: $("#pKWh").value, precioGasolina: $("#pGas").value } }); toast("Precios guardados"); S.consumosT = 0; await refrescar(); return; }
