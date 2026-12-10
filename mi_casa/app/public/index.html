@@ -514,7 +514,7 @@ function hojaCoche(refresco) {
     ${c.casaFijada ? "" : `<button class="btn ghost" style="width:100%;margin-top:10px" data-cochecasa>📍 Mi casa es donde está el coche ahora</button>`}
     <p class="note" style="margin-top:8px">${k.fiable ? `Calculado con <b>tus ${k.viajes} viajes</b> (${k.km} km).` : `⚠️ Aún es una <b>estimación</b>${k.viajes ? ` con ${k.viajes} viajes` : " (con la autonomía que calcula el coche)"}. Se afina sola con cada viaje.`}</p>
     <h3 class="sec" style="margin-top:14px">Tu consumo</h3>
-    <div class="kv"><div><b>${k.kWh100 ?? "—"}</b><small>kWh/100 km</small></div><div><b>${k.kmPorPorcentaje ?? "—"}</b><small>km por cada 1 %</small></div><div><b>${k.aprendeFrio ? "+" + k.frioPorGrado + " %" : "—"}</b><small>más por cada grado bajo 15°</small></div></div>
+    <div class="kv"><div><b>${k.kWh100 ?? "—"}</b><small>kWh/100 km</small></div><div><b>${k.kmPorPorcentaje ?? "—"}</b><small>km por cada 1 %</small></div><div><b>${k.aprendeFrio ? "+" + k.frioPorGrado + " %" : "—"}</b><small>más por cada grado bajo 15°</small></div><div><b>+${k.autopista ?? "—"} %</b><small>autopista (110 de media)${k.aprendeVel ? "" : " · estimado"}</small></div></div>
     <h3 class="sec" style="margin-top:14px">Este mes</h3>
     <div class="kv"><div><b>${c.mes?.km ?? 0}</b><small>km · ${c.mes?.viajes ?? 0} viajes</small></div><div><b>${c.mes?.kWh ?? 0}</b><small>kWh gastados</small></div><div><b>${c.mes?.coste != null ? c.mes.coste.toFixed(2) + " €" : c.mes?.cargas ?? 0}</b><small>${c.mes?.coste != null ? "en cargas" : "cargas"}</small></div></div>
     <h3 class="sec" style="margin-top:14px">Últimos viajes</h3><div>${vjs || '<p class="note">Todavía ninguno. Se apuntan solos cuando muevas el coche.</p>'}</div>
