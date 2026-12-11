@@ -1,0 +1,35 @@
+// Precio de la luz al momento (tarifa 2.0TD de 3 periodos) y € por hora de lo que se está midiendo
+// Precios de la factura de Octopus (nov 2026) con impuesto eléctrico (5,11 %) e IVA (21 %) ya sumados
+const IMP = 1.0511 * 1.21;
+const PRECIOS_FACTURA = { punta: 0.184, llano: 0.098, valle: 0.079 }; // €/kWh sin impuestos
+const FESTIVOS = ["01-01", "01-06", "05-01", "08-15", "10-12", "11-01", "12-06", "12-08", "12-25"]; // nacionales fijos (valle todo el día)
+const NOMBRE = { punta: "Punta", llano: "Llano", valle: "Valle" }, COLOR = { punta: "#F4876A", llano: "#FFD65A", valle: "#2FE0B7" };
+
+function horaMadrid(d = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Madrid", hour12: false, weekday: "short", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(d).map((x) => [x.type, x.value]));
+  return { h: Number(p.hour) % 24, m: Number(p.minute), dia: p.weekday, md: `${p.month}-${p.day}` };
+}
+function periodo(d = new Date()) {
+  const t = horaMadrid(d);
+  if (t.dia === "Sat" || t.dia === "Sun" || FESTIVOS.includes(t.md) || t.h < 8) return "valle";
+  if ((t.h >= 10 && t.h < 14) || (t.h >= 18 && t.h < 22)) return "punta";
+  return "llano";
+}
+function proximoCambio(d = new Date()) {
+  const p0 = periodo(d); let t = new Date(Math.ceil(d.getTime() / 3600000) * 3600000);
+  for (let i = 0; i < 80; i++, t = new Date(t.getTime() + 3600000)) if (periodo(t) !== p0) { const h = horaMadrid(t); return { periodo: periodo(t), hora: `${String(h.h).padStart(2, "0")}:00` }; }
+  return null;
+}
+
+export function arrancarLuz({ app, coche, dispositivos }) {
+  const precio = (p) => +(PRECIOS_FACTURA[p] * IMP).toFixed(4);
+  app.get("/api/luz", (req, res) => {
+    const p = periodo(), eurKWh = precio(p), cosas = [];
+    const c = coche?.estado?.();
+    if (c?.cargando && c.potencia != null) { const kW = c.potencia > 50 ? c.potencia / 1000 : c.potencia; cosas.push({ nombre: "Carga furgoneta", icono: "🔌", kW: +kW.toFixed(2) }); }
+    for (const d of dispositivos()) { const w = d.estado?.potencia; if (d.marca === "shelly" && d.estado?.online && w > 1) cosas.push({ nombre: d.nombre, icono: "⚡", kW: +(w / 1000).toFixed(3) }); }
+    cosas.forEach((x) => (x.eurH = +(x.kW * eurKWh).toFixed(3)));
+    res.json({ periodo: p, nombre: NOMBRE[p], color: COLOR[p], eurKWh, precios: { punta: precio("punta"), llano: precio("llano"), valle: precio("valle") }, cambio: proximoCambio(), cosas,
+      totalEurH: +cosas.reduce((s, x) => s + x.eurH, 0).toFixed(3), casaEntera: false });
+  });
+}
