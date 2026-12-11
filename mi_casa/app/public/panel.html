@@ -174,7 +174,7 @@ async function api(ruta, o = {}) {
 }
 const botonesAlarma = (a) => {
   const m = a.modoMc || (a.activa ? "fuera" : "off");
-  return [["fuera", "Activar", "fuera de casa"], ["casa", "Activar", "dentro de casa"], ["off", "Desactivar", "pide código"]]
+  return [["fuera", "Activar", "fuera de casa"], ["casa", "Activar", "dentro de casa"], ["off", "Desactivar", "con código"]]
     .map(([k, t, sub]) => `<button class="btn${m === k ? " g" : ""}" data-alarma="${k}" style="line-height:1.05;font-size:clamp(13px,1.3vw,19px);white-space:normal">${m === k ? "✓ " : ""}${t}<small style="display:block;font-size:clamp(10px,1vw,13px);font-weight:600;opacity:.8;margin-top:3px">(${sub})</small></button>`).join("");
 };
 // teclado para el código de la alarma (solo para desactivar)
@@ -596,7 +596,7 @@ document.addEventListener("pointerdown", () => {
 document.addEventListener("click", async (ev) => {
   const al = ev.target.closest("[data-alarma]");
   if (al) {
-    const modo = al.dataset.alarma, on = modo !== "off"; let codigo; if (!on) { codigo = await pedirCodigo(); if (codigo == null) return; } al.classList.add("wait");
+    const modo = al.dataset.alarma, on = modo !== "off"; let codigo; const actual = P.alarma?.modoMc || (P.alarma?.activa ? "fuera" : "off"); if (!on || (modo === "casa" && actual === "fuera")) { codigo = await pedirCodigo(on ? "Código para pasar a modo casa" : undefined); if (codigo == null) return; } al.classList.add("wait");
     const TX = { fuera: "Activada (fuera de casa)", casa: "Activada (dentro de casa)", off: "Desactivada" };
     try { await api("/api/alarma", { method: "POST", body: { modo, u: P.ubic, codigo } }); toast(TX[modo]); P.alarma = { ...P.alarma, activa: on, modoMc: modo, texto: TX[modo] }; pintar(); setTimeout(leerAlarma, 3000); }
     catch (e) { if (e.message !== "PIN") toast("No se pudo: " + e.message, 4000); }

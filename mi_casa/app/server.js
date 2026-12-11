@@ -579,14 +579,19 @@ app.post("/api/alarma", async (req, res) => {
     // modos: "fuera" (todo armado), "casa" (armado estando dentro: no saltan los sensores interiores), "off"
     const modo = ["fuera", "casa", "off"].includes(req.body?.modo) ? req.body.modo : req.body?.activar ? "fuera" : "off";
     const on = modo !== "off";
-    if (!on) {
+    const l0 = await ringUbicacion(req.body?.u);
+    // pide código si BAJA la protección: desactivar, o pasar de "fuera de casa" a "dentro de casa"
+    let actual = "off";
+    try { actual = l0?.hasAlarmBaseStation ? MODO_MC[await l0.getAlarmMode()] : MODO_MC[(await l0.getLocationMode()).mode]; } catch {}
+    const bajaProteccion = modo === "off" || (modo === "casa" && actual === "fuera");
+    if (bajaProteccion) {
       if (Date.now() < intentosAlarma.hasta) return res.status(429).json({ error: "Demasiados intentos. Espera unos minutos." });
       if (!crypto.timingSafeEqual(Buffer.from(huellaAlarma(req.body?.codigo)), Buffer.from(ALARMA_HUELLA))) {
         intentosAlarma.fallos++;
         if (intentosAlarma.fallos >= 5) { intentosAlarma.hasta = Date.now() + 5 * 60000; intentosAlarma.fallos = 0; }
         const quien = quienEs(req) || "Alguien";
         log(`Alarma: código incorrecto (${quien})`);
-        evento({ tipo: "alarma", ubic: req.body?.u || ubicaciones[0]?.id, texto: `⚠️ ${quien} puso un código incorrecto para desactivar la alarma` });
+        evento({ tipo: "alarma", ubic: req.body?.u || ubicaciones[0]?.id, texto: `⚠️ ${quien} puso un código incorrecto en la alarma` });
         return res.status(403).json({ error: "Código incorrecto" });
       }
       intentosAlarma.fallos = 0;
