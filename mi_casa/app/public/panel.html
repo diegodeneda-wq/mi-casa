@@ -137,6 +137,29 @@ body.llaman .aviso{display:flex}
 #temas .tt b{font-size:16px} #temas .tt small{color:var(--muted);font-size:12.5px}
 body[data-tema="elegante"] .reloj b,body[data-tema="elegante"] .acc .cab b{color:#e2c16b}
 body[data-tema="neon"] .acc,body[data-tema="neon"] .tiempo,body[data-tema="neon"] .apar{box-shadow:0 0 14px color-mix(in srgb,var(--line) 45%,transparent)}
+
+/* consumo (diseño B: cámara arriba, debajo consumo + tiempo) */
+.cam{max-height:50%}
+.izq .fila{display:grid;grid-template-columns:1.15fr 1fr;gap:clamp(8px,1.2vw,14px);flex:1;min-height:0}
+.izq .fila>.tiempo{min-height:0}
+.izq #tiempo .arriba{flex-direction:column;align-items:stretch} .izq #tiempo .dias{border-left:0;border-top:1px solid var(--line);padding:8px 0 0}
+.izq #tiempo .horas{display:none}
+.ener{gap:6px!important;justify-content:flex-start!important;overflow:hidden}
+.ener .ecab{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:clamp(14px,1.4vw,18px)}
+.ener .pp{font-size:clamp(12px,1.1vw,15px);color:var(--ink);font-weight:600;white-space:nowrap}
+.ener .pp i{font-style:normal;color:#0F1C24;border-radius:99px;padding:1px 8px;font-weight:800;margin-right:4px}
+.ener .erows{display:flex;flex-direction:column;gap:2px;flex:1;justify-content:space-evenly;min-height:0}
+.ener .eh,.ener .er{display:grid;grid-template-columns:24px 1fr 1fr 1fr;gap:8px;align-items:center}
+.ener .eh{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em;text-align:right;border-bottom:1px solid var(--line);padding-bottom:3px}
+.ener .er{font-size:clamp(12px,1.1vw,15px)}
+.ener .er.tot{font-size:clamp(14px,1.35vw,18px);border-bottom:1px solid var(--line);padding:3px 0}
+.ener .ei{font-size:16px;text-align:center}
+.ener .ev,.ener .em{text-align:right;white-space:nowrap} .ener .ev b,.ener .em b{font-weight:800}
+.ener .ev small,.ener .em small{display:block;color:var(--muted);font-size:.8em}
+.ener .er.off{opacity:.45} .ener .er.pend{opacity:.55} .ener .er.pend .ev,.ener .er.pend .em{color:var(--muted)}
+.ener .epie{border-top:1px solid var(--line);padding-top:6px;color:var(--muted);font-size:clamp(12px,1.1vw,14px)}
+#accs .acc .btns:has([data-alarma]){grid-template-columns:1fr 1fr 1.2fr!important}
+#accs .acc [data-alarma]{font-size:clamp(12px,1.1vw,16px)!important;letter-spacing:-.02em;padding-left:2px!important;padding-right:2px!important;white-space:normal!important}
 </style>
 </head>
 <body>
@@ -148,7 +171,8 @@ body[data-tema="neon"] .acc,body[data-tema="neon"] .tiempo,body[data-tema="neon"
     <button class="vivo" id="vivo">▶ Ver en directo</button>
     <div class="sin" id="sin">Cargando la foto del timbre…</div>
   </div>
-    <div class="tiempo" id="tiempo"><div class="arriba"><div class="hoy"><span class="tico">⛅</span><div><b id="tTemp">--°</b><small id="tDesc">Cargando el tiempo…</small></div></div><div class="dias" id="tDias"></div></div><div class="horas" id="tHoras"></div><div class="otro" id="tCar"></div></div>
+    <div class="fila"><div class="tiempo ener" id="ener"></div>
+    <div class="tiempo" id="tiempo"><div class="arriba"><div class="hoy"><span class="tico">⛅</span><div><b id="tTemp">--°</b><small id="tDesc">Cargando el tiempo…</small></div></div><div class="dias" id="tDias"></div></div><div class="horas" id="tHoras"></div><div class="otro" id="tCar"></div></div></div>
   </div>
   <div class="lado">
     <div class="reloj">
@@ -616,6 +640,24 @@ async function leerLuz() {
   } catch {}
 }
 leerLuz(); setInterval(leerLuz, 30000);
+
+// consumo por secciones: ahora y este mes
+async function leerEnergia() {
+  try {
+    const e = await api("/api/energia"), n = (x, d = 2) => x.toFixed(d).replace(".", ",");
+    const fila = (s, i) => s.pendiente
+      ? `<div class="er${i === 0 ? " tot" : ""} pend"><span class="ei">${s.icono}</span><span class="en">${esc(s.nombre)}</span><span class="ev">⏳</span><span class="em">⏳ pendiente</span></div>`
+      : `<div class="er${i === 0 ? " tot" : ""}${s.kw === 0 ? " off" : ""}"><span class="ei">${s.icono}</span><span class="en">${esc(s.nombre)}</span>
+         <span class="ev">${s.kw == null ? "sin dato" : `<b>${n(s.eurH)} €/h</b><small>${n(s.kw)} kW</small>`}</span>
+         <span class="em"><b>${n(s.mesEur ?? 0)} €</b><small>${n(s.mesKWh ?? 0, 0)} kWh</small></span></div>`;
+    const todoPend = e.secciones.every((s) => s.pendiente);
+    $("#ener").innerHTML = `<div class="ecab"><b>⚡ Consumo</b><span class="pp"><i style="background:${e.color}">${e.nombre}</i>${n(e.eurKWh, 3)} €/kWh</span></div>
+      <div class="erows"><div class="eh"><span></span><span></span><span>Ahora</span><span>Este mes</span></div>${e.secciones.map(fila).join("")}</div>
+      ${todoPend ? '<div class="epie">⏳ Se activará cuando instales los medidores Shelly</div>' : ""}`;
+  } catch {}
+}
+leerEnergia(); setInterval(leerEnergia, 60000);
+
 $("#temaBtn").onclick = elegirTema;
 aplicarTema(temaElegido);
 setInterval(() => { if (temaElegido === "auto") aplicarTema("auto"); }, 3600000);
