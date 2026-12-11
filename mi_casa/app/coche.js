@@ -154,46 +154,33 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
   // % de batería por km. Con pocos viajes, se apoya en la autonomía que calcula el propio coche.
   // consumo según VELOCIDAD: por autopista se gasta bastante más (resistencia del aire)
   const VREF = 60, velF = (vel, k) => 1 + k * Math.max(0, (vel ?? VREF) - VREF) / 10;
+  // tipo de carretera de cada viaje: velocidad media de la RUTA (autopista ≈ 85 km/h, carretera ≈ 55)
+  const vTipo = (v) => v.vRuta ?? null;
   function modelo() {
-    const buenos = viajes.filter((v) => v.km >= 3 && v.pct != null && v.pct > 0);
-    const base = ahora?.rango && ahora?.soc ? ahora.soc / ahora.rango : 0.46; // % por km según el coche
-    const pk = buenos.map((v) => v.pct / v.km).sort((a, b) => a - b);
-    const med = pk.length ? pk[Math.floor(pk.length / 2)] : null;
-    const usa = buenos.filter((v) => !med || (v.pct / v.km < med * 3 && v.pct / v.km > med / 3)); // fuera rarezas
-    const kmT = usa.reduce((s, v) => s + v.km, 0);
-    let vel = 0.07, aprendeVel = false; // +7 % por cada 10 km/h de media por encima de 60 (de partida)
-    // efecto de la velocidad aprendido si hay viajes lentos y rápidos
-    const conV = usa.filter((v) => v.velMedia != null);
-    if (conV.length >= 6) {
-      const vs = conV.map((v) => v.velMedia);
-      if (Math.max(...vs) - Math.min(...vs) >= 25) {
-        const w = conV.map((v) => v.km), X = conV.map((v) => Math.max(0, v.velMedia - VREF) / 10), Y = conV.map((v) => v.pct / v.km);
-        const W = w.reduce((a, b) => a + b, 0), mx = X.reduce((s, x, i) => s + x * w[i], 0) / W, my = Y.reduce((s, y, i) => s + y * w[i], 0) / W;
-        const sxx = X.reduce((s, x, i) => s + w[i] * (x - mx) ** 2, 0), sxy = X.reduce((s, x, i) => s + w[i] * (x - mx) * (Y[i] - my), 0);
-        if (sxx > 0) { const b = sxy / sxx, a0 = my - b * mx; if (a0 > 0 && b >= 0 && b / a0 < 0.3) { vel = b / a0; aprendeVel = true; } }
+    // viajes de 5 km o más (en los muy cortos el % sin decimales engaña demasiado)
+    const usa = viajes.filter((v) => v.km >= 5 && v.pct != null && v.pct > 0);
+    const base = ahora?.rango && ahora?.soc ? ahora.soc / ahora.rango : 0.46;
+    const kmT = usa.reduce((s, v) => s + v.km, 0), tRef = 15;
+    // gasto = km × base × (1 + frío·(15° − t) + autopista·(vel. ruta − 60)/10) + fijo por viaje (calefacción al arrancar)
+    let pctKm = base, frio = 0.015, vel = 0.07, fijo = 0.5, aprende = false, aprendeVel = false;
+    if (usa.length) {
+      const X = usa.map((v) => [v.km, Math.max(0, tRef - (v.temp ?? tRef)), Math.max(0, (vTipo(v) ?? VREF) - VREF) / 10]);
+      const Y = usa.map((v) => v.pct), W = usa.map((v) => 1 / Math.sqrt(v.km)); // error relativo parecido en viajes cortos y largos
+      const varT = new Set(X.map((x) => Math.round(x[1]))).size >= 3 && usa.length >= 6;
+      const vs = X.map((x) => x[2]), varV = usa.filter((v) => vTipo(v) != null).length >= 4 && Math.max(...vs) - Math.min(...vs) >= 1.5 && usa.length >= 6;
+      let mejor = null;
+      for (let fr = 0; fr <= 0.03001; fr += 0.0025) for (let ve = 0; ve <= 0.35001; ve += 0.025) for (let c = 0; c <= 2.001; c += 0.25) {
+        const F = varT ? fr : 0.015, V = varV ? ve : 0.07, C = usa.length >= 6 ? c : 0.5;
+        let num = 0, den = 0; X.forEach((x, i) => { const g = x[0] * (1 + F * x[1] + V * x[2]); num += W[i] * (Y[i] - C) * g; den += W[i] * g * g; });
+        const a0 = den ? Math.max(0.15, num / den) : base; let err = 0;
+        X.forEach((x, i) => { const e = Y[i] - (a0 * x[0] * (1 + F * x[1] + V * x[2]) + C); err += W[i] * e * e; });
+        if (!mejor || err < mejor.err) mejor = { a0, err, F, V, C };
       }
+      pctKm = mejor.a0; frio = mejor.F; vel = mejor.V; fijo = mejor.C; aprende = varT; aprendeVel = varV;
     }
-    const sinVel = (v) => (v.pct / v.km) / velF(v.velMedia, vel); // consumo como si fuera a 60 de media
-    let pctKm = kmT ? usa.reduce((s, v) => s + sinVel(v) * v.km, 0) / kmT : base, frio = 0.015, tRef = 15, aprende = false;
-    // efecto del frío aprendido si hay viajes con temperaturas distintas
-    const conT = usa.filter((v) => v.temp != null);
-    if (conT.length >= 6) {
-      const ts = conT.map((v) => v.temp), rng = Math.max(...ts) - Math.min(...ts);
-      if (rng >= 6) {
-        const w = conT.map((v) => v.km), X = conT.map((v) => Math.max(0, tRef - v.temp)), Y = conT.map(sinVel);
-        const W = w.reduce((a, b) => a + b, 0), mx = X.reduce((s, x, i) => s + x * w[i], 0) / W, my = Y.reduce((s, y, i) => s + y * w[i], 0) / W;
-        const sxx = X.reduce((s, x, i) => s + w[i] * (x - mx) ** 2, 0), sxy = X.reduce((s, x, i) => s + w[i] * (x - mx) * (Y[i] - my), 0);
-        if (sxx > 0) { const b = sxy / sxx, a0 = my - b * mx; if (a0 > 0 && b >= 0) { pctKm = a0; frio = b / a0; aprende = true; } }
-      }
-    }
-    if (!aprende && kmT) {
-      // quitar el efecto del frío medio de esos viajes para tener el consumo "a 15°"
-      const tm = conT.length ? conT.reduce((s, v) => s + v.temp, 0) / conT.length : tRef;
-      pctKm = pctKm / (1 + frio * Math.max(0, tRef - tm));
-    }
-    return { pctKm, frio, tRef, vel, aprendeVel, viajes: usa.length, km: Math.round(kmT), aprendeFrio: aprende, fiable: usa.length >= 10 && kmT >= 150 };
+    return { pctKm, frio, tRef, vel, fijo, aprendeVel, viajes: usa.length, km: Math.round(kmT), aprendeFrio: aprende, fiable: usa.length >= 10 && kmT >= 150 };
   }
-  const pctPara = (km, temp, m, velMedia) => km * m.pctKm * (1 + m.frio * Math.max(0, m.tRef - (temp ?? m.tRef))) * velF(velMedia, m.vel ?? 0);
+  const pctPara = (km, temp, m, velRuta) => km * m.pctKm * (1 + m.frio * Math.max(0, m.tRef - (temp ?? m.tRef)) + (m.vel ?? 0) * Math.max(0, (velRuta ?? VREF) - VREF) / 10) + (m.fijo ?? 0);
 
   // ida y vuelta pueden ser distintas (cuestas): se aprende de los viajes reales a cada sitio
   const conLugares = (v) => ({ ...v,
@@ -230,13 +217,18 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
     if (v.nomV !== 2) { delete v.nomDesde; delete v.nomHasta; v.nomV = 2; cambio = true; }
     if (!lugar({ lat: v.lat0, lon: v.lon0 }) && !v.nomDesde && v.lat0 != null) { v.nomDesde = await nombreSitio({ lat: v.lat0, lon: v.lon0 }); cambio = true; await espera(1200); }
     if (!lugar({ lat: v.lat1, lon: v.lon1 }) && !v.nomHasta && v.lat1 != null) { v.nomHasta = await nombreSitio({ lat: v.lat1, lon: v.lon1 }); cambio = true; await espera(1200); }
+    if (v.vRuta === undefined && v.lat0 != null && v.lat1 != null) {
+      v.vRuta = null; cambio = true;
+      try { const r = await ruta({ lat: v.lat0, lon: v.lon0 }, { lat: v.lat1, lon: v.lon1 }); if (r.km >= 3 && r.min > 0) v.vRuta = Math.round(r.km / (r.min / 60)); } catch { delete v.vRuta; }
+      await espera(1200);
+    }
     if (cambio) save("coche_viajes.json", viajes);
   }
   setTimeout(async () => { for (const v of viajes.slice(0, 60)) { try { await ponerNombres(v); } catch {} } }, 30000);
   function ajusteSentido(d, m, sentido) {
     const vs = viajes.map(conLugares).filter((v) => v.pct > 0 && v.km >= 3 && (sentido === "ida" ? v.desde === "Casa" && v.hasta === d.nombre : v.desde === d.nombre && v.hasta === "Casa"));
     if (vs.length < 2) return { f: 1, n: vs.length };
-    const r = vs.map((v) => v.pct / pctPara(v.km, v.temp, m, v.velMedia)).sort((a, b) => a - b);
+    const r = vs.map((v) => v.pct / pctPara(v.km, v.temp, m, vTipo(v))).sort((a, b) => a - b);
     return { f: r[Math.floor(r.length / 2)], n: vs.length };
   }
 
@@ -288,7 +280,7 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
     const kmMes = vm.reduce((s, v) => s + v.km, 0), pctMes = vm.reduce((s, v) => s + (v.pct > 0 ? v.pct : 0), 0);
     res.json({
       conectado: !!cfg.entidades, error: ultimoError, ahora, temp,
-      consumo: { kmPorPorcentaje: +(1 / m.pctKm).toFixed(2), kWh100: +(m.pctKm * cfg.bateriaKWh).toFixed(1), frioPorGrado: +(m.frio * 100).toFixed(1), autopista: Math.round((velF(110, m.vel) - 1) * 100), aprendeVel: m.aprendeVel, viajes: m.viajes, km: m.km, fiable: m.fiable, aprendeFrio: m.aprendeFrio },
+      consumo: { kmPorPorcentaje: +(1 / m.pctKm).toFixed(2), kWh100: +(m.pctKm * cfg.bateriaKWh).toFixed(1), frioPorGrado: +(m.frio * 100).toFixed(1), autopista: Math.round(m.vel * 2.5 * 100), aprendeVel: m.aprendeVel, viajes: m.viajes, km: m.km, fiable: m.fiable, aprendeFrio: m.aprendeFrio },
       destinos: lista,
       mes: { km: Math.round(kmMes), viajes: vm.length, kWh: +(pctMes / 100 * cfg.bateriaKWh).toFixed(1), cargas: cm.length, coste: cfg.precioKWh ? +(cm.reduce((s, c) => s + c.kWh, 0) * cfg.precioKWh).toFixed(2) : null },
       viajes: viajes.slice(0, 30).map(conLugares), casaFijada: !!cfg.casa, cargas: cargas.slice(0, 15),
