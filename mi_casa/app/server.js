@@ -558,15 +558,16 @@ async function ringUbicacion(ubic) {
   const locId = cam ? ring.camaras.get(cam.ringId)?.data?.location_id : null;
   return locs.find((l) => l.id === locId) || locs[0];
 }
-const MODO_TXT = { disarmed: "Desactivada", home: "En casa", away: "Activada", none: "Desactivada", some: "En casa", all: "Activada" };
+const MODO_TXT = { disarmed: "Desactivada", home: "Activada (dentro de casa)", away: "Activada (fuera de casa)", none: "Desactivada", some: "Activada (dentro de casa)", all: "Activada (fuera de casa)" };
+const MODO_MC = { disarmed: "off", none: "off", home: "casa", some: "casa", away: "fuera", all: "fuera" };
 app.get("/api/alarma", async (req, res) => {
   try {
     const l = await ringUbicacion(req.query.u);
     if (!l) return res.json({ tipo: null });
-    if (l.hasAlarmBaseStation) { const m = await l.getAlarmMode(); return res.json({ tipo: "alarma", activa: m !== "none", modo: m, texto: MODO_TXT[m] || m, sitio: l.name }); }
+    if (l.hasAlarmBaseStation) { const m = await l.getAlarmMode(); return res.json({ tipo: "alarma", activa: m !== "none", modo: m, modoMc: MODO_MC[m] || "off", texto: MODO_TXT[m] || m, sitio: l.name }); }
     if (!(await l.supportsLocationModeSwitching())) return res.json({ tipo: null, sitio: l.name });
     const r = await l.getLocationMode();
-    res.json({ tipo: "modos", activa: r.mode !== "disarmed", modo: r.mode, texto: MODO_TXT[r.mode] || r.mode, sitio: l.name, soloLectura: !!r.readOnly });
+    res.json({ tipo: "modos", activa: r.mode !== "disarmed", modo: r.mode, modoMc: MODO_MC[r.mode] || "off", texto: MODO_TXT[r.mode] || r.mode, sitio: l.name, soloLectura: !!r.readOnly });
   } catch (e) { res.status(502).json({ error: e.message }); }
 });
 // código para DESACTIVAR la alarma (activar no lo pide). Se guarda solo su huella, no el número
@@ -575,7 +576,9 @@ const huellaAlarma = (c) => crypto.createHash("sha256").update("mi-casa-alarma:"
 const intentosAlarma = { fallos: 0, hasta: 0 };
 app.post("/api/alarma", async (req, res) => {
   try {
-    const on = !!req.body?.activar;
+    // modos: "fuera" (todo armado), "casa" (armado estando dentro: no saltan los sensores interiores), "off"
+    const modo = ["fuera", "casa", "off"].includes(req.body?.modo) ? req.body.modo : req.body?.activar ? "fuera" : "off";
+    const on = modo !== "off";
     if (!on) {
       if (Date.now() < intentosAlarma.hasta) return res.status(429).json({ error: "Demasiados intentos. Espera unos minutos." });
       if (!crypto.timingSafeEqual(Buffer.from(huellaAlarma(req.body?.codigo)), Buffer.from(ALARMA_HUELLA))) {
@@ -589,11 +592,13 @@ app.post("/api/alarma", async (req, res) => {
       intentosAlarma.fallos = 0;
     }
     const l = await ringUbicacion(req.body?.u);
-    if (l.hasAlarmBaseStation) { on ? await l.armAway() : await l.disarm(); }
-    else await l.setLocationMode(on ? "away" : "disarmed");
+    if (l.hasAlarmBaseStation) { modo === "fuera" ? await l.armAway() : modo === "casa" ? await l.armHome() : await l.disarm(); }
+    else await l.setLocationMode(modo === "fuera" ? "away" : modo === "casa" ? "home" : "disarmed");
     const quien = quienEs(req) || "Alguien";
-    evento({ tipo: "alarma", ubic: req.body?.u || ubicaciones[0]?.id, texto: `${quien} ${on ? "activó" : "desactivó"} la alarma`, voz: on ? "Alarma activada. La casa queda protegida." : "Alarma desactivada. Bienvenidos a casa." });
-    log(`Alarma ${on ? "activada" : "desactivada"} (${l.name})`);
+    const txt = { fuera: "activó la alarma (fuera de casa)", casa: "activó la alarma (dentro de casa)", off: "desactivó la alarma" }[modo];
+    const voz = { fuera: "Alarma activada. La casa queda protegida.", casa: "Alarma activada en modo casa. Podéis moveros por dentro.", off: "Alarma desactivada. Bienvenidos a casa." }[modo];
+    evento({ tipo: "alarma", ubic: req.body?.u || ubicaciones[0]?.id, texto: `${quien} ${txt}`, voz });
+    log(`Alarma: ${modo} (${l.name})`);
     res.json({ ok: true });
   } catch (e) { res.status(502).json({ error: e.message }); }
 });

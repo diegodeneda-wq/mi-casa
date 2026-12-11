@@ -172,6 +172,11 @@ async function api(ruta, o = {}) {
   if (!r.ok) throw new Error(j.error || "Error " + r.status);
   return j;
 }
+const botonesAlarma = (a) => {
+  const m = a.modoMc || (a.activa ? "fuera" : "off");
+  return [["fuera", "Activar", "fuera de casa"], ["casa", "Activar", "dentro de casa"], ["off", "Desactivar", "pide código"]]
+    .map(([k, t, sub]) => `<button class="btn${m === k ? " g" : ""}" data-alarma="${k}" style="line-height:1.05">${m === k ? "✓ " : ""}${t}<small style="display:block;font-size:clamp(10px,1vw,13px);font-weight:600;opacity:.8;margin-top:3px">(${sub})</small></button>`).join("");
+};
 // teclado para el código de la alarma (solo para desactivar)
 function pedirCodigo(titulo = "Código para desactivar la alarma") {
   return new Promise((ok) => {
@@ -289,7 +294,7 @@ function pintar() {
       <div class="btns"><button class="btn ${cA}" ${abrir} data-pos="abierta" data-id="${esc(d.id)}">Abrir</button><button class="btn ${cC}" ${cerrar} data-pos="cerrada" data-id="${esc(d.id)}">Cerrar</button></div></div>`;
   }).join("") + (P.alarma?.tipo ? (() => { const a = P.alarma;
     return `<div class="acc" style="margin-bottom:6px"><div class="cab"><b>🛡️ Alarma</b><span class="${a.activa ? "alarma" : "ok"}">${esc(a.texto || "")}</span></div>
-      <div class="btns"><button class="btn${a.activa ? " g" : ""}" data-alarma="1">Activar</button><button class="btn${a.activa ? "" : " g"}" data-alarma="0">Desactivar</button></div></div>`; })() : "");
+      <div class="btns" style="grid-template-columns:1fr 1fr 1fr">${botonesAlarma(a)}</div></div>`; })() : "");
   const aps = P.disp.filter((d) => d.marca === "shelly" && d.tipo !== "portal" && d.tipo !== "persiana");
   const est = P.disp.filter((d) => d.marca === "ha").map((d) => { const s = d.estado || {};
     const sub = s.online === false ? "Sin conexión" : `${s.texto || "—"}${s.temperatura != null ? " · " + s.temperatura + " °C" : ""}`;
@@ -591,8 +596,9 @@ document.addEventListener("pointerdown", () => {
 document.addEventListener("click", async (ev) => {
   const al = ev.target.closest("[data-alarma]");
   if (al) {
-    const on = al.dataset.alarma === "1"; let codigo; if (!on) { codigo = await pedirCodigo(); if (codigo == null) return; } al.classList.add("wait");
-    try { await api("/api/alarma", { method: "POST", body: { activar: on, u: P.ubic, codigo } }); toast(on ? "Alarma activada" : "Alarma desactivada"); P.alarma = { ...P.alarma, activa: on, texto: on ? "Activada" : "Desactivada" }; pintar(); setTimeout(leerAlarma, 3000); }
+    const modo = al.dataset.alarma, on = modo !== "off"; let codigo; if (!on) { codigo = await pedirCodigo(); if (codigo == null) return; } al.classList.add("wait");
+    const TX = { fuera: "Activada (fuera de casa)", casa: "Activada (dentro de casa)", off: "Desactivada" };
+    try { await api("/api/alarma", { method: "POST", body: { modo, u: P.ubic, codigo } }); toast(TX[modo]); P.alarma = { ...P.alarma, activa: on, modoMc: modo, texto: TX[modo] }; pintar(); setTimeout(leerAlarma, 3000); }
     catch (e) { if (e.message !== "PIN") toast("No se pudo: " + e.message, 4000); }
     finally { al.classList.remove("wait"); }
     return;

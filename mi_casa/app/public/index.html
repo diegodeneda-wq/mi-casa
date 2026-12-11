@@ -469,10 +469,15 @@ function vAvisos() {
 
 /* ---------- hoja inferior ---------- */
 /* ---------- ALARMA (Ring) ---------- */
+const botonesAlarma = (a, gris) => {
+  const m = a.modoMc || (a.activa ? "fuera" : "off");
+  return [["fuera", "Activar", "fuera de casa"], ["casa", "Activar", "dentro de casa"], ["off", "Desactivar", "pide código"]]
+    .map(([k, t, sub]) => `<button class="btn${m === k ? " " + gris : ""}" data-alarma="${k}" style="line-height:1.1">${m === k ? "✓ " : ""}${t}<small style="display:block;font-size:11px;font-weight:600;opacity:.8;margin-top:3px">(${sub})</small></button>`).join("");
+};
 function tarjetaAlarma() {
   const a = S.alarma; if (!a?.tipo || S.ubic !== (S.ubicaciones[0]?.id)) return "";
   return `<h3 class="sec">Alarma</h3><div class="acc"><div class="top"><span style="font-size:28px">🛡️</span><div class="t"><b>Alarma</b><small style="color:${a.activa ? "#F4876A" : "var(--accent,#2FE0B7)"};font-weight:700">${esc(a.texto || "")}</small></div></div>
-    <div class="btns"><button class="btn${a.activa ? " ghost" : ""}" data-alarma="1">Activar</button><button class="btn${a.activa ? "" : " ghost"}" data-alarma="0">Desactivar</button></div></div>`;
+    <div class="btns" style="grid-template-columns:1fr 1fr 1fr">${botonesAlarma(a, "ghost")}</div></div>`;
 }
 
 /* ---------- COCHE ---------- */
@@ -710,7 +715,7 @@ document.addEventListener("click", async (ev) => {
   if (ds.tabgo) { S.tab = ds.tabgo; pintar(); return; }
   if (ds.avf) { S.avFiltro = ds.avf; pintar(); return; }
   if (ds.d) { hojaDispositivo(ds.d); return; }
-  if (ds.alarma !== undefined) { const on = ds.alarma === "1"; let codigo; if (!on) { codigo = await pedirCodigo(); if (codigo == null) return; } t.disabled = true; try { await api("/api/alarma", { method: "POST", body: { activar: on, u: S.ubic, codigo } }); toast(on ? "Alarma activada" : "Alarma desactivada"); S.alarma = { ...S.alarma, activa: on, texto: on ? "Activada" : "Desactivada" }; pintar(); setTimeout(() => { S.alarmaT = 0; refrescar(); }, 3000); } catch (e) { toast("No se pudo: " + e.message, 4000); t.disabled = false; } return; }
+  if (ds.alarma !== undefined) { const modo = ds.alarma, on = modo !== "off"; let codigo; if (!on) { codigo = await pedirCodigo(); if (codigo == null) return; } t.disabled = true; try { await api("/api/alarma", { method: "POST", body: { modo, u: S.ubic, codigo } }); const TX = { fuera: "Activada (fuera de casa)", casa: "Activada (dentro de casa)", off: "Desactivada" }; toast(TX[modo]); S.alarma = { ...S.alarma, activa: on, modoMc: modo, texto: TX[modo] }; pintar(); setTimeout(() => { S.alarmaT = 0; refrescar(); }, 3000); } catch (e) { toast("No se pudo: " + e.message, 4000); t.disabled = false; } return; }
   if (ds.saco) { let f = ds.saco === "otro" ? parseFloat(($("#sacoOtro").value || "").replace(",", ".")) : Number(ds.saco); if (!(f > 0)) { toast("Pon la cantidad en sacos"); return; } t.disabled = true; await api("/api/consumos/saco", { method: "POST", body: { fraccion: f } }).then(() => toast("Apuntado 🪵")).catch((e) => toast("No pude: " + e.message)); S.consumosT = 0; await refrescar(); return; }
   if (ds.sacodel) { if (!confirm("¿Quitar esta carga de pellets?")) return; await api(`/api/consumos/saco/${ds.sacodel}`, { method: "DELETE" }); S.consumosT = 0; await refrescar(); return; }
   if (ds.precios !== undefined) { await api("/api/consumos/ajustes", { method: "POST", body: { precioSaco: $("#pSaco").value, kgSaco: $("#pKg").value, precioKWh: $("#pKWh").value, precioGasolina: $("#pGas").value } }); toast("Precios guardados"); S.consumosT = 0; await refrescar(); return; }
