@@ -175,7 +175,7 @@ async function api(ruta, o = {}) {
 const botonesAlarma = (a) => {
   const m = a.modoMc || (a.activa ? "fuera" : "off");
   return [["fuera", "Activar", "fuera de casa"], ["casa", "Activar", "dentro de casa"], ["off", "Desactivar", "pide código"]]
-    .map(([k, t, sub]) => `<button class="btn${m === k ? " g" : ""}" data-alarma="${k}" style="line-height:1.05">${m === k ? "✓ " : ""}${t}<small style="display:block;font-size:clamp(10px,1vw,13px);font-weight:600;opacity:.8;margin-top:3px">(${sub})</small></button>`).join("");
+    .map(([k, t, sub]) => `<button class="btn${m === k ? " g" : ""}" data-alarma="${k}" style="line-height:1.05;font-size:clamp(13px,1.3vw,19px);white-space:normal">${m === k ? "✓ " : ""}${t}<small style="display:block;font-size:clamp(10px,1vw,13px);font-weight:600;opacity:.8;margin-top:3px">(${sub})</small></button>`).join("");
 };
 // teclado para el código de la alarma (solo para desactivar)
 function pedirCodigo(titulo = "Código para desactivar la alarma") {
