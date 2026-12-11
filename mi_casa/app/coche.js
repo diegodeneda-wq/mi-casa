@@ -169,7 +169,7 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
       const varT = new Set(X.map((x) => Math.round(x[1]))).size >= 3 && usa.length >= 6;
       const vs = X.map((x) => x[2]), varV = usa.filter((v) => vTipo(v) != null).length >= 4 && Math.max(...vs) - Math.min(...vs) >= 1.5 && usa.length >= 6;
       let mejor = null;
-      for (let fr = 0; fr <= 0.02001; fr += 0.0025) // frío: como mucho +2 % por grado (calefacción), lo normal en eléctricos for (let ve = 0; ve <= 0.35001; ve += 0.025) for (let c = 0; c <= 2.001; c += 0.25) {
+      /* frío: como mucho +2 % por grado (calefacción) */ for (let fr = 0; fr <= 0.02001; fr += 0.0025) for (let ve = 0; ve <= 0.35001; ve += 0.025) for (let c = 0; c <= 2.001; c += 0.25) {
         const F = varT ? fr : 0.015, V = varV ? ve : 0.07, C = usa.length >= 6 ? c : 0.5;
         let num = 0, den = 0; X.forEach((x, i) => { const g = x[0] * (1 + F * x[1] + V * x[2]); num += W[i] * (Y[i] - C) * g; den += W[i] * g * g; });
         const a0 = den ? Math.max(0.15, num / den) : base; let err = 0;
