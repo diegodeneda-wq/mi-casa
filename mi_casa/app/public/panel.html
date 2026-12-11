@@ -122,6 +122,7 @@ body.llaman .aviso{display:flex}
 .izq .dia{font-size:clamp(13px,1.2vw,15px)} .izq .dia i{font-size:clamp(22px,2.4vw,32px);margin:4px 0} .izq .dia .ll{display:block}
 /* temas */
 #fx{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:0}
+#fx2{position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:30}
 .panel{position:relative;z-index:1}
 #temas{position:fixed;inset:0;z-index:70;background:rgba(0,0,0,.7);display:grid;place-items:center}
 #temas .tcaja{background:var(--bg);border:1px solid var(--line);border-radius:22px;padding:16px;width:min(1100px,94vw);max-height:90vh;overflow:auto}
@@ -136,7 +137,7 @@ body[data-tema="neon"] .acc,body[data-tema="neon"] .tiempo,body[data-tema="neon"
 </style>
 </head>
 <body>
-<canvas id="fx"></canvas>
+<canvas id="fx"></canvas><canvas id="fx2"></canvas>
 <div class="panel">
   <div class="izq">
   <div class="cam" id="cam">
@@ -182,11 +183,11 @@ function pedirCodigo(titulo = "Código para desactivar la alarma") {
   return new Promise((ok) => {
     const o = document.createElement("div");
     o.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.72);display:grid;place-items:center;font-family:inherit";
-    o.innerHTML = `<div style="background:#1b2530;color:#fff;border-radius:22px;padding:22px 22px 18px;width:min(330px,90vw);text-align:center;box-shadow:0 10px 40px #0008">
-      <div style="font-weight:700;font-size:17px;margin-bottom:12px">🛡️ ${titulo}</div>
-      <div data-puntos style="font-size:30px;letter-spacing:14px;height:40px;margin-bottom:12px">····</div>
-      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">
-        ${[1,2,3,4,5,6,7,8,9,"✕",0,"⌫"].map((k) => `<button data-k="${k}" style="height:64px;border-radius:16px;border:0;font-size:24px;font-weight:700;background:${k === "✕" ? "#3a2a2a" : "#2a3744"};color:#fff">${k}</button>`).join("")}
+    o.innerHTML = `<div style="background:#1b2530;color:#fff;border-radius:22px;padding:22px 22px 18px;width:min(560px,94vw);text-align:center;box-shadow:0 10px 40px #0008">
+      <div style="font-weight:800;font-size:22px;margin-bottom:12px">🛡️ ${titulo}</div>
+      <div data-puntos style="font-size:44px;letter-spacing:18px;height:56px;margin-bottom:16px">····</div>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:14px">
+        ${[1,2,3,4,5,6,7,8,9,"✕",0,"⌫"].map((k) => `<button data-k="${k}" style="height:clamp(78px,13vh,120px);border-radius:20px;border:0;font-size:clamp(30px,4.5vw,44px);font-weight:700;background:${k === "✕" ? "#3a2a2a" : "#2a3744"};color:#fff">${k}</button>`).join("")}
       </div></div>`;
     let c = "";
     const pinta = () => { o.querySelector("[data-puntos]").textContent = "●".repeat(c.length) + "·".repeat(Math.max(0, 4 - c.length)); };
@@ -403,6 +404,12 @@ const TEMAS = [
   { id: "grafito", nombre: "Grafito", desc: "Sobrio y limpio", v: { bg: "#16181b", surface: "#202327", surface2: "#2a2e33", line: "#33383e", muted: "#9aa1a9", ink: "#eef1f4" }, fondo: "#16181b" },
   { id: "navidad", nombre: "Navidad", desc: "Luces y nieve", v: { bg: "#0d1f17", surface: "rgba(20,40,30,.86)", surface2: "#21402f", line: "#5a2a2a", muted: "#b9c9b9", ink: "#fff7ea", sol: "#ffcf5a" },
     fondo: "radial-gradient(70% 50% at 50% 0%,rgba(200,40,40,.22),transparent 70%),linear-gradient(180deg,#0d1f17,#081510)", fx: "navidad" },
+  { id: "papanoel", nombre: "Papá Noel", desc: "Vuela en su trineo", v: { bg: "#0a1530", surface: "rgba(16,30,62,.78)", surface2: "#22386b", line: "#2f4a80", muted: "#b3c3e6", ink: "#f4f8ff", sol: "#ffcf5a" },
+    fondo: "radial-gradient(70% 60% at 85% 10%,rgba(255,250,210,.12),transparent 60%),linear-gradient(180deg,#0a1530,#142a55)", fx: "papanoel" },
+  { id: "arbol", nombre: "Árbol de Navidad", desc: "Enciende sus luces", v: { bg: "#120d1c", surface: "rgba(30,22,44,.76)", surface2: "#3a2b52", line: "#4a3766", muted: "#cdbfe0", ink: "#fff8f0", sol: "#ffcf5a" },
+    fondo: "radial-gradient(60% 60% at 85% 70%,rgba(255,200,120,.16),transparent 70%),linear-gradient(180deg,#120d1c,#1d1530)", fx: "arbol" },
+  { id: "pueblo", nombre: "Pueblo nevado", desc: "Ventanas y chimeneas", v: { bg: "#0d1626", surface: "rgba(20,32,52,.78)", surface2: "#2a3d5e", line: "#36507a", muted: "#b3c4dc", ink: "#f2f7ff" },
+    fondo: "linear-gradient(180deg,#0b1424,#1c2f4d 75%,#2c4568)", fx: "pueblo" },
   { id: "invierno", nombre: "Invierno", desc: "Nieve cayendo", v: { bg: "#0e1a2b", surface: "rgba(22,38,60,.84)", surface2: "#26415f", line: "#34557a", muted: "#a9c1d9", ink: "#f2f8ff" },
     fondo: "linear-gradient(180deg,#0e1a2b,#16304d 70%,#2a4a6b)", fx: "nieve" },
   { id: "primavera", nombre: "Primavera", desc: "Pétalos al viento", v: { bg: "#13241a", surface: "rgba(28,48,36,.84)", surface2: "#2c4a37", line: "#4f6b4a", muted: "#c1d6bf", ink: "#f6fff3" },
@@ -430,7 +437,7 @@ const VARS = { bg: "--bg", surface: "--surface", surface2: "--surface2", line: "
 const BASE = { bg: "#0F1C24", surface: "#1B2A34", surface2: "#24363F", line: "#2C3F49", muted: "#8FA3AB", ink: "#E8F1F2", sol: "#FFD65A" };
 function temaAuto() {
   const d = new Date(), m = d.getMonth() + 1, dia = d.getDate(), k = m * 100 + dia;
-  if (k >= 1201 || k <= 106) return "navidad";
+  if (k >= 1201 || k <= 106) return ["navidad", "papanoel", "arbol", "pueblo"][d.getDate() % 4];
   if (k >= 321 && k < 621) return "primavera";
   if (k >= 621 && k < 923) return "verano";
   if (k >= 923 && k < 1201) return "otono";
@@ -460,19 +467,79 @@ function elegirTema() {
   });
   document.body.appendChild(o);
 }
+/* ---- extras navideños animados ---- */
+const NAV = { trineo: null, proxTrineo: 4, luces: [], arbolOk: false, casas: null };
+function nieveBase(g, W, H) {
+  g.fillStyle = "rgba(255,255,255,.85)";
+  for (const p of fxP) { p.y += 1.1 * p.s; p.x += Math.sin(fxT + p.a) * 0.5; if (p.y > H + 10) { p.y = -10; p.x = Math.random() * W; }
+    g.beginPath(); g.arc(p.x, p.y, 1 + p.r * 2.6, 0, 6.28); g.fill(); }
+}
+function luna(g, W, H) {
+  const x = W * 0.86, y = H * 0.16, r = Math.min(W, H) * 0.06;
+  const gr = g.createRadialGradient(x, y, r * 0.6, x, y, r * 3); gr.addColorStop(0, "rgba(255,250,220,.25)"); gr.addColorStop(1, "rgba(255,250,220,0)");
+  g.fillStyle = gr; g.beginPath(); g.arc(x, y, r * 3, 0, 6.28); g.fill();
+  g.fillStyle = "#fdf6d8"; g.beginPath(); g.arc(x, y, r, 0, 6.28); g.fill();
+}
+// Papá Noel en su trineo cruzando la pantalla (por ENCIMA de todo, sin tapar los toques)
+function trineo(g2, W, H) {
+  g2.clearRect(0, 0, W, H);
+  if (!NAV.trineo) { NAV.proxTrineo -= 0.033; if (NAV.proxTrineo <= 0) NAV.trineo = { x: -360, y: H * (0.12 + Math.random() * 0.45), v: 3.2 + Math.random() * 1.5, chispas: [] }; return; }
+  const t = NAV.trineo; t.x += t.v; const y = t.y + Math.sin(t.x / 60) * 18;
+  t.chispas.push({ x: t.x - 10, y: y + 18, a: 1 });
+  for (const c of t.chispas) { c.a -= 0.025; c.y += 0.3; g2.fillStyle = `rgba(255,230,140,${Math.max(0, c.a)})`; g2.beginPath(); g2.arc(c.x, c.y, 1.5 + c.a * 2, 0, 6.28); g2.fill(); }
+  t.chispas = t.chispas.filter((c) => c.a > 0);
+  const s = Math.max(30, Math.min(W, H) * 0.06); g2.font = `${s}px "Apple Color Emoji","Noto Color Emoji","Segoe UI Emoji",sans-serif`; g2.textBaseline = "middle";
+  for (let i = 0; i < 3; i++) { const rx = t.x + 90 + i * s * 1.05, ry = y - 6 + Math.sin(fxT * 8 + i) * 4; g2.save(); g2.translate(rx + s, ry); g2.scale(-1, 1); g2.fillText("🦌", 0, 0); g2.restore(); } // mirando hacia delante
+  g2.strokeStyle = "rgba(200,160,90,.8)"; g2.lineWidth = 1.5; g2.beginPath(); g2.moveTo(t.x + s * 0.9, y + 4); g2.lineTo(t.x + 90 + s * 0.3, y + 2); g2.stroke();
+  g2.fillText("🛷", t.x, y + s * 0.25); g2.fillText("🎅", t.x + s * 0.12, y - s * 0.35);
+  if (t.x > W + 60) { NAV.trineo = null; NAV.proxTrineo = 25 + Math.random() * 20; }
+}
+// árbol de Navidad que va encendiendo sus luces
+function arbol(g, W, H) {
+  const bx = W * 0.83, base = H * 0.97, alto = H * 0.62, ancho = alto * 0.62;
+  g.fillStyle = "#4a2b14"; g.fillRect(bx - ancho * 0.06, base - alto * 0.08, ancho * 0.12, alto * 0.08);
+  for (let k = 0; k < 4; k++) { const top = base - alto * (0.08 + k * 0.22) - alto * 0.3, bot = base - alto * (0.08 + k * 0.2), w = ancho * (1 - k * 0.22) / 2;
+    const gr = g.createLinearGradient(bx - w, 0, bx + w, 0); gr.addColorStop(0, "#0f4a26"); gr.addColorStop(0.5, "#1c7a3e"); gr.addColorStop(1, "#0f4a26");
+    g.fillStyle = gr; g.beginPath(); g.moveTo(bx, top); g.lineTo(bx + w, bot); g.lineTo(bx - w, bot); g.closePath(); g.fill(); }
+  if (!NAV.arbolOk) { NAV.luces = []; for (let i = 0; i < 46; i++) { const f = Math.random(), yy = base - alto * 0.12 - f * alto * 0.78, ww = (ancho / 2) * (1 - f * 0.95) * (0.2 + Math.random() * 0.75);
+      NAV.luces.push({ x: bx + (Math.random() < 0.5 ? -ww : ww), y: yy, c: ["#ff4d4d", "#ffd65a", "#4dff88", "#4dc3ff", "#ff7ad9", "#ffffff"][i % 6], d: i * 0.25 }); }
+    NAV.luces.sort((a, b) => b.y - a.y); NAV.luces.forEach((l, i) => (l.d = i * 0.22)); NAV.arbolOk = true; NAV.t0 = fxT; }
+  const tt = fxT - NAV.t0, ciclo = NAV.luces.length * 0.22 + 14, fase = tt % ciclo;
+  for (const l of NAV.luces) { const on = fase > l.d && (fase < ciclo - 2) && (fase < NAV.luces.length * 0.22 + 2 || Math.sin(fxT * 3 + l.d * 7) > -0.2);
+    g.globalAlpha = on ? 1 : 0.18; g.fillStyle = l.c; g.shadowColor = l.c; g.shadowBlur = on ? 12 : 0; g.beginPath(); g.arc(l.x, l.y, 3.2, 0, 6.28); g.fill(); }
+  g.globalAlpha = 1; g.shadowBlur = 0;
+  const sy = base - alto * 1.0, brillo = 0.6 + 0.4 * Math.sin(fxT * 2.5); g.fillStyle = "#ffd65a"; g.shadowColor = "#ffd65a"; g.shadowBlur = 20 * brillo;
+  g.beginPath(); for (let i = 0; i < 10; i++) { const r = i % 2 ? 9 : 22, a = -Math.PI / 2 + i * Math.PI / 5; g.lineTo(bx + Math.cos(a) * r, sy + Math.sin(a) * r); } g.closePath(); g.fill(); g.shadowBlur = 0;
+  g.font = `${alto * 0.09}px "Apple Color Emoji","Noto Color Emoji",sans-serif`; g.textBaseline = "bottom"; g.fillText("🎁", bx - ancho * 0.45, base); g.fillText("🎁", bx + ancho * 0.22, base);
+}
+// pueblo nevado con ventanas que se encienden y humo de chimeneas
+function pueblo(g, W, H) {
+  if (!NAV.casas || NAV.casas.W !== W) { NAV.casas = { W, l: [] }; let x = 0; while (x < W) { const w = 70 + Math.random() * 90, h = 60 + Math.random() * 80; NAV.casas.l.push({ x, w, h, v: Array.from({ length: 2 + (w > 110 ? 1 : 0) }, () => ({ on: Math.random() < 0.6, t: Math.random() * 20 })) }); x += w + 6; } }
+  const suelo = H * 0.97;
+  g.fillStyle = "#e8f0f8"; g.fillRect(0, suelo, W, H - suelo);
+  for (const c of NAV.casas.l) { const top = suelo - c.h;
+    g.fillStyle = "#1a2433"; g.fillRect(c.x, top, c.w, c.h);
+    g.fillStyle = "#f3f7fb"; g.beginPath(); g.moveTo(c.x - 6, top + 2); g.lineTo(c.x + c.w / 2, top - c.h * 0.45); g.lineTo(c.x + c.w + 6, top + 2); g.closePath(); g.fill();
+    c.v.forEach((v, i) => { v.t -= 0.033; if (v.t < 0) { v.on = !v.on; v.t = 6 + Math.random() * 18; }
+      g.fillStyle = v.on ? "#ffd27a" : "#2b3646"; if (v.on) { g.shadowColor = "#ffcc66"; g.shadowBlur = 10; }
+      g.fillRect(c.x + 12 + i * ((c.w - 24) / c.v.length), top + c.h * 0.35, 16, 18); g.shadowBlur = 0; });
+    const hx = c.x + c.w * 0.75, hy = top - c.h * 0.2; g.fillStyle = "#1a2433"; g.fillRect(hx, hy, 10, 18);
+    for (let k = 0; k < 5; k++) { const f = ((fxT * 0.25 + k * 0.2 + c.x * 0.001) % 1); g.fillStyle = `rgba(220,225,235,${0.35 * (1 - f)})`; g.beginPath(); g.arc(hx + 5 + Math.sin(f * 6 + c.x) * 8 * f, hy - f * 70, 5 + f * 10, 0, 6.28); g.fill(); } }
+}
 /* efectos animados ligeros en un lienzo detrás de todo (30 fotogramas/s, se para de noche) */
 let fxTipo = null, fxP = [], fxT = 0, fxRaf = 0;
 function efecto(tipo) {
-  fxTipo = tipo; fxP = []; const c = document.getElementById("fx"); if (!c) return;
-  c.width = innerWidth; c.height = innerHeight; c.getContext("2d").clearRect(0, 0, c.width, c.height);
+  fxTipo = tipo; fxP = []; NAV.arbolOk = false; NAV.trineo = null; NAV.proxTrineo = 4; const c = document.getElementById("fx"), c2 = document.getElementById("fx2"); if (!c) return;
+  c.width = c2.width = innerWidth; c.height = c2.height = innerHeight; c.getContext("2d").clearRect(0, 0, c.width, c.height); c2.getContext("2d").clearRect(0, 0, c2.width, c2.height);
   cancelAnimationFrame(fxRaf); if (!tipo) return;
-  const W = c.width, H = c.height, R = Math.random, N = { nieve: 70, navidad: 55, petalos: 26, hojas: 22, bokeh: 18, estrellas: 120, burbujas: 30, lluvia: 90, luciernagas: 26, chispas: 40, brillos: 30, neon: 0, aurora: 0 }[tipo] ?? 0;
+  const W = c.width, H = c.height, R = Math.random, N = { nieve: 70, navidad: 55, petalos: 26, hojas: 22, bokeh: 18, estrellas: 120, burbujas: 30, lluvia: 90, luciernagas: 26, chispas: 40, brillos: 30, neon: 0, aurora: 0, papanoel: 60, arbol: 45, pueblo: 60 }[tipo] ?? 0;
   for (let i = 0; i < N; i++) fxP.push({ x: R() * W, y: R() * H, r: R(), a: R() * 6.28, s: 0.4 + R() });
   let ult = 0;
   const paso = (t) => {
     fxRaf = requestAnimationFrame(paso);
     if (t - ult < 33 || document.hidden || (document.getElementById("noche")?.style.opacity > 0.3)) return; ult = t; fxT += 0.033;
     dibuja(c.getContext("2d"), W, H);
+    if (["papanoel", "navidad", "pueblo"].includes(fxTipo)) trineo(c2.getContext("2d"), W, H);
   };
   fxRaf = requestAnimationFrame(paso);
 }
@@ -527,6 +594,9 @@ function dibuja(g, W, H) {
       for (let x = 0; x <= W; x += 24) g.lineTo(x, H * (0.28 + b * 0.09) + Math.sin(x / 180 + T * 0.4 + b * 2) * 50 + Math.sin(x / 70 + T * 0.7 + b) * 14);
       g.lineTo(W, H); g.closePath(); const gr = g.createLinearGradient(0, H * 0.15, 0, H * 0.8);
       gr.addColorStop(0, cols[b] + "0)"); gr.addColorStop(0.3, cols[b] + "0.12)"); gr.addColorStop(1, cols[b] + "0)"); g.fillStyle = gr; g.fill(); }
+  } else if (fxTipo === "papanoel") { luna(g, W, H); nieveBase(g, W, H);
+  } else if (fxTipo === "arbol") { arbol(g, W, H); nieveBase(g, W, H);
+  } else if (fxTipo === "pueblo") { luna(g, W, H); pueblo(g, W, H); nieveBase(g, W, H);
   } else if (fxTipo === "neon") {
     const h = (T * 20) % 360; document.documentElement.style.setProperty("--line", `hsl(${(h + 280) % 360} 80% 55%)`);
   }

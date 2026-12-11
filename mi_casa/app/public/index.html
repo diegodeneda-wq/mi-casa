@@ -276,11 +276,11 @@ function pedirCodigo(titulo = "Código para desactivar la alarma") {
   return new Promise((ok) => {
     const o = document.createElement("div");
     o.style.cssText = "position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.72);display:grid;place-items:center;font-family:inherit";
-    o.innerHTML = `<div style="background:#1b2530;color:#fff;border-radius:22px;padding:22px 22px 18px;width:min(330px,90vw);text-align:center;box-shadow:0 10px 40px #0008">
-      <div style="font-weight:700;font-size:17px;margin-bottom:12px">🛡️ ${titulo}</div>
-      <div data-puntos style="font-size:30px;letter-spacing:14px;height:40px;margin-bottom:12px">····</div>
+    o.innerHTML = `<div style="background:#1b2530;color:#fff;border-radius:22px;padding:22px 22px 18px;width:min(420px,94vw);text-align:center;box-shadow:0 10px 40px #0008">
+      <div style="font-weight:800;font-size:20px;margin-bottom:12px">🛡️ ${titulo}</div>
+      <div data-puntos style="font-size:40px;letter-spacing:16px;height:52px;margin-bottom:14px">····</div>
       <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">
-        ${[1,2,3,4,5,6,7,8,9,"✕",0,"⌫"].map((k) => `<button data-k="${k}" style="height:64px;border-radius:16px;border:0;font-size:24px;font-weight:700;background:${k === "✕" ? "#3a2a2a" : "#2a3744"};color:#fff">${k}</button>`).join("")}
+        ${[1,2,3,4,5,6,7,8,9,"✕",0,"⌫"].map((k) => `<button data-k="${k}" style="height:clamp(72px,10vh,96px);border-radius:20px;border:0;font-size:34px;font-weight:700;background:${k === "✕" ? "#3a2a2a" : "#2a3744"};color:#fff">${k}</button>`).join("")}
       </div></div>`;
     let c = "";
     const pinta = () => { o.querySelector("[data-puntos]").textContent = "●".repeat(c.length) + "·".repeat(Math.max(0, 4 - c.length)); };
