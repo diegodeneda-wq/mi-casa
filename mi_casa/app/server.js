@@ -427,8 +427,42 @@ async function leerEstado(d) {
     else if (d.marca === "ring") s = ringEstado(d);
     else if (d.marca === "ha") s = await estufaEstado(d);
     else s = { online: false };
-    estados.set(d.id, { ...s, t: Date.now() }); return s;
-  } catch (e) { const s = { online: false, error: e.message }; estados.set(d.id, { ...s, t: Date.now() }); return s; }
+    estados.set(d.id, { ...s, t: Date.now() });
+    if (d.marca === "shelly" && d.conexion !== "nube") { shellyFallos[d.id] = 0; shellyApuntarMac(d); }
+    return s;
+  } catch (e) {
+    const s = { online: false, error: e.message }; estados.set(d.id, { ...s, t: Date.now() });
+    if (d.marca === "shelly" && d.conexion !== "nube" && (shellyFallos[d.id] = (shellyFallos[d.id] || 0) + 1) === 3) shellyRebuscar(d).catch(() => {});
+    return s;
+  }
+}
+// Shelly locales: se apunta su MAC; si el router le cambia la IP (p. ej. tras un corte de luz), la busca sola por la red
+const shellyFallos = {}, shellyBuscando = new Set();
+(function macsConocidas() { // 12-12-2026: tras bajar el general cambiaron de IP
+  let c = false;
+  for (const d of dispositivos) {
+    if (d.marca !== "shelly" || d.conexion === "nube") continue;
+    if (d.ip === "192.168.68.50" && !d.mac) { d.mac = "48f6eed34d6c"; d.ip = "192.168.68.51"; c = true; }
+    if (d.ip === "192.168.68.56" && !d.mac) { d.mac = "d885ac1f45c0"; d.ip = "192.168.68.54"; c = true; }
+  }
+  if (c) { save("dispositivos.json", dispositivos); log("Shelly: IPs del portal y las bombas actualizadas"); }
+})();
+async function shellyApuntarMac(d) {
+  if (d.mac) return;
+  try { const j = await getJson(`http://${d.ip}/shelly`, {}, 3000); if (j.mac) { d.mac = String(j.mac).toLowerCase(); save("dispositivos.json", dispositivos); } } catch {}
+}
+async function shellyRebuscar(d) {
+  if (!d.mac || shellyBuscando.has(d.id)) return; shellyBuscando.add(d.id);
+  try {
+    const [a, b, c3] = d.ip.split("."), base = Number(c3) & ~3;
+    const ips = [0, 1, 2, 3].flatMap((k) => Array.from({ length: 254 }, (_, i) => `${a}.${b}.${base + k}.${i + 1}`));
+    for (let i = 0; i < ips.length; i += 64) {
+      const lote = await Promise.all(ips.slice(i, i + 64).map((ip) => getJson(`http://${ip}/shelly`, {}, 1500).then((j) => (String(j.mac || "").toLowerCase() === d.mac ? ip : null)).catch(() => null)));
+      const ip = lote.find(Boolean);
+      if (ip) { log(`Shelly ${d.nombre}: cambió de IP ${d.ip} → ${ip}`); shellyGen.delete(d.ip); d.ip = ip; save("dispositivos.json", dispositivos); shellyFallos[d.id] = 0; return; }
+    }
+    log(`Shelly ${d.nombre}: no lo encuentro en la red`);
+  } finally { shellyBuscando.delete(d.id); }
 }
 async function refrescarTodo() {
   await Promise.all(dispositivos.filter((d) => d.marca !== "shelly" || d.conexion !== "nube").map(leerEstado));
