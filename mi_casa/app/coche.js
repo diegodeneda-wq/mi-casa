@@ -236,7 +236,7 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
   /* ---------- destinos: dónde están y cuántos km por carretera ---------- */
   const UA = { "User-Agent": "MiCasa/1.0 (app domestica personal)", "Accept-Language": "es" };
   async function geocodificar(q) {
-    const r = await fetchT(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=es&q=${encodeURIComponent(q)}`, { headers: UA }, 10000);
+    const r = await fetchT(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=es,pt&q=${encodeURIComponent(q)}`, { headers: UA }, 10000);
     const j = await r.json(); if (!j[0]) throw new Error(`No encuentro "${q}"`);
     return { lat: +j[0].lat, lon: +j[0].lon };
   }
@@ -301,6 +301,69 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
           cerrado: por(`lock.${b}_lock`) ? por(`lock.${b}_lock`).state === "locked" : null };
       }).sort((a, b) => (b.electrico ? 1 : 0) - (a.electrico ? 1 : 0)));
     } catch (e) { res.status(502).json({ error: e.message }); }
+  });
+  /* ---------- PREGUNTAR: "¿me llega para ir a Lugo?" ---------- */
+  const sinTildes = (x) => x.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  function entender(texto) {
+    let t = " " + String(texto || "").replace(/[¿?¡!.,;:"]/g, " ").replace(/\s+/g, " ").trim() + " ";
+    const st = sinTildes(t);
+    const soloIda = /solo (la )?ida|sin volver|solo ir|y me quedo|y quedarme|no vuelvo/.test(st);
+    // ¿es uno de mis destinos guardados?
+    let conocido = null;
+    for (const d of destinos) { const n = sinTildes(d.nombre); if (n.length >= 3 && new RegExp(`\\b${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(st)) { if (!conocido || n.length > sinTildes(conocido.nombre).length) conocido = d; } }
+    // si no, lo que va detrás del último "a / al / hasta / para"
+    let sitio = null;
+    const m = [...t.matchAll(/\s(?:a|al|hasta|para)\s+(?=\S)/gi)];
+    for (let i = m.length - 1; i >= 0; i--) {
+      let r = t.slice(m[i].index + m[i][0].length);
+      r = r.replace(/\s(y|e)\s+(volver|vuelta|regresar|venir)\b.*$/i, " ").replace(/\s(ida y vuelta|ida|solo ida|sin volver|y me quedo.*|y quedarme.*|hoy|mañana|esta tarde|esta noche|ahora|con (el|la) (coche|furgo|furgoneta|citan|ecitan).*)\s*$/i, " ").trim();
+      if (r && !/^(ir|volver|llegar|la|el|los|las|mi|me|que|casa)$/i.test(r) && !/^(ir|llegar|volver)\b/i.test(r)) { sitio = r; break; }
+      if (/^(ir|llegar|volver)\s/i.test(r)) { /* "para ir a X": el siguiente "a" ya lo coge */ }
+    }
+    if (!sitio) { // "¿me da para Lugo?" o solo "Lugo"
+      const limpio = t.replace(/\b(me|te|da|llega|llegaria|llegara|alcanza|chega|para|ir|voy|a|al|hasta|con|la|el|bateria|coche|furgo|furgoneta|y|volver|vuelta|ida|puedo|podria|tengo|suficiente|hay|hoy|mañana)\b/gi, " ").replace(/\s+/g, " ").trim();
+      if (limpio.length >= 3) sitio = limpio;
+    }
+    return { conocido, sitio, soloIda };
+  }
+  app.post("/api/coche/pregunta", async (req, res) => {
+    const texto = String(req.body?.texto || "").slice(0, 200);
+    const { conocido, sitio, soloIda } = entender(texto);
+    if (!conocido && !sitio) return res.json({ ok: false, texto: "No he entendido a dónde quieres ir. Prueba así: «¿Me llega para ir a Lugo?»" });
+    const soc = ahora?.soc;
+    if (soc == null) return res.json({ ok: false, texto: "Ahora mismo no me llega el dato de la batería del coche. Prueba dentro de un par de minutos." });
+    try {
+      let dest, nombre;
+      if (conocido && conocido.lat != null) { dest = conocido; nombre = conocido.nombre; }
+      else { dest = await geocodificar(sitio); nombre = sitio.replace(/\b\w/g, (c) => c.toUpperCase()); }
+      const desde = ahora?.lat != null ? { lat: ahora.lat, lon: ahora.lon } : casa();
+      const enCasa = distKm(desde, casa()) < 1.5;
+      const m = modelo(); let temp = null; try { temp = await temperatura(); } catch {}
+      const i = await ruta(desde, dest);
+      const v = soloIda ? null : await ruta(dest, casa());
+      const vel = (r) => (r.min ? r.km / (r.min / 60) : null);
+      const fI = conocido && enCasa ? ajusteSentido(conocido, m, "ida").f : 1, fV = conocido ? ajusteSentido(conocido, m, "vuelta").f : 1;
+      const ida = pctPara(i.km, temp, m, vel(i)) * fI, vuelta = v ? pctPara(v.km, temp, m, vel(v)) * fV : 0;
+      const llegas = Math.floor(soc - ida), vuelves = v ? Math.floor(soc - ida - vuelta) : null;
+      const h = (min) => (min >= 60 ? `${Math.floor(min / 60)} h ${min % 60 ? (min % 60) + " min" : ""}`.trim() : `${min} min`);
+      let veredicto, frase;
+      if (soloIda) {
+        veredicto = llegas >= 15 ? "ok" : llegas >= 5 ? "justo" : "carga_antes";
+        frase = veredicto === "ok" ? `Sí, te llega. Llegas a ${nombre} con un ${llegas} %.` : veredicto === "justo" ? `Llegas muy justo a ${nombre}, con un ${Math.max(0, llegas)} %. Yo cargaría algo antes.` : `No te llega: necesitas un ${Math.ceil(ida)} % y tienes un ${Math.round(soc)} %. Carga antes de salir.`;
+      } else {
+        veredicto = vuelves >= 15 ? "ok" : vuelves >= 5 ? "justo" : llegas >= 10 ? "carga_alli" : "carga_antes";
+        frase = { ok: `Sí, vas y vuelves sin problema. Llegas a ${nombre} con un ${llegas} % y vuelves a casa con un ${vuelves} %.`,
+          justo: `Te llega, pero justo: vuelves a casa con un ${Math.max(0, vuelves)} %. Si puedes, carga un poco allí o antes de salir.`,
+          carga_alli: `Para ir sí: llegas a ${nombre} con un ${llegas} %. Pero para volver no te llega, tendrás que cargar allí.`,
+          carga_antes: `No te llega ni para ir y volver ni con margen para llegar: necesitas un ${Math.ceil(ida + vuelta)} % y tienes un ${Math.round(soc)} %. Carga antes de salir.` }[veredicto];
+      }
+      const lejos = i.km > 3 && !enCasa ? " (salgo de donde está aparcado el coche ahora)" : "";
+      const detalle = `${i.km} km${v ? ` ida y ${v.km} km vuelta` : ""} · ${h(i.min)} de ida${lejos} · ${temp != null ? Math.round(temp) + "° fuera" : ""}`.replace(/ · $/, "");
+      const aviso = m.fiable ? "" : "Es una estimación: aún tengo pocos viajes tuyos y se irá afinando.";
+      res.json({ ok: true, destino: nombre, veredicto, texto: frase, detalle, aviso, soc: Math.round(soc), ida: Math.ceil(ida), vuelta: v ? Math.ceil(vuelta) : null, llegas, vuelves, kmIda: i.km, kmVuelta: v?.km ?? null, minIda: i.min, conocido: !!conocido });
+    } catch (e) {
+      res.json({ ok: false, texto: /No encuentro/.test(e.message) ? `No encuentro «${sitio}». Prueba con el nombre del pueblo o la ciudad.` : "No he podido calcular la ruta ahora mismo. Prueba otra vez en un momento." });
+    }
   });
   app.post("/api/coche/destinos", async (req, res) => {
     const nombre = String(req.body?.nombre || "").trim().slice(0, 40), buscar = String(req.body?.buscar || req.body?.nombre || "").trim().slice(0, 120);

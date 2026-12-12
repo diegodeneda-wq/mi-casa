@@ -153,6 +153,14 @@ nav.tabs .num{position:absolute;top:5px;left:calc(50% + 6px);background:var(--co
 .dest{width:100%;border-collapse:collapse;font-size:14px}.dest th{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:700;text-align:right;padding:6px 4px}
 .dest th:first-child,.dest td:first-child{text-align:left}.dest td{padding:9px 4px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
 .dest td.n b{display:block}.dest td.n small{color:var(--muted);font-size:12px}
+.preg{display:flex;align-items:center;gap:10px;width:100%;margin-top:8px;padding:12px 14px;font:inherit;font-weight:700;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:16px;cursor:pointer;text-align:left}
+.chat{display:flex;flex-direction:column;gap:8px;margin:10px 0 12px;max-height:46vh;overflow:auto}
+.burb{max-width:86%;padding:10px 13px;border-radius:16px;font-size:15px;line-height:1.4}
+.burb.yo{align-self:flex-end;background:rgba(47,224,183,.18);border-bottom-right-radius:5px}
+.burb.mc{align-self:flex-start;background:var(--surface);border:1px solid var(--line);border-bottom-left-radius:5px}
+.burb small{display:block;color:var(--muted);font-size:12.5px;margin-top:5px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.chips button{padding:6px 11px;border-radius:99px;border:1px solid var(--line);background:transparent;color:inherit;font:inherit;font-size:13.5px;cursor:pointer}
+.mic.on{background:#d8603f!important;color:#fff}
 .ver{font-size:12.5px;font-weight:700;padding:3px 8px;border-radius:99px;display:inline-block}
 .ver.ok{background:rgba(47,224,183,.18);color:#13b48f}.ver.justo{background:rgba(255,214,90,.25);color:#a07800}.ver.carga_alli,.ver.carga_antes{background:rgba(244,135,106,.2);color:#d8603f}
 .kv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.kv div{background:var(--surface2,rgba(127,127,127,.12));border-radius:14px;padding:10px;text-align:center}.kv b{display:block;font-size:19px;font-family:var(--display)}.kv small{color:var(--muted);font-size:12px}
@@ -508,7 +516,8 @@ function tarjetaCoche() {
   const a = c.ahora || {}, soc = a.soc;
   const sub = [a.rango != null ? `${Math.round(a.rango)} km` : null, a.cargando ? "⚡ cargando" : null, a.cerrado === false ? "🔓 abierto" : null].filter(Boolean).join(" · ");
   return `<h3 class="sec">Coche</h3><button class="coche" data-coche><span style="font-size:30px">🚐</span><span class="gr"><b>${soc != null ? Math.round(soc) + " %" : "—"}</b> <small style="display:inline">${esc(sub)}</small>
-    <div class="barra"><i class="${soc != null && soc < 25 ? "baja" : ""}" style="width:${Math.max(0, Math.min(100, soc || 0))}%"></i></div></span><span style="color:var(--muted)">›</span></button>`;
+    <div class="barra"><i class="${soc != null && soc < 25 ? "baja" : ""}" style="width:${Math.max(0, Math.min(100, soc || 0))}%"></i></div></span><span style="color:var(--muted)">›</span></button>
+    <button class="preg" data-pregunta><span style="font-size:22px">💬</span><span style="flex:1">¿Me llega la batería para ir a…?</span><span style="color:var(--muted)">›</span></button>`;
 }
 const VER = { ok: "✅ Vas y vuelves", justo: "⚠️ Justo", carga_alli: "🔌 Carga allí", carga_antes: "🔌 Carga antes" };
 const hora = (t) => new Date(t).toLocaleString("es-ES", { weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -534,6 +543,7 @@ function hojaCoche(refresco) {
   const html = `<div data-hojacoche></div><h2>🚐 eCitan</h2>
     <div class="kv"><div><b>${a.soc != null ? Math.round(a.soc) + " %" : "—"}</b><small>batería</small></div><div><b>${a.rango != null ? Math.round(a.rango) + " km" : "—"}</b><small>autonomía</small></div><div><b>${a.cargando ? "⚡ Sí" : "No"}</b><small>cargando${a.finCarga ? " · " + esc(a.finCarga) : ""}</small></div></div>
     <p class="note">${a.cerrado === false ? "🔓 El coche está abierto · " : a.cerrado ? "🔒 Cerrado · " : ""}${a.odo != null ? `${Math.round(a.odo).toLocaleString("es-ES")} km totales · ` : ""}hoy ${c.temp != null ? Math.round(c.temp) + "°" : ""}${c.error ? ` · ⚠️ ${esc(c.error)}` : ""}</p>
+    <button class="preg" data-pregunta><span style="font-size:22px">💬</span><span style="flex:1">¿Me llega para ir a…? Pregúntame</span><span style="color:var(--muted)">›</span></button>
     <h3 class="sec" style="margin-top:14px">Mis destinos <small style="text-transform:none;letter-spacing:0;font-weight:500">con ${c.temp != null ? Math.round(c.temp) + "°" : "la temperatura de hoy"}</small></h3>
     <table class="dest"><tr><th>Destino</th><th>Ida</th><th>Vuelta</th><th>Total</th></tr>${filas}</table>
     <div class="inl"><input id="dnuevo" placeholder="Añadir sitio (p. ej. Ortigueira)"><button class="btn" data-destadd>Añadir</button></div>
@@ -549,6 +559,41 @@ function hojaCoche(refresco) {
     <div class="inl"><input id="cprecio" inputmode="decimal" placeholder="Precio del kWh en casa (€)" value="${c.ajustes?.precioKWh ?? ""}"><input id="cbat" inputmode="decimal" placeholder="Batería útil (kWh)" value="${c.ajustes?.bateriaKWh ?? ""}"><button class="btn" data-cocheaj>Guardar</button></div>
     <p class="note">La batería útil del eCitan es de unos 44 kWh (aproximado). Con el precio del kWh te digo cuánto cuesta cada carga.</p>`;
   if (refresco) { const sc = $("#sheet").scrollTop; $("#sheet").innerHTML = `<div class="asa"></div>` + html; $("#sheet").scrollTop = sc; } else abrir(html);
+}
+
+/* ---------- PREGUNTAR AL COCHE ---------- */
+const CHAT = [];
+function hojaPregunta() {
+  const dests = (S.coche?.destinos || []).filter((d) => d.listo).map((d) => d.nombre);
+  const sugeridos = [...new Set([...dests, "Lugo", "Santiago"])].slice(0, 8);
+  const hayMic = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  const burbujas = CHAT.length ? CHAT.map((m) => `<div class="burb ${m.yo ? "yo" : "mc"}">${m.yo ? esc(m.t) : `${m.ver ? `<span class="ver ${m.ver}">${VER[m.ver]}</span><br>` : ""}${esc(m.t)}${m.det ? `<small>${esc(m.det)}</small>` : ""}${m.av ? `<small>${esc(m.av)}</small>` : ""}`}</div>`).join("")
+    : `<div class="burb mc">Dime a dónde quieres ir y te digo si te llega la batería${S.coche?.ahora?.soc != null ? ` (ahora tienes un ${Math.round(S.coche.ahora.soc)} %)` : ""}. Por ejemplo: «¿Me llega para ir a Lugo?»</div>`;
+  abrir(`<h2>💬 ¿Me llega?</h2><div class="chat" id="chat">${burbujas}</div>
+    <div class="chips">${sugeridos.map((n) => `<button data-pregrapida="${esc(n)}">${esc(n)}</button>`).join("")}</div>
+    <div class="inl"><input id="pregtxt" placeholder="¿Me llega para ir a…?" enterkeyhint="send" autocomplete="off">${hayMic ? `<button class="btn ghost mic" data-pregmic title="Hablar">🎤</button>` : ""}<button class="btn" data-pregenviar>Preguntar</button></div>
+    <p class="note">Calcula ida y vuelta a casa. Si solo vas a ir, dilo: «…solo ida». ${hayMic ? "" : "Para hablar, usa el micrófono del teclado."}</p>`);
+  const c = $("#chat"); if (c) c.scrollTop = c.scrollHeight;
+  const i = $("#pregtxt"); i?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); preguntar(i.value); } });
+}
+function decir(t) { try { if (!window.speechSynthesis) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = "es-ES"; const v = speechSynthesis.getVoices().find((x) => /^es(-|_)ES/i.test(x.lang)); if (v) u.voice = v; speechSynthesis.speak(u); } catch {} }
+async function preguntar(texto) {
+  texto = String(texto || "").trim(); if (!texto) return;
+  CHAT.push({ yo: true, t: texto }); CHAT.push({ t: "Calculando…" }); hojaPregunta();
+  const r = await api("/api/coche/pregunta", { method: "POST", body: { texto } }).catch(() => ({ ok: false, texto: "No he podido preguntar ahora mismo. ¿Tienes conexión con casa?" }));
+  CHAT.pop(); CHAT.push({ t: r.texto, ver: r.ok ? r.veredicto : null, det: r.detalle, av: r.aviso }); if (CHAT.length > 30) CHAT.splice(0, CHAT.length - 30);
+  hojaPregunta(); decir(r.texto);
+}
+let RECO = null;
+function escuchar(btn) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return;
+  if (RECO) { RECO.stop(); return; }
+  RECO = new SR(); RECO.lang = "es-ES"; RECO.interimResults = false; RECO.maxAlternatives = 1;
+  btn.classList.add("on");
+  RECO.onresult = (e) => { const t = e.results[0][0].transcript; RECO = null; preguntar(t); };
+  RECO.onerror = () => { toast("No te he oído. Prueba otra vez o escríbelo"); };
+  RECO.onend = () => { btn.classList.remove("on"); RECO = null; };
+  try { RECO.start(); } catch { RECO = null; btn.classList.remove("on"); }
 }
 
 function abrir(html) { $("#sheet").innerHTML = `<div class="asa"></div>` + html; $("#scrim").classList.add("open"); }
@@ -740,6 +785,10 @@ document.addEventListener("click", async (ev) => {
   if (ds.saco) { let f = ds.saco === "otro" ? parseFloat(($("#sacoOtro").value || "").replace(",", ".")) : Number(ds.saco); if (!(f > 0)) { toast("Pon la cantidad en sacos"); return; } t.disabled = true; await api("/api/consumos/saco", { method: "POST", body: { fraccion: f } }).then(() => toast("Apuntado 🪵")).catch((e) => toast("No pude: " + e.message)); S.consumosT = 0; await refrescar(); return; }
   if (ds.sacodel) { if (!confirm("¿Quitar esta carga de pellets?")) return; await api(`/api/consumos/saco/${ds.sacodel}`, { method: "DELETE" }); S.consumosT = 0; await refrescar(); return; }
   if (ds.precios !== undefined) { await api("/api/consumos/ajustes", { method: "POST", body: { precioSaco: $("#pSaco").value, kgSaco: $("#pKg").value, precioKWh: $("#pKWh").value, precioGasolina: $("#pGas").value } }); toast("Precios guardados"); S.consumosT = 0; await refrescar(); return; }
+  if (ds.pregunta !== undefined) { hojaPregunta(); setTimeout(() => $("#pregtxt")?.focus(), 300); return; }
+  if (ds.pregrapida) { preguntar(`¿Me llega para ir a ${ds.pregrapida}?`); return; }
+  if (ds.pregenviar !== undefined) { preguntar($("#pregtxt")?.value); return; }
+  if (ds.pregmic !== undefined) { escuchar(t); return; }
   if (ds.coche !== undefined) { hojaCoche(); return; }
   if (ds.cochebuscar !== undefined) { t.disabled = true; const r = await api("/api/coche/buscar", { method: "POST", body: {} }).catch((e) => ({ error: e.message })); toast(r.ok ? "¡Coche encontrado!" : "Aún no lo encuentro. ¿Has terminado de conectar MercedesME 2020?", 4000); S.cocheT = 0; await refrescar(); setTimeout(() => hojaCoche(), 1500); return; }
   if (ds.destadd !== undefined) { const n = $("#dnuevo").value.trim(); if (!n) return; t.disabled = true; toast("Calculando la distancia…"); const r = await api("/api/coche/destinos", { method: "POST", body: { nombre: n, buscar: n } }).catch((e) => ({ error: e.message })); toast(r.ok ? `${n} añadido` : "No pude: " + (r.error || ""), 3500); S.cocheT = 0; await refrescar(); return; }
