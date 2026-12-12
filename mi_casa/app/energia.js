@@ -4,9 +4,10 @@ import { precioAhora } from "./luz.js";
 
 const SECCIONES = [
   { id: "casa", nombre: "Casa entera", icono: "🏠" },
-  { id: "aerotermia", nombre: "Aerotermia", icono: "🔥" },
-  { id: "cargador", nombre: "Cargador", icono: "🔌" },
-  { id: "vitro", nombre: "Vitro y horno", icono: "🍳" },
+  { id: "calderas", nombre: "Cuarto de calderas", icono: "🔥" }, // subcuadro: aerotermia, cargador, riego, piscina…
+  { id: "aerotermia", nombre: "· Aerotermia", icono: "♨️", dentro: "calderas" },
+  { id: "cargador", nombre: "· Cargador", icono: "🔌", dentro: "calderas" },
+  { id: "cocina", nombre: "Cocina", icono: "🍳" }, // vitro, horno y lavavajillas
   { id: "lavadora", nombre: "Lavadora", icono: "🧺" },
   { id: "congelador", nombre: "Congelador", icono: "❄️" },
   { id: "resto", nombre: "Resto", icono: "💡" }, // casa − lo demás que se mide
@@ -14,6 +15,8 @@ const SECCIONES = [
 
 export function arrancarEnergia({ app, load, save, log, fetchT }) {
   const cfg = load("energia_cfg.json", { fuentes: {} }); // fuentes: { aerotermia: { ip: "192.168.68.x", canal: 0 }, ... }
+  // Pro 3EM del cuadro principal (12-12-2026): pinza A general, B subcuadro calderas, C cocina
+  if (!cfg.pro3em1) { const ip = "192.168.68.64"; Object.assign(cfg.fuentes, { casa: { ip, canal: 0 }, calderas: { ip, canal: 1 }, cocina: { ip, canal: 2 } }); cfg.pro3em1 = true; save("energia_cfg.json", cfg); }
   const mesActual = () => new Date(Date.now() + 3600000).toISOString().slice(0, 7);
   let acum = load("energia_mes.json", {}); // { "2026-12": { casa: { kwh, eur }, ... } }
   const ahora = {}; // id -> kW
@@ -21,7 +24,9 @@ export function arrancarEnergia({ app, load, save, log, fetchT }) {
   async function leerShelly(f) {
     const r = await fetchT(`http://${f.ip}/rpc/Shelly.GetStatus`, {}, 4000);
     const j = await r.json(), c = f.canal ?? 0;
-    const w = j[`em1:${c}`]?.act_power ?? j[`switch:${c}`]?.apower ?? j[`pm1:${c}`]?.apower ?? (c === 0 ? j["em:0"]?.total_act_power : null);
+    // Pro 3EM monofásico: em1:0..2 · trifásico: em:0 con a_/b_/c_act_power · enchufes: switch:0
+    const letra = ["a", "b", "c"][c];
+    const w = j[`em1:${c}`]?.act_power ?? (letra ? j["em:0"]?.[`${letra}_act_power`] : null) ?? j[`switch:${c}`]?.apower ?? j[`pm1:${c}`]?.apower;
     if (w == null) throw new Error("sin dato de potencia");
     return Math.max(0, w) / 1000;
   }
@@ -33,7 +38,8 @@ export function arrancarEnergia({ app, load, save, log, fetchT }) {
       const f = cfg.fuentes[s.id]; if (!f?.ip) { delete ahora[s.id]; continue; }
       try { ahora[s.id] = await leerShelly(f); } catch (e) { ahora[s.id] = null; }
     }
-    if (ahora.casa != null) ahora.resto = Math.max(0, ahora.casa - ["aerotermia", "cargador", "vitro", "lavadora", "congelador"].reduce((t, k) => t + (ahora[k] ?? 0), 0));
+    // resto = casa − secciones de primer nivel (aerotermia y cargador ya van dentro de calderas)
+    if (ahora.casa != null) ahora.resto = Math.max(0, ahora.casa - ["calderas", "cocina", "lavadora", "congelador"].reduce((t, k) => t + (ahora[k] ?? 0), 0));
     else delete ahora.resto;
     for (const [id, kw] of Object.entries(ahora)) {
       if (kw == null) continue;
