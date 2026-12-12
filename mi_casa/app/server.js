@@ -200,6 +200,13 @@ async function nukiEstado(d) {
     bateria: s.batteryCharge ?? null, bateriaBaja: !!s.batteryCritical,
   };
 }
+app.get("/api/nuki/diagnostico", async (req, res) => {
+  try {
+    const v = await nukiLista(true);
+    res.json(v.map((l) => ({ nombre: l.name, id: l.smartlockId, serverState: l.serverState, adminPinState: l.adminPinState, tipo: l.type, firmware: l.firmwareVersion,
+      actualizado: l.updateDate, estado: l.state?.state, bateria: l.state?.batteryCharge, puerta: l.state?.doorState, modo: l.state?.mode })));
+  } catch (e) { res.status(500).json({ error: e.message }); }
+});
 async function nukiAccion(d, a) {
   const action = { abrir: 1, cerrar: 2, pestillo: 3 }[a];
   if (!action) throw new Error("Acción no válida");
