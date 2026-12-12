@@ -13,7 +13,8 @@ const SECCIONES = [
   { id: "resto", nombre: "Resto", icono: "💡" }, // casa − lo demás que se mide
 ];
 
-export function arrancarEnergia({ app, load, save, log, fetchT }) {
+const POTENCIA_CONTRATADA = 7.3; // kW (factura Octopus nov 2026)
+export function arrancarEnergia({ app, load, save, log, fetchT, evento }) {
   const cfg = load("energia_cfg.json", { fuentes: {} }); // fuentes: { aerotermia: { ip: "192.168.68.x", canal: 0 }, ... }
   // Pro 3EM del cuadro principal (12-12-2026): pinza A general, B subcuadro calderas, C cocina
   if (!cfg.pro3em1) { const ip = "192.168.68.64"; Object.assign(cfg.fuentes, { casa: { ip, canal: 0 }, calderas: { ip, canal: 1 }, cocina: { ip, canal: 2 } }); cfg.pro3em1 = true; save("energia_cfg.json", cfg); }
@@ -65,15 +66,28 @@ export function arrancarEnergia({ app, load, save, log, fetchT }) {
       const a = (acum[mes][id] ??= { kwh: 0, eur: 0 }), kwh = kw / 60; // 1 minuto
       a.kwh += kwh; a.eur += kwh * eurKWh;
     }
+    // picos de potencia de la casa (para saber si se puede bajar la potencia contratada)
+    if (ahora.casa != null) {
+      const hoy = new Date(Date.now() + 3600000).toISOString().slice(0, 10), p = (acum[mes]._picos ??= {});
+      if (!p[hoy] || ahora.casa > p[hoy].kw) p[hoy] = { kw: +ahora.casa.toFixed(2), t: Date.now() };
+      if (!acum[mes]._pico || ahora.casa > acum[mes]._pico.kw) acum[mes]._pico = { kw: +ahora.casa.toFixed(2), t: Date.now() };
+      if (ahora.casa >= POTENCIA_CONTRATADA * 0.9 && Date.now() - (avisoPot || 0) > 15 * 60000) {
+        avisoPot = Date.now();
+        evento?.({ tipo: "energia", texto: `⚡ Estáis usando ${ahora.casa.toFixed(1).replace(".", ",")} kW, cerca de la potencia contratada (${String(POTENCIA_CONTRATADA).replace(".", ",")} kW)`, voz: "Cuidado, estáis cerca del máximo de potencia. Apagad algún aparato." });
+      }
+    }
     save("energia_mes.json", acum);
   }
+  let avisoPot = 0;
   setInterval(() => ciclo().catch((e) => log("Energía:", e.message)), 60000);
   ciclo().catch(() => {});
 
   app.get("/api/energia", (req, res) => {
     const { eurKWh, periodo, nombre, color } = precioAhora(), mes = acum[mesActual()] || {};
+    const hoy = new Date(Date.now() + 3600000).toISOString().slice(0, 10);
     res.json({
-      periodo, nombre, color, eurKWh,
+      periodo, nombre, color, eurKWh, potenciaContratada: POTENCIA_CONTRATADA,
+      picoHoy: mes._picos?.[hoy] || null, picoMes: mes._pico || null,
       secciones: SECCIONES.map((s) => {
         const medida = s.id === "resto" ? !!cfg.fuentes.casa?.ip : !!cfg.fuentes[s.id]?.ip, kw = ahora[s.id];
         return { ...s, pendiente: !medida, sinDato: medida && kw == null, kw: kw ?? null, eurH: kw != null ? +(kw * eurKWh).toFixed(3) : null,

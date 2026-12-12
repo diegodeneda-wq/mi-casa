@@ -424,6 +424,7 @@ function tarjetaLuz(en) {
       <tr style="color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em"><td></td><td></td><td style="text-align:right">Ahora</td><td style="text-align:right">Este mes</td></tr>
       ${filas}
     </table>
+    ${en.picoMes ? `<p class="note" style="margin:8px 0 0">⚡ Pico de potencia: hoy <b>${n(en.picoHoy?.kw ?? 0, 1)} kW</b> · este mes <b>${n(en.picoMes.kw, 1)} kW</b> (contratados ${n(en.potenciaContratada, 1)} kW)</p>` : ""}
   </div>`;
 }
 function vConsumos() {

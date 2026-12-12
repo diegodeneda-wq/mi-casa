@@ -653,7 +653,7 @@ async function leerEnergia() {
     const todoPend = e.secciones.every((s) => s.pendiente);
     $("#ener").innerHTML = `<div class="ecab"><b>⚡ Consumo</b><span class="pp"><i style="background:${e.color}">${e.nombre}</i>${n(e.eurKWh, 3)} €/kWh</span></div>
       <div class="erows"><div class="eh"><span></span><span></span><span>Ahora</span><span>Este mes</span></div>${e.secciones.map(fila).join("")}</div>
-      ${todoPend ? '<div class="epie">⏳ Se activará cuando instales los medidores Shelly</div>' : ""}`;
+      ${todoPend ? '<div class="epie">⏳ Se activará cuando instales los medidores Shelly</div>' : e.picoMes ? `<div class="epie">⚡ Pico hoy <b>${n(e.picoHoy?.kw ?? 0, 1)} kW</b> · mes <b>${n(e.picoMes.kw, 1)}</b> / ${n(e.potenciaContratada, 1)} kW</div>` : ""}`;
   } catch {}
 }
 leerEnergia(); setInterval(leerEnergia, 60000);

@@ -613,7 +613,7 @@ app.post("/api/alarma", async (req, res) => {
 // el coche (Mercedes eCitan por la conexión MercedesME 2020 de Home Assistant)
 const cocheMod = arrancarCoche({ app, ha, haToken: HA_TOKEN, load, save, log, evento, fetchT, obtenerTiempo, casaPorDefecto: SITIOS.casa });
 arrancarLuz({ app, coche: cocheMod, dispositivos: () => dispositivos });
-arrancarEnergia({ app, load, save, log, fetchT });
+arrancarEnergia({ app, load, save, log, fetchT, evento });
 
 // consumos: pellets de la estufa y gasto de los coches
 arrancarConsumos({ app, ha, haToken: HA_TOKEN, load, save, log, dispositivos: () => dispositivos, estados });
