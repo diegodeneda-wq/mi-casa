@@ -30,13 +30,32 @@ export function arrancarEnergia({ app, load, save, log, fetchT }) {
     if (w == null) throw new Error("sin dato de potencia");
     return Math.max(0, w) / 1000;
   }
+  // si el router le cambia la IP al Shelly, lo busca solo por la red (por su identificador) y se guarda la nueva
+  const fallos = {}; let buscando = false;
+  async function idShelly(ip) { const r = await fetchT(`http://${ip}/shelly`, {}, 1500); const j = await r.json(); return j.id || j.mac || null; }
+  async function rebuscar(f) {
+    if (buscando || !f.id) return; buscando = true;
+    try {
+      const [a, b] = f.ip.split("."), bases = [0, 1, 2, 3].map((k) => `${a}.${b}.${(Number(f.ip.split(".")[2]) & ~3) + k}`);
+      const ips = bases.flatMap((base) => Array.from({ length: 254 }, (_, i) => `${base}.${i + 1}`));
+      for (let i = 0; i < ips.length; i += 64) {
+        const lote = await Promise.all(ips.slice(i, i + 64).map((ip) => idShelly(ip).then((id) => (id === f.id ? ip : null)).catch(() => null)));
+        const hallada = lote.find(Boolean);
+        if (hallada) { const vieja = f.ip; for (const g of Object.values(cfg.fuentes)) if (g.ip === vieja) g.ip = hallada; save("energia_cfg.json", cfg); log(`Energía: el medidor cambió de IP ${vieja} → ${hallada}`); return; }
+      }
+      log("Energía: no encuentro el medidor en la red");
+    } finally { buscando = false; }
+  }
   async function ciclo() {
     const mes = mesActual(); acum[mes] ??= {};
     const { eurKWh } = precioAhora();
     for (const s of SECCIONES) {
       if (s.id === "resto") continue;
       const f = cfg.fuentes[s.id]; if (!f?.ip) { delete ahora[s.id]; continue; }
-      try { ahora[s.id] = await leerShelly(f); } catch (e) { ahora[s.id] = null; }
+      try {
+        ahora[s.id] = await leerShelly(f); fallos[f.ip] = 0;
+        if (!f.id) { f.id = await idShelly(f.ip).catch(() => null); if (f.id) { for (const g of Object.values(cfg.fuentes)) if (g.ip === f.ip) g.id = f.id; save("energia_cfg.json", cfg); } }
+      } catch (e) { ahora[s.id] = null; fallos[f.ip] = (fallos[f.ip] || 0) + 1; if (fallos[f.ip] === 5) rebuscar(f).catch(() => {}); }
     }
     // resto = casa − secciones de primer nivel (aerotermia y cargador ya van dentro de calderas)
     if (ahora.casa != null) ahora.resto = Math.max(0, ahora.casa - ["calderas", "cocina", "lavadora", "congelador"].reduce((t, k) => t + (ahora[k] ?? 0), 0));
