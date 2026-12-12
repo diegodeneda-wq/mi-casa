@@ -178,9 +178,10 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
       }
       pctKm = mejor.a0; frio = mejor.F; vel = mejor.V; fijo = mejor.C; aprende = varT; aprendeVel = varV;
     }
-    return { pctKm, frio, tRef, vel, fijo, aprendeVel, viajes: usa.length, km: Math.round(kmT), aprendeFrio: aprende, fiable: usa.length >= 10 && kmT >= 150 };
+    const vMax = Math.max(VREF, ...usa.map((v) => vTipo(v) ?? 0)); // no extrapolar más allá de la carretera más rápida que has hecho
+    return { pctKm, frio, tRef, vel, fijo, vMax, aprendeVel, viajes: usa.length, km: Math.round(kmT), aprendeFrio: aprende, fiable: usa.length >= 10 && kmT >= 150 };
   }
-  const pctPara = (km, temp, m, velRuta) => km * m.pctKm * (1 + m.frio * Math.max(0, m.tRef - (temp ?? m.tRef)) + (m.vel ?? 0) * Math.max(0, (velRuta ?? VREF) - VREF) / 10) + (m.fijo ?? 0);
+  const pctPara = (km, temp, m, velRuta) => km * m.pctKm * (1 + m.frio * Math.max(0, m.tRef - (temp ?? m.tRef)) + (m.vel ?? 0) * Math.max(0, Math.min(velRuta ?? VREF, m.vMax ?? 999) - VREF) / 10) + (m.fijo ?? 0);
 
   // ida y vuelta pueden ser distintas (cuestas): se aprende de los viajes reales a cada sitio
   const conLugares = (v) => ({ ...v,
@@ -359,7 +360,7 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
       }
       const lejos = i.km > 3 && !enCasa ? " (salgo de donde está aparcado el coche ahora)" : "";
       const detalle = `${i.km} km${v ? ` ida y ${v.km} km vuelta` : ""} · ${h(i.min)} de ida${lejos} · ${temp != null ? Math.round(temp) + "° fuera" : ""}`.replace(/ · $/, "");
-      const aviso = m.fiable ? "" : "Es una estimación: aún tengo pocos viajes tuyos y se irá afinando.";
+      const aviso = !m.fiable ? "Es una estimación: aún tengo pocos viajes tuyos y se irá afinando." : !conocido ? `No tengo viajes tuyos a ${nombre}: lo calculo con tus viajes parecidos (${vel(i) > 70 ? "autopista" : "carretera"}).` : "";
       res.json({ ok: true, destino: nombre, veredicto, texto: frase, detalle, aviso, soc: Math.round(soc), ida: Math.ceil(ida), vuelta: v ? Math.ceil(vuelta) : null, llegas, vuelves, kmIda: i.km, kmVuelta: v?.km ?? null, minIda: i.min, conocido: !!conocido });
     } catch (e) {
       res.json({ ok: false, texto: /No encuentro/.test(e.message) ? `No encuentro «${sitio}». Prueba con el nombre del pueblo o la ciudad.` : "No he podido calcular la ruta ahora mismo. Prueba otra vez en un momento." });
