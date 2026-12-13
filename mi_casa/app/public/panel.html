@@ -329,7 +329,8 @@ function pintar() {
     const niv = s.nivel || 1;
     return `<div class="ap"><div><b>${esc(d.nombre)}</b><small style="${s.alarma ? "color:var(--coral)" : ""}">${esc(sub)}</small></div>
       <div style="display:flex;align-items:center;gap:8px"><button class="ico" style="width:40px;height:40px" data-act="nivel" data-valor="${Math.max(1, niv - 1)}" data-id="${esc(d.id)}" data-txt="Potencia ${Math.max(1, niv - 1)}">−</button><b style="min-width:18px;text-align:center" title="Potencia">${s.nivel ?? "–"}</b><button class="ico" style="width:40px;height:40px" data-act="nivel" data-valor="${Math.min(5, niv + 1)}" data-id="${esc(d.id)}" data-txt="Potencia ${Math.min(5, niv + 1)}">+</button>
-      <button class="tog${s.on ? " on" : ""}" data-act="${s.on ? "apagar" : "encender"}" data-id="${esc(d.id)}" data-txt="${s.on ? "Apagando la estufa…" : "Encendiendo la estufa…"}" aria-label="Encender o apagar"></button></div></div>`; }).join("");
+      <button class="tog${s.on ? " on" : ""}" data-act="${s.on ? "apagar" : "encender"}" data-id="${esc(d.id)}" data-txt="${s.on ? "Apagando la estufa…" : "Encendiendo la estufa…"}" aria-label="Encender o apagar"></button></div></div>
+      <button class="btn" style="width:100%;margin:4px 0 6px" data-llenado>🪵 Llenado (10 kg)</button>`; }).join("");
   const co = P.coches?.length ? `<div class="coches">${P.coches.slice(0, 2).map((c) => c.electrico
       ? `<div class="car">${fotoCoche(c.id, FURGO)}<div><b class="${c.soc != null && c.soc < 25 ? "baja" : ""}">${c.soc != null ? Math.round(c.soc) + " %" : "—"}</b><small>${c.autonomia != null ? Math.round(c.autonomia) + " km" : ""}${c.cargando ? " · ⚡" : ""}</small></div></div>`
       : `<div class="car">${fotoCoche(c.id, SUV)}<div><b>${c.autonomia != null ? Math.round(c.autonomia) + " km" : "—"}</b><small>${c.deposito != null ? "⛽ " + Math.round(c.deposito) + " %" : "autonomía"}</small></div></div>`).join("")}</div>` : "";
@@ -719,6 +720,8 @@ document.addEventListener("pointerdown", () => {
 
 /* ---------- botones ---------- */
 document.addEventListener("click", async (ev) => {
+  const ll = ev.target.closest("[data-llenado]");
+  if (ll) { if (!confirm("¿Apuntar un llenado de 10 kg de pellets?")) return; ll.classList.add("wait"); try { await api("/api/consumos/saco", { method: "POST", body: { kg: 10 } }); toast("Apuntado: llenado de 10 kg 🪵"); } catch (e) { toast("No se pudo: " + e.message, 4000); } finally { ll.classList.remove("wait"); } return; }
   const al = ev.target.closest("[data-alarma]");
   if (al) {
     const modo = al.dataset.alarma, on = modo !== "off"; let codigo; const actual = P.alarma?.modoMc || (P.alarma?.activa ? "fuera" : "off"); if (!on || (modo === "casa" && actual === "fuera")) { codigo = await pedirCodigo(on ? "Código para pasar a modo casa" : undefined); if (codigo == null) return; } al.classList.add("wait");

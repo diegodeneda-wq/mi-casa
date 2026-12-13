@@ -105,7 +105,7 @@ export function arrancarConsumos({ app, ha, haToken, load, save, log, dispositiv
     res.json({ estufa: estufa() ? pellets() : null, coches: cs, precios: { saco: C.precioSaco, kgSaco: C.kgSaco, gasolina: C.precioGasolina, kWh: C.precioKWh ?? load("coche.json", {}).precioKWh ?? null } });
   });
   app.post("/api/consumos/saco", async (req, res) => {
-    const f = Number(req.body?.fraccion); if (!(f > 0 && f <= 5)) return res.status(400).json({ error: "Cantidad no válida" });
+    const f = req.body?.kg != null ? Number(req.body.kg) / (C.kgSaco || 15) : Number(req.body?.fraccion); if (!(f > 0 && f <= 5)) return res.status(400).json({ error: "Cantidad no válida" });
     const ts = Number(req.body?.ts) && Number(req.body.ts) < Date.now() ? Number(req.body.ts) : Date.now();
     let min = C.minAcum;
     // primera carga con hora pasada: contar las horas de estufa desde entonces con el historial
