@@ -71,9 +71,9 @@ export function arrancarEnergia({ app, load, save, log, fetchT, evento }) {
       const hoy = new Date(Date.now() + 3600000).toISOString().slice(0, 10), p = (acum[mes]._picos ??= {});
       if (!p[hoy] || ahora.casa > p[hoy].kw) p[hoy] = { kw: +ahora.casa.toFixed(2), t: Date.now() };
       if (!acum[mes]._pico || ahora.casa > acum[mes]._pico.kw) acum[mes]._pico = { kw: +ahora.casa.toFixed(2), t: Date.now() };
-      if (ahora.casa >= POTENCIA_CONTRATADA * 0.9 && Date.now() - (avisoPot || 0) > 15 * 60000) {
+      if (ahora.casa >= POTENCIA_CONTRATADA && Date.now() - (avisoPot || 0) > 60 * 60000) { // solo si se pasa, sin voz, como mucho 1 vez por hora
         avisoPot = Date.now();
-        evento?.({ tipo: "energia", texto: `⚡ Estáis usando ${ahora.casa.toFixed(1).replace(".", ",")} kW, cerca de la potencia contratada (${String(POTENCIA_CONTRATADA).replace(".", ",")} kW)`, voz: "Cuidado, estáis cerca del máximo de potencia. Apagad algún aparato." });
+        evento?.({ tipo: "energia", texto: `⚡ Estáis usando ${ahora.casa.toFixed(1).replace(".", ",")} kW, por encima de la potencia contratada (${String(POTENCIA_CONTRATADA).replace(".", ",")} kW)` });
       }
     }
     save("energia_mes.json", acum);
