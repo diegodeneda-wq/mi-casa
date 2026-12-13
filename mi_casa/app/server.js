@@ -678,6 +678,9 @@ app.post("/api/timbre/prueba", (req, res) => {
 app.post("/api/accion", async (req, res) => {
   const d = dispositivos.find((x) => x.id === req.body?.id);
   if (!d) return res.status(404).json({ error: "No existe ese dispositivo" });
+  // si sabemos que está sin conexión, decirlo claro en vez de hacer como que funciona
+  if (d.marca === "ha" && estados.get(d.id)?.online === false)
+    return res.status(409).json({ error: d.tipo === "estufa" ? "La estufa está sin conexión. Enciéndela desde la app de Bronpi o en la propia estufa" : `${d.nombre} está sin conexión` });
   try { await accion(d, req.body.accion, req.body.valor, quienEs(req)); res.json({ ok: true }); }
   catch (e) { res.status(502).json({ error: e.message }); }
 });

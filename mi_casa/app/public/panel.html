@@ -734,7 +734,7 @@ document.addEventListener("click", async (ev) => {
   const b = ev.target.closest("[data-act]"); if (!b) return;
   b.classList.add("wait");
   try { await api("/api/accion", { method: "POST", body: { id: b.dataset.id, accion: b.dataset.act, valor: b.dataset.valor } }); toast(b.dataset.txt || "Hecho"); setTimeout(refrescar, 1800); setTimeout(refrescar, 5000); }
-  catch (e) { if (e.message !== "PIN") toast("No se pudo: " + e.message, 4000); }
+  catch (e) { if (e.message !== "PIN") toast(/sin conexión/.test(e.message) ? "⚠️ " + e.message : "No se pudo: " + e.message, 7000); }
   finally { b.classList.remove("wait"); }
 });
 
