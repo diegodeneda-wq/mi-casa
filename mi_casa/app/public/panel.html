@@ -697,7 +697,7 @@ const AVATAR = {
 let CARAS = []; fetch("/api/caras", { credentials: "same-origin" }).then((r) => r.json()).then((c) => { CARAS = Array.isArray(c) ? c : []; }).catch(() => {});
 const nomCara = (q) => String(q || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
 // foto real si está subida; si no, el dibujo
-const avatarDe = (quien) => CARAS.includes(nomCara(quien || "Diego")) ? `<img src="/api/caras/${nomCara(quien || "Diego")}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;display:block">` : (/^alba$/i.test(quien || "") ? AVATAR.chica : AVATAR.chico);
+const avatarDe = (quien) => CARAS.includes(nomCara(quien || "Diego")) ? `<img src="/api/caras/${nomCara(quien || "Diego")}?v=2" alt="" style="width:100%;height:100%;object-fit:contain;display:block">` : (/^alba$/i.test(quien || "") ? AVATAR.chica : AVATAR.chico);
 const hayMicro = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
 function escucharUnaVez(onTexto, onFin) {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return null;

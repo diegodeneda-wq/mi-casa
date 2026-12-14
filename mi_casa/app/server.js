@@ -544,13 +544,15 @@ app.use("/api", (req, res, next) => autenticado(req) ? next() : res.status(401).
 /* caras de la familia (fotos guardadas solo aquí, en casa; no van al código) */
 const carasDir = path.join(DATA, "caras");
 const nomCara = (n) => String(n || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "").slice(0, 30);
-app.get("/api/caras", (req, res) => { try { res.json(fs.readdirSync(carasDir).filter((f) => f.endsWith(".jpg")).map((f) => f.slice(0, -4))); } catch { res.json([]); } });
-app.get("/api/caras/:n", (req, res) => { const f = path.join(carasDir, nomCara(req.params.n) + ".jpg"); if (!fs.existsSync(f)) return res.status(404).end(); res.setHeader("Cache-Control", "private, max-age=86400"); res.type("jpg").send(fs.readFileSync(f)); });
+app.get("/api/caras", (req, res) => { try { res.json([...new Set(fs.readdirSync(carasDir).filter((f) => /\.(jpg|webp)$/.test(f)).map((f) => f.replace(/\.(jpg|webp)$/, "")))]); } catch { res.json([]); } });
+app.get("/api/caras/:n", (req, res) => { const b = path.join(carasDir, nomCara(req.params.n)), w = b + ".webp", j = b + ".jpg"; const f = fs.existsSync(w) ? w : fs.existsSync(j) ? j : null; if (!f) return res.status(404).end(); res.setHeader("Cache-Control", "private, max-age=300"); res.type(f.endsWith(".webp") ? "webp" : "jpg").send(fs.readFileSync(f)); });
 app.post("/api/caras/:n", (req, res) => {
-  const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.foto || "")); const n = nomCara(req.params.n);
+  const m = /^data:image\/(jpeg|webp);base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.foto || "")); const n = nomCara(req.params.n);
   if (!m || !n) return res.status(400).json({ error: "Foto no válida" });
-  const buf = Buffer.from(m[1], "base64"); if (buf.length > 150000) return res.status(400).json({ error: "Foto demasiado grande" });
-  fs.mkdirSync(carasDir, { recursive: true }); fs.writeFileSync(path.join(carasDir, n + ".jpg"), buf); res.json({ ok: true });
+  const buf = Buffer.from(m[2], "base64"); if (buf.length > 150000) return res.status(400).json({ error: "Foto demasiado grande" });
+  const ext = m[1] === "webp" ? ".webp" : ".jpg"; fs.mkdirSync(carasDir, { recursive: true });
+  for (const e of [".jpg", ".webp"]) { try { fs.unlinkSync(path.join(carasDir, n + e)); } catch {} } // la nueva sustituye a la anterior
+  fs.writeFileSync(path.join(carasDir, n + ext), buf); res.json({ ok: true });
 });
 
 app.post("/api/yo", (req, res) => {
