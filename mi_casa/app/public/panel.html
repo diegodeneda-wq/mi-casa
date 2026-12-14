@@ -736,17 +736,23 @@ function recQuienEs() {
   recPaso(`<h2>🔔 ¿Quién eres?</h2><div class="quien"><button data-rq="Diego" title="Diego" aria-label="Diego"><i>${avatarDe("Diego")}</i></button><button data-rq="Alba" title="Alba" aria-label="Alba"><i>${avatarDe("Alba")}</i></button></div><div class="bt"><button class="no" data-rno>Cancelar</button></div>`);
 }
 function recHabla() {
-  recPaso(`<h2>Dime de qué te aviso</h2>
-    ${hayMicro() ? `<button class="mic" data-rmic>🎤</button><p id="recEstado" style="color:#555;margin:10px 0 0">Te escucho…</p>` : ""}
-    <input id="recTxt" placeholder="Ej.: avísame de llevar un paquete mañana a las 8" enterkeyhint="done" autocomplete="off">
-    <div class="bt"><button class="no" data-rno>Cancelar</button><button class="ok" data-rentender>Siguiente</button></div>`);
-  $("#recTxt").addEventListener("keydown", (e) => { if (e.key === "Enter") recEntender($("#recTxt").value); });
-  if (hayMicro()) recMic(); else setTimeout(() => $("#recTxt")?.focus(), 200);
+  let micMal = false; try { micMal = localStorage.getItem("micMal") === "1"; } catch {}
+  const conMic = hayMicro() && !micMal;
+  recPaso(`<h2>¿De qué te aviso?</h2>
+    <input id="recTxt" placeholder="Escríbelo aquí (o usa el micro del teclado)" enterkeyhint="done" autocomplete="off" style="font-size:22px;padding:16px">
+    <p style="color:#555;margin:8px 0 0;font-size:15px">Ej.: «llevar un paquete mañana a las 8» · «todos los lunes sacar la basura»</p>
+    <p id="recEstado" style="color:#B42318;margin:6px 0 0;min-height:1.2em"></p>
+    <div class="bt"><button class="no" data-rno>Cancelar</button>${conMic ? `<button class="no" data-rmic>🎤 Hablar</button>` : ""}<button class="ok" data-rentender>Siguiente</button></div>`);
+  const i = $("#recTxt"); i.addEventListener("keydown", (e) => { if (e.key === "Enter") recEntender(i.value); });
+  setTimeout(() => i?.focus(), 150);
 }
 function recMic() {
   try { recEsc?.stop(); } catch {}
-  recEsc = escucharUnaVez((t) => { const i = $("#recTxt"); if (i) i.value = t; recEntender(t); }, (err) => { const e = $("#recEstado"); if (e && !recProp) e.textContent = err ? "No te he oído. Toca el micro o escríbelo." : "Toca el micro para volver a hablar"; });
-  if (!recEsc) { const e = $("#recEstado"); if (e) e.textContent = "El micro no funciona aquí: escríbelo (o usa el micro del teclado)"; }
+  const st = () => $("#recEstado");
+  const mal = () => { try { localStorage.setItem("micMal", "1"); } catch {} const b = document.querySelector("[data-rmic]"); if (b) b.remove(); if (st()) st().textContent = "El micro no funciona en esta tablet: escríbelo o usa el micro del teclado"; $("#recTxt")?.focus(); };
+  recEsc = escucharUnaVez((t) => { const i = $("#recTxt"); if (i) i.value = t; recEntender(t); }, (err) => { if (err && !recProp) mal(); });
+  if (!recEsc) return mal();
+  if (st()) st().textContent = "Te escucho…";
 }
 async function recEntender(frase) {
   if (!String(frase || "").trim()) return;
@@ -763,7 +769,7 @@ async function recClic(e) {
   const d = b.dataset;
   if (d.rno !== undefined) return recCerrar();
   if (d.rq) { recQuien = d.rq; recProp = null; return recHabla(); }
-  if (d.rmic !== undefined) { const st = $("#recEstado"); if (st) st.textContent = "Te escucho…"; return recMic(); }
+  if (d.rmic !== undefined) return recMic();
   if (d.rentender !== undefined) return recEntender($("#recTxt")?.value);
   if (d.rotra !== undefined) { recProp = null; return recHabla(); }
   if (d.rguardar !== undefined) {
