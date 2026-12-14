@@ -6,12 +6,22 @@
 import { precioEn } from "./luz.js";
 
 const ENCENDIDA = new Set(["START", "LOAD PELLET", "FLAME LIGHT", "WORK", "CLEANING FIRE-POT"]);
-const hoyTxt = (t = Date.now()) => new Date(t).toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" }); // AAAA-MM-DD
+const FMT = new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" });
+const hoyTxt = (t = Date.now()) => { const p = Object.fromEntries(FMT.formatToParts(new Date(t)).map((x) => [x.type, x.value])); return `${p.year}-${p.month}-${p.day}`; }; // AAAA-MM-DD (el servidor no tiene todos los idiomas)
+const arreglaFecha = (k) => { const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(k); return m ? `${m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}` : k; };
 const mesTxt = (t = Date.now()) => hoyTxt(t).slice(0, 7);
 
 export function arrancarConsumos({ app, ha, haToken, load, save, log, dispositivos, estados }) {
   const C = load("consumos.json", { kgSaco: 15, precioSaco: 6, precioGasolina: null, precioKWh: null, minAcum: 0, porNivel: {}, dias: {}, sacos: [], odoMes: {} });
   const guardar = () => save("consumos.json", C);
+  { // fechas guardadas en formato americano (12/14/2026) → AAAA-MM-DD; los "meses" mal guardados se vuelven a calcular
+    let c = false; const dias = {};
+    for (const [k, v] of Object.entries(C.dias || {})) { const n = arreglaFecha(k); if (n !== k) c = true; dias[n] = (dias[n] || 0) + v; }
+    C.dias = dias;
+    for (const b of Object.keys(C.odoMes || {})) for (const m of Object.keys(C.odoMes[b])) if (!/^\d{4}-\d{2}$/.test(m)) { delete C.odoMes[b][m]; c = true; }
+    for (const k of Object.keys(C.odoProv || {})) if (!/\|\d{4}-\d{2}$/.test(k)) { delete C.odoProv[k]; c = true; }
+    if (c) { guardar(); log("Consumos: fechas corregidas"); }
+  }
   if (!C.odoProv) { C.odoProv = {}; for (const b of Object.keys(C.odoMes || {})) for (const m of Object.keys(C.odoMes[b])) C.odoProv[`${b}|${m}`] = 1; }
   const estufa = () => dispositivos().find((d) => d.marca === "ha" && d.tipo === "estufa");
 
@@ -43,6 +53,7 @@ export function arrancarConsumos({ app, ha, haToken, load, save, log, dispositiv
 
   /* ---------- bombas de la piscina: lo que gastan, minuto a minuto con el precio de cada hora ---------- */
   C.bombas = C.bombas || { dias: {} };
+  for (const k of Object.keys(C.bombas.dias)) { const n = arreglaFecha(k); if (n !== k) { C.bombas.dias[n] = C.bombas.dias[k]; delete C.bombas.dias[k]; } }
   const bombas = () => dispositivos().filter((d) => d.tipo === "depuradora");
   setInterval(() => {
     const dia = hoyTxt(); let algo = false;
