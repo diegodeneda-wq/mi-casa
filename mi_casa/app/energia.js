@@ -92,9 +92,13 @@ export function arrancarEnergia({ app, load, save, log, fetchT, evento }) {
         const r = await fetchT(`http://${f.ip}/rpc/EMData.GetData?id=0&ts=${ts}&end_ts=${hasta}`, {}, 8000);
         const j = await r.json(); if (j.code) throw new Error(j.message || "error del medidor");
         keys = keys || j.keys;
-        for (const b of j.data || []) (b.values || []).forEach((v, i) => filas.push({ t: (b.ts + i * (b.period || 60)) * 1000, v }));
-        if (!j.next_record_ts || j.next_record_ts <= ts) break; ts = j.next_record_ts;
+        const antes = filas.length; let ultimo = 0;
+        for (const b of j.data || []) (b.values || []).forEach((v, i) => { const t = b.ts + i * (b.period || 60); if (t > ultimo) ultimo = t; filas.push({ t: t * 1000, v }); });
+        // el medidor da los datos por páginas; no siempre dice dónde sigue: se continúa desde el último minuto recibido
+        const sigue = j.next_record_ts && j.next_record_ts > ts ? j.next_record_ts : ultimo ? ultimo + 60 : 0;
+        if (filas.length === antes || !sigue || sigue <= ts || sigue >= hasta) break; ts = sigue;
       }
+      { const vistos = new Set(); for (let i = filas.length - 1; i >= 0; i--) { if (vistos.has(filas[i].t)) filas.splice(i, 1); else vistos.add(filas[i].t); } filas.sort((x, y) => x.t - y.t); }
       if (!keys) return res.json({ keys: null, horas: [] });
       const k = (n) => keys.indexOf(n);
       const L = { casa: "a", calderas: "b", cocina: "c" };

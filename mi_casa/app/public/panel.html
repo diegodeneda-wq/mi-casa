@@ -78,6 +78,8 @@ body{background:radial-gradient(90% 70% at 100% 0%,rgba(47,224,183,.10) 0%,rgba(
 .acc.abierta{border-color:var(--sol)} .acc.cerrada{border-color:rgba(47,224,183,.6)}
 .acc .cab span.amar{color:var(--sol)}
 .btn:active{transform:scale(.97)} .btn.wait{opacity:.55;pointer-events:none}
+.wait{pointer-events:none;animation:latidoB .7s ease-in-out infinite alternate} @keyframes latidoB{from{opacity:1}to{opacity:.45}}
+.tog.pend::after{background:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.35)}
 .apar{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:4px 14px}
 .ap{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line)}
 .ap:first-child{border-top:0} .ap b{font-size:clamp(16px,1.7vw,19px)} .ap small{display:block;color:var(--muted);font-size:13px}
@@ -342,6 +344,7 @@ function posicion(d) {
   const e = P.todos.find((x) => x.disp === d.id && /abrió|cerró/.test(x.texto || ""));
   return e ? (/cerró/.test(e.texto) ? "cerrada" : "abierta") : null;
 }
+const PEND = {}; // botones pulsados que aún esperan a que el aparato cambie
 let CARGAS = 0; // número de cargas de pellets apuntadas
 async function leerCargas() { try { const c = await api("/api/consumos"); const n = c?.estufa?.cargas || 0; if (n !== CARGAS) { CARGAS = n; pintar(); } } catch {} }
 setTimeout(leerCargas, 1500); setInterval(leerCargas, 300000);
@@ -361,14 +364,18 @@ function pintar() {
       <div class="btns"><button class="btn ${cA}" ${abrir} data-pos="abierta" data-id="${esc(d.id)}">Abrir</button><button class="btn ${cC}" ${cerrar} data-pos="cerrada" data-id="${esc(d.id)}">Cerrar</button></div></div>`;
   }).join("") + (P.alarma?.tipo ? (() => { const a = P.alarma;
     return `<div class="acc" style="margin-bottom:6px"><div class="cab"><b>🛡️ Alarma</b><span class="${a.activa ? "alarma" : "ok"}">${esc(a.texto || "")}</span></div>
-      <div class="btns" style="grid-template-columns:1fr 1fr 1fr">${botonesAlarma(a)}</div></div>`; })() : "");
+      <div class="btns" style="grid-template-columns:1fr 1fr 1fr">${botonesAlarma(a)}</div></div>
+    <div class="acc" style="margin-bottom:6px"><div class="cab"><b>🛏️ Noche</b><span>Alarma + puerta</span></div>
+      <div class="btns"><button class="btn g" data-escena="noche">🌙 A dormir</button><button class="btn g" data-escena="dia">☀️ Levantarse</button></div></div>`; })() : "");
   const aps = P.disp.filter((d) => d.marca === "shelly" && d.tipo !== "portal" && d.tipo !== "persiana");
-  const est = P.disp.filter((d) => d.marca === "ha").map((d) => { const s = d.estado || {};
-    const sub = s.online === false ? "Sin conexión" : `${s.texto || "—"}${s.temperatura != null ? " · " + s.temperatura + " °C" : ""}`;
+  const est = P.disp.filter((d) => d.marca === "ha").map((d) => { const s0 = d.estado || {};
+    let pe = PEND[d.id]; if (pe && (pe.hasta < Date.now() || s0.on === pe.on)) { delete PEND[d.id]; pe = null; }
+    const s = pe ? { ...s0, on: pe.on } : s0;
+    const sub = s.online === false ? "Sin conexión" : pe ? (pe.on ? "⏳ Encendiendo… (tarda un poco)" : "⏳ Apagando…") : `${s.texto || "—"}${s.temperatura != null ? " · " + s.temperatura + " °C" : ""}`;
     const niv = s.nivel || 1;
     return `<div class="ap"><div><b>${esc(d.nombre)}</b><small style="${s.alarma ? "color:var(--coral)" : ""}">${esc(sub)}</small></div>
       <div style="display:flex;align-items:center;gap:8px"><button class="ico" style="position:relative;overflow:visible;width:auto;height:40px;padding:0 12px;font-size:15px;white-space:nowrap" data-llenado title="Apuntar llenado de 10 kg">🪵 10 kg${CARGAS ? `<span style="position:absolute;top:-7px;right:-7px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#F59E0B;color:#111;font-size:12px;font-weight:700;line-height:20px;text-align:center">${CARGAS}</span>` : ""}</button><button class="ico" style="width:40px;height:40px" data-act="nivel" data-valor="${Math.max(1, niv - 1)}" data-id="${esc(d.id)}" data-txt="Potencia ${Math.max(1, niv - 1)}">−</button><b style="min-width:18px;text-align:center" title="Potencia">${s.nivel ?? "–"}</b><button class="ico" style="width:40px;height:40px" data-act="nivel" data-valor="${Math.min(5, niv + 1)}" data-id="${esc(d.id)}" data-txt="Potencia ${Math.min(5, niv + 1)}">+</button>
-      <button class="tog${s.on ? " on" : ""}" data-act="${s.on ? "apagar" : "encender"}" data-id="${esc(d.id)}" data-txt="${s.on ? "Apagando la estufa…" : "Encendiendo la estufa…"}" aria-label="Encender o apagar"></button></div></div>`; }).join("");
+      <button class="tog${s.on ? " on" : ""}${pe ? " pend" : ""}" data-act="${s.on ? "apagar" : "encender"}" data-id="${esc(d.id)}" data-txt="${s.on ? "Apagando la estufa…" : "Encendiendo la estufa…"}" aria-label="Encender o apagar"></button></div></div>`; }).join("");
   const co = P.coches?.length ? `<div class="coches">${P.coches.slice(0, 2).map((c) => c.electrico
       ? `<div class="car">${fotoCoche(c.id, FURGO)}<div><b class="${c.soc != null && c.soc < 25 ? "baja" : ""}">${c.soc != null ? Math.round(c.soc) + " %" : "—"}</b><small>${c.autonomia != null ? Math.round(c.autonomia) + " km" : ""}${c.cargando ? " · ⚡" : ""}</small></div></div>`
       : `<div class="car">${fotoCoche(c.id, SUV)}<div><b>${c.autonomia != null ? Math.round(c.autonomia) + " km" : "—"}</b><small>${c.deposito != null ? "⛽ " + Math.round(c.deposito) + " %" : "autonomía"}</small></div></div>`).join("")}</div>` : "";
@@ -910,6 +917,21 @@ document.addEventListener("pointerdown", () => {
 document.addEventListener("click", async (ev) => {
   const ll = ev.target.closest("[data-llenado]");
   if (ll) { if (!confirm("¿Apuntar un llenado de 10 kg de pellets?")) return; ll.classList.add("wait"); try { await api("/api/consumos/saco", { method: "POST", body: { kg: 10 } }); toast("Apuntado: llenado de 10 kg 🪵"); leerCargas(); } catch (e) { toast("No se pudo: " + e.message, 4000); } finally { ll.classList.remove("wait"); } return; }
+  const es = ev.target.closest("[data-escena]");
+  if (es) {
+    const noche = es.dataset.escena === "noche"; let codigo;
+    if (!noche) { codigo = await pedirCodigo("Código para quitar la alarma y abrir el cerrojo"); if (codigo == null) return; }
+    try { navigator.vibrate && navigator.vibrate(40); } catch {}
+    es.classList.add("wait"); toast(noche ? "⏳ Poniendo alarma y cerrando la puerta…" : "⏳ Quitando alarma y abriendo el cerrojo…", 3000);
+    const ir = (c) => api("/api/escena", { method: "POST", body: { escena: es.dataset.escena, u: P.ubic, codigo: c } });
+    try {
+      let r; try { r = await ir(codigo); } catch (e) { if (noche && /código/i.test(e.message)) { const c = await pedirCodigo("La alarma estaba en «fuera»: pon el código"); if (c == null) return; r = await ir(c); } else throw e; }
+      toast((r.fallos.length ? "⚠️ " : "✅ ") + [...r.hecho, ...r.fallos].join(" · "), r.fallos.length ? 8000 : 4000);
+      setTimeout(leerAlarma, 2500); setTimeout(refrescar, 3000); setTimeout(refrescar, 8000);
+    } catch (e) { if (e.message !== "PIN") toast("❌ No se pudo: " + e.message, 6000); }
+    finally { es.classList.remove("wait"); }
+    return;
+  }
   const al = ev.target.closest("[data-alarma]");
   if (al) {
     const modo = al.dataset.alarma, on = modo !== "off"; let codigo; const actual = P.alarma?.modoMc || (P.alarma?.activa ? "fuera" : "off"); if (!on || (modo === "casa" && actual === "fuera")) { codigo = await pedirCodigo(on ? "Código para pasar a modo casa" : undefined); if (codigo == null) return; } al.classList.add("wait");
@@ -920,9 +942,12 @@ document.addEventListener("click", async (ev) => {
     return;
   }
   const b = ev.target.closest("[data-act]"); if (!b) return;
-  b.classList.add("wait");
-  try { await api("/api/accion", { method: "POST", body: { id: b.dataset.id, accion: b.dataset.act, valor: b.dataset.valor } }); toast(b.dataset.txt || "Hecho"); setTimeout(refrescar, 1800); setTimeout(refrescar, 5000); }
-  catch (e) { if (e.message !== "PIN") toast(/sin conexión/.test(e.message) ? "⚠️ " + e.message : "No se pudo: " + e.message, 7000); }
+  try { navigator.vibrate && navigator.vibrate(40); } catch {}
+  b.classList.add("wait"); toast("⏳ " + (b.dataset.txt || "Enviando…"), 1800); // se ve al momento que has pulsado
+  const esTog = b.classList.contains("tog"), id = b.dataset.id;
+  if (esTog) { const on = b.dataset.act === "encender"; PEND[id] = { on, hasta: Date.now() + 120000 }; b.classList.toggle("on", on); b.classList.add("pend"); }
+  try { await api("/api/accion", { method: "POST", body: { id, accion: b.dataset.act, valor: b.dataset.valor } }); toast("✅ " + (b.dataset.txt || "Hecho").replace(/…$/, "")); setTimeout(refrescar, 1800); setTimeout(refrescar, 5000); }
+  catch (e) { delete PEND[id]; pintar(); if (e.message !== "PIN") toast(/sin conexión/.test(e.message) ? "⚠️ " + e.message : "❌ No se pudo: " + e.message, 7000); }
   finally { b.classList.remove("wait"); }
 });
 

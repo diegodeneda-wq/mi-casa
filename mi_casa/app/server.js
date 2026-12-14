@@ -392,7 +392,7 @@ async function estufaEstado(d) {
   const alarma = cruda && Date.now() - m.desde >= 5 * 60000 ? cruda : null;
   if (alarma && m.avisada !== alarma) { m.avisada = alarma; evento({ tipo: "estufa", disp: d.id, ubic: d.ubicacion, texto: `⚠️ La estufa tiene la alarma ${alarma}`, voz: `Atención. La estufa tiene la alarma ${alarma.replace(/\s+/g, " ").split("").join(" ")}. Revísala, por favor.` }); }
   if (!cruda) m.avisada = null;
-  if (fase === "WORK" && m.fase && m.fase !== "WORK" && ["START", "LOAD PELLET", "FLAME LIGHT"].includes(m.fase)) evento({ tipo: "estufa", disp: d.id, ubic: d.ubicacion, texto: "🔥 La estufa ya está encendida", voz: "La estufa ya está encendida" });
+  if (fase === "WORK" && m.fase && m.fase !== "WORK" && ["START", "LOAD PELLET", "FLAME LIGHT"].includes(m.fase)) evento({ tipo: "estufa", disp: d.id, ubic: d.ubicacion, texto: "🔥 La estufa ya está encendida" });
   m.fase = fase;
   return { online: true, on: cl.state === "heat", fase, texto: alarma ? `Alarma ${alarma}` : ESTUFA_TXT[fase] || (cl.state === "heat" ? "Encendida" : "Apagada"), temperatura: num(aire), humos: num(humo), nivel: num(niv), alarma };
 }
@@ -631,38 +631,71 @@ app.get("/api/alarma", async (req, res) => {
 const ALARMA_HUELLA = "5ae6dd0371f347441cc77df9c0b5f4373371ac6b345eaa56da9cc82ddde25e4f";
 const huellaAlarma = (c) => crypto.createHash("sha256").update("mi-casa-alarma:" + String(c ?? "")).digest("hex");
 const intentosAlarma = { fallos: 0, hasta: 0 };
+// cambia la alarma; pide código si BAJA la protección. Lanza errores con .status
+async function cambiarAlarma(req, modo, codigo, conVoz = true) {
+  const err = (m, st) => Object.assign(new Error(m), { status: st });
+  const l0 = await ringUbicacion(req.body?.u);
+  let actual = "off";
+  try { actual = l0?.hasAlarmBaseStation ? MODO_MC[await l0.getAlarmMode()] : MODO_MC[(await l0.getLocationMode()).mode]; } catch {}
+  const bajaProteccion = modo === "off" || (modo === "casa" && actual === "fuera");
+  if (bajaProteccion) {
+    if (Date.now() < intentosAlarma.hasta) throw err("Demasiados intentos. Espera unos minutos.", 429);
+    if (!crypto.timingSafeEqual(Buffer.from(huellaAlarma(codigo)), Buffer.from(ALARMA_HUELLA))) {
+      intentosAlarma.fallos++;
+      if (intentosAlarma.fallos >= 5) { intentosAlarma.hasta = Date.now() + 5 * 60000; intentosAlarma.fallos = 0; }
+      const quien = quienEs(req) || "Alguien";
+      log(`Alarma: código incorrecto (${quien})`);
+      evento({ tipo: "alarma", ubic: req.body?.u || ubicaciones[0]?.id, texto: `⚠️ ${quien} puso un código incorrecto en la alarma` });
+      throw err("Código incorrecto", 403);
+    }
+    intentosAlarma.fallos = 0;
+  }
+  if (actual === modo) return { yaEstaba: true };
+  const l = l0;
+  if (l.hasAlarmBaseStation) { modo === "fuera" ? await l.armAway() : modo === "casa" ? await l.armHome() : await l.disarm(); }
+  else await l.setLocationMode(modo === "fuera" ? "away" : modo === "casa" ? "home" : "disarmed");
+  const quien = quienEs(req) || "Alguien";
+  const txt = { fuera: "activó la alarma (fuera de casa)", casa: "activó la alarma (dentro de casa)", off: "desactivó la alarma" }[modo];
+  const voz = conVoz ? { fuera: "Alarma activada. La casa queda protegida.", casa: "Alarma activada en modo casa. Podéis moveros por dentro.", off: "Alarma desactivada. Bienvenidos a casa." }[modo] : undefined;
+  evento({ tipo: "alarma", ubic: req.body?.u || ubicaciones[0]?.id, texto: `${quien} ${txt}`, voz });
+  log(`Alarma: ${modo} (${l.name})`);
+  return { ok: true };
+}
 app.post("/api/alarma", async (req, res) => {
   try {
     // modos: "fuera" (todo armado), "casa" (armado estando dentro: no saltan los sensores interiores), "off"
     const modo = ["fuera", "casa", "off"].includes(req.body?.modo) ? req.body.modo : req.body?.activar ? "fuera" : "off";
-    const on = modo !== "off";
-    const l0 = await ringUbicacion(req.body?.u);
-    // pide código si BAJA la protección: desactivar, o pasar de "fuera de casa" a "dentro de casa"
-    let actual = "off";
-    try { actual = l0?.hasAlarmBaseStation ? MODO_MC[await l0.getAlarmMode()] : MODO_MC[(await l0.getLocationMode()).mode]; } catch {}
-    const bajaProteccion = modo === "off" || (modo === "casa" && actual === "fuera");
-    if (bajaProteccion) {
-      if (Date.now() < intentosAlarma.hasta) return res.status(429).json({ error: "Demasiados intentos. Espera unos minutos." });
-      if (!crypto.timingSafeEqual(Buffer.from(huellaAlarma(req.body?.codigo)), Buffer.from(ALARMA_HUELLA))) {
-        intentosAlarma.fallos++;
-        if (intentosAlarma.fallos >= 5) { intentosAlarma.hasta = Date.now() + 5 * 60000; intentosAlarma.fallos = 0; }
-        const quien = quienEs(req) || "Alguien";
-        log(`Alarma: código incorrecto (${quien})`);
-        evento({ tipo: "alarma", ubic: req.body?.u || ubicaciones[0]?.id, texto: `⚠️ ${quien} puso un código incorrecto en la alarma` });
-        return res.status(403).json({ error: "Código incorrecto" });
-      }
-      intentosAlarma.fallos = 0;
-    }
-    const l = await ringUbicacion(req.body?.u);
-    if (l.hasAlarmBaseStation) { modo === "fuera" ? await l.armAway() : modo === "casa" ? await l.armHome() : await l.disarm(); }
-    else await l.setLocationMode(modo === "fuera" ? "away" : modo === "casa" ? "home" : "disarmed");
-    const quien = quienEs(req) || "Alguien";
-    const txt = { fuera: "activó la alarma (fuera de casa)", casa: "activó la alarma (dentro de casa)", off: "desactivó la alarma" }[modo];
-    const voz = { fuera: "Alarma activada. La casa queda protegida.", casa: "Alarma activada en modo casa. Podéis moveros por dentro.", off: "Alarma desactivada. Bienvenidos a casa." }[modo];
-    evento({ tipo: "alarma", ubic: req.body?.u || ubicaciones[0]?.id, texto: `${quien} ${txt}`, voz });
-    log(`Alarma: ${modo} (${l.name})`);
+    await cambiarAlarma(req, modo, req.body?.codigo);
     res.json({ ok: true });
-  } catch (e) { res.status(502).json({ error: e.message }); }
+  } catch (e) { res.status(e.status || 502).json({ error: e.message }); }
+});
+// A DORMIR: alarma dentro de casa + cerrar la puerta (si no lo está). BUENOS DÍAS: quitar alarma (con código) + abrir el cerrojo
+app.post("/api/escena", async (req, res) => {
+  const esc = req.body?.escena; if (!["noche", "dia"].includes(esc)) return res.status(400).json({ error: "Escena no válida" });
+  const u = req.body?.u || ubicaciones[0]?.id, quien = quienEs(req) || "Alguien";
+  const hecho = [], fallos = [];
+  // 1) alarma (si pide código y está mal, no se toca nada más)
+  try { const r = await cambiarAlarma(req, esc === "noche" ? "casa" : "off", req.body?.codigo, false); hecho.push(esc === "noche" ? (r.yaEstaba ? "alarma ya estaba puesta" : "alarma puesta (dentro)") : (r.yaEstaba ? "alarma ya estaba quitada" : "alarma quitada")); }
+  catch (e) { if (e.status === 403 || e.status === 429) return res.status(e.status).json({ error: e.message }); fallos.push("alarma: " + e.message); }
+  // 2) puertas con Nuki de este sitio
+  for (const d of dispositivos.filter((x) => x.marca === "nuki" && x.tipo === "cerradura" && (!u || !x.ubicacion || x.ubicacion === u))) {
+    try {
+      nukiCache.t = 0; const s = await nukiEstado(d);
+      if (s.online === false) { fallos.push(`${d.nombre}: sin conexión`); continue; }
+      if (esc === "noche") {
+        if (s.cerrada) { hecho.push(`${d.nombre} ya estaba cerrada`); continue; }
+        if (s.puerta === "abierta") { fallos.push(`${d.nombre} está ABIERTA, ciérrala`); continue; }
+        await nukiAccion(d, "cerrar"); hecho.push(`${d.nombre} cerrada`);
+      } else {
+        if (!s.cerrada) { hecho.push(`${d.nombre} ya estaba sin cerrojo`); continue; }
+        await nukiAccion(d, "abrir"); hecho.push(`${d.nombre} sin cerrojo`);
+      }
+      setTimeout(() => leerEstado(d), 3000);
+    } catch (e) { fallos.push(`${d.nombre}: ${e.message}`); }
+  }
+  evento({ tipo: "alarma", ubic: u, texto: `${esc === "noche" ? "🌙" : "☀️"} ${quien}: ${[...hecho, ...fallos.map((f) => "⚠️ " + f)].join(" · ")}`, voz: fallos.length ? "Atención, no se pudo hacer todo" : undefined });
+  log(`Escena ${esc}:`, hecho.join(", "), fallos.join(", "));
+  res.json({ ok: !fallos.length, hecho, fallos });
 });
 
 // el coche (Mercedes eCitan por la conexión MercedesME 2020 de Home Assistant)

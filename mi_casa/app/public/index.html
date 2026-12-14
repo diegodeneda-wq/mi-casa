@@ -115,7 +115,7 @@ h3.sec a{color:var(--accent);text-transform:none;letter-spacing:0;font-size:13px
 .btn.danger{background:var(--surface2);color:var(--bad);border:1px solid var(--line)}
 .btn.warn{background:linear-gradient(135deg,#F2A13C,#F4876A);color:#fff}
 .btn:disabled{opacity:.5}
-.btn.wait{opacity:.6;pointer-events:none}
+.btn.wait{opacity:.6;pointer-events:none} .wait{pointer-events:none;animation:latidoB .7s ease-in-out infinite alternate} @keyframes latidoB{from{opacity:1}to{opacity:.45}}
 /* energía */
 .kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
 .kpi{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:12px;display:flex;flex-direction:column;gap:4px;min-width:0;text-align:left}
@@ -520,7 +520,9 @@ const botonesAlarma = (a, gris) => {
 function tarjetaAlarma() {
   const a = S.alarma; if (!a?.tipo || S.ubic !== (S.ubicaciones[0]?.id)) return "";
   return `<h3 class="sec">Alarma</h3><div class="acc"><div class="top"><span style="font-size:28px">🛡️</span><div class="t"><b>Alarma</b><small style="color:${a.activa ? "#F4876A" : "var(--accent,#2FE0B7)"};font-weight:700">${esc(a.texto || "")}</small></div></div>
-    <div class="btns" style="grid-template-columns:1fr 1fr 1fr">${botonesAlarma(a, "ghost")}</div></div>`;
+    <div class="btns" style="grid-template-columns:1fr 1fr 1fr">${botonesAlarma(a, "ghost")}</div>
+    <div class="btns" style="grid-template-columns:1fr 1fr;margin-top:8px"><button class="btn ghost" data-escena="noche">🌙 A dormir</button><button class="btn ghost" data-escena="dia">☀️ Levantarse</button></div>
+    <p class="note" style="margin:6px 2px 0">A dormir: alarma dentro + cerrar la puerta. Levantarse: quitar alarma + abrir el cerrojo.</p></div>`;
 }
 
 /* ---------- COCHE ---------- */
@@ -839,13 +841,15 @@ function confirmar(btn) {
 }
 async function hacer(id, accion, valor, btn) {
   if (btn) btn.classList.add("wait");
+  try { navigator.vibrate && navigator.vibrate(30); } catch {}
+  const espera = setTimeout(() => toast("⏳ " + (btn?.dataset.txt || "Enviando…"), 2500), 250); // si tarda, que se vea que se ha pulsado
   try {
     await api("/api/accion", { method: "POST", body: { id, accion, valor } });
-    if (navigator.vibrate) navigator.vibrate(30);
+    clearTimeout(espera);
     const d = S.dispositivos.find((x) => x.id === id);
     toast(btn?.dataset.txt || { abrir: "Abriendo…", cerrar: "Cerrando…", pestillo: "Abriendo pestillo…", encender: d?.tipo === "portal" ? "Abriendo el portal…" : "Encendido", apagar: "Apagado", alternar: "Hecho", parar: "Parado", posicion: "Moviendo…" }[accion] || "Hecho");
     setTimeout(refrescar, 1800); setTimeout(refrescar, 5000);
-  } catch (e) { toast("No se pudo: " + e.message, 4000); }
+  } catch (e) { clearTimeout(espera); if (btn?.classList.contains("tog")) btn.classList.toggle("on"); toast("❌ No se pudo: " + e.message, 4000); }
   finally { if (btn) btn.classList.remove("wait"); }
 }
 
@@ -857,6 +861,20 @@ document.addEventListener("click", async (ev) => {
   if (ds.tabgo) { S.tab = ds.tabgo; pintar(); return; }
   if (ds.avf) { S.avFiltro = ds.avf; pintar(); return; }
   if (ds.d) { hojaDispositivo(ds.d); return; }
+  if (ds.escena) {
+    const noche = ds.escena === "noche"; let codigo;
+    if (!noche) { codigo = await pedirCodigo("Código para quitar la alarma y abrir el cerrojo"); if (codigo == null) return; }
+    try { navigator.vibrate && navigator.vibrate(30); } catch {}
+    t.classList.add("wait"); toast(noche ? "⏳ Poniendo alarma y cerrando la puerta…" : "⏳ Quitando alarma y abriendo el cerrojo…", 3000);
+    const ir = (c) => api("/api/escena", { method: "POST", body: { escena: ds.escena, u: S.ubic, codigo: c } });
+    try {
+      let r; try { r = await ir(codigo); } catch (e) { if (noche && /código/i.test(e.message)) { const c = await pedirCodigo("La alarma estaba en «fuera»: pon el código"); if (c == null) return; r = await ir(c); } else throw e; }
+      toast((r.fallos.length ? "⚠️ " : "✅ ") + [...r.hecho, ...r.fallos].join(" · "), r.fallos.length ? 8000 : 4000);
+      S.alarmaT = 0; setTimeout(refrescar, 2500);
+    } catch (e) { toast("❌ No se pudo: " + e.message, 6000); }
+    finally { t.classList.remove("wait"); }
+    return;
+  }
   if (ds.alarma !== undefined) { const modo = ds.alarma, on = modo !== "off"; let codigo; const actual = S.alarma?.modoMc || (S.alarma?.activa ? "fuera" : "off"); if (!on || (modo === "casa" && actual === "fuera")) { codigo = await pedirCodigo(on ? "Código para pasar a modo casa" : undefined); if (codigo == null) return; } t.disabled = true; try { await api("/api/alarma", { method: "POST", body: { modo, u: S.ubic, codigo } }); const TX = { fuera: "Activada (fuera de casa)", casa: "Activada (dentro de casa)", off: "Desactivada" }; toast(TX[modo]); S.alarma = { ...S.alarma, activa: on, modoMc: modo, texto: TX[modo] }; pintar(); setTimeout(() => { S.alarmaT = 0; refrescar(); }, 3000); } catch (e) { toast("No se pudo: " + e.message, 4000); t.disabled = false; } return; }
   if (ds.saco) { let f = ds.saco === "otro" ? parseFloat(($("#sacoOtro").value || "").replace(",", ".")) : Number(ds.saco); if (!(f > 0)) { toast("Pon la cantidad en sacos"); return; } t.disabled = true; await api("/api/consumos/saco", { method: "POST", body: { fraccion: f } }).then(() => toast("Apuntado 🪵")).catch((e) => toast("No pude: " + e.message)); S.consumosT = 0; await refrescar(); return; }
   if (ds.llenado !== undefined) { t.disabled = true; await api("/api/consumos/saco", { method: "POST", body: { kg: 10 } }).then(() => toast("Apuntado: llenado de 10 kg 🪵")).catch((e) => toast("No pude: " + e.message)); S.consumosT = 0; await refrescar(); return; }
