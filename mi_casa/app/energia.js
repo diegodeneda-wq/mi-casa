@@ -87,10 +87,10 @@ export function arrancarEnergia({ app, load, save, log, fetchT, evento }) {
     const f = cfg.fuentes.casa; if (!f?.ip) return res.status(404).json({ error: "Sin medidor" });
     const hasta = Math.floor((Number(req.query.hasta) || Date.now()) / 1000), desde = Math.floor((Number(req.query.desde) || (Date.now() - 12 * 3600000)) / 1000);
     try {
-      let ts = desde, keys = null, paginas = 0; const filas = [];
+      let ts = desde, keys = null, paginas = 0, dbg = null; const filas = [];
       for (let vuelta = 0; vuelta < 40 && ts < hasta; vuelta++) {
         const r = await fetchT(`http://${f.ip}/rpc/EMData.GetData?id=0&ts=${ts}&end_ts=${hasta}`, {}, 8000);
-        const j = await r.json(); if (j.code) throw new Error(j.message || "error del medidor"); paginas++;
+        const j = await r.json(); if (j.code) throw new Error(j.message || "error del medidor"); paginas++; if (req.query.debug) (dbg ||= []).push({ pedido: ts, next: j.next_record_ts, bloques: (j.data || []).map((x) => ({ ts: x.ts, period: x.period, n: (x.values || []).length })) });
         keys = keys || j.keys;
         const antes = filas.length; let ultimo = 0;
         for (const b of j.data || []) (b.values || []).forEach((v, i) => { const t = b.ts + i * (b.period || 60); if (t >= hasta) return; if (t > ultimo) ultimo = t; filas.push({ t: t * 1000, v }); });
@@ -121,7 +121,7 @@ export function arrancarEnergia({ app, load, save, log, fetchT, evento }) {
         }
       }
       const lista = Object.values(horas).sort((a, b) => a.hora.localeCompare(b.hora)).map((o) => Object.fromEntries(Object.entries(o).map(([a, b]) => [a, typeof b === "number" && a !== "casaMaxT" ? +b.toFixed(3) : b])));
-      res.json({ keys, registros: filas.length, paginas, horas: lista, minutos: req.query.detalle === "min" ? minutos : undefined });
+      res.json({ keys, registros: filas.length, paginas, dbg: dbg?.slice(0, 6), horas: lista, minutos: req.query.detalle === "min" ? minutos : undefined });
     } catch (e) { res.status(502).json({ error: e.message }); }
   });
   app.get("/api/energia", (req, res) => {
