@@ -120,7 +120,7 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
           desde: lugar({ lat: v.lat0, lon: v.lon0 }), hasta: lugar(a), lat0: v.lat0, lon0: v.lon0, lat1: a.lat, lon1: a.lon };
         viajes.unshift(vj); viajes = viajes.slice(0, 2000); save("coche_viajes.json", viajes);
         log(`Coche: viaje de ${km} km, ${pct ?? "?"} % de batería`);
-        ponerNombres(vj).catch(() => {});
+        ponerNombres(vj).then(() => marcarPerros(vj)).then((c) => { if (c) save("coche_viajes.json", viajes); }).catch(() => {});
       }
     }
 
@@ -226,6 +226,45 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
     if (cambio) save("coche_viajes.json", viajes);
   }
   setTimeout(async () => { for (const v of viajes.slice(0, 60)) { try { await ponerNombres(v); } catch {} } }, 30000);
+  // "Trabajo" (GABADI, Narón): se coge el sitio donde aparcó el coche al llegar a Narón
+  (function trabajoEnNaron() {
+    if (cfg.trabajo1) return;
+    const t = destinos.find((d) => /^trabajo$/i.test(d.nombre));
+    const v = viajes.find((x) => x.lat1 != null && x.km >= 5 && /nar[oó]n/i.test(x.nomHasta || x.hasta || ""));
+    if (!t || !v) return;
+    Object.assign(t, { lat: v.lat1, lon: v.lon1, buscar: "GABADI, Narón", kmIda: null, kmVuelta: null, error: null });
+    save("coche_destinos.json", destinos); cfg.trabajo1 = true; guardarCfg(); log("Coche: Trabajo situado en Narón");
+  })();
+
+  /* ---------- PERROS: viajes en los que se dejan los perros por el camino ----------
+     P  = los dejas de camino (A → perros → B)
+     PP = vas a dejarlos y vuelves hacia casa (A → perros → Casa → B)
+     Se deduce comparando los km reales con las rutas posibles. */
+  async function marcarPerros(v, forzar) {
+    if (!cfg.perros || v.perrosFijo !== undefined || v.lat0 == null || v.lat1 == null || v.km < 5) return false;
+    if (v.perrosV === 1 && !forzar) return false;
+    const A = { lat: v.lat0, lon: v.lon0 }, B = { lat: v.lat1, lon: v.lon1 }, P = cfg.perros, C = casa();
+    const directo = await ruta(A, B); await espera(1100);
+    let tipo = null, vr = null;
+    if (v.km > directo.km * 1.2 + 3) {
+      const aP = await ruta(A, P); await espera(1100);
+      const pB = await ruta(P, B); await espera(1100);
+      const opciones = [{ t: "P", tramos: [aP, pB] }];
+      if (distKm(B, C) > 1.5) { const pC = await ruta(P, C); await espera(1100); const cB = await ruta(C, B); await espera(1100); opciones.push({ t: "PP", tramos: [aP, pC, cB] }); }
+      let mejor = null;
+      for (const o of opciones) { const km = o.tramos.reduce((x, r) => x + r.km, 0), min = o.tramos.reduce((x, r) => x + r.min, 0), err = Math.abs(km - v.km) / v.km; if (!mejor || err < mejor.err) mejor = { ...o, km, min, err }; }
+      if (mejor && mejor.err <= 0.2) { tipo = mejor.t; vr = mejor.min > 0 ? Math.round(mejor.km / (mejor.min / 60)) : null; }
+    }
+    v.perros = tipo; v.perrosV = 1; if (tipo && vr) v.vRuta = vr; // velocidad de la ruta de verdad (con el desvío)
+    return true;
+  }
+  async function repasarPerros(forzar) {
+    let n = 0;
+    for (const v of viajes.slice(0, 80)) { try { if (await marcarPerros(v, forzar)) n++; } catch {} }
+    if (n) save("coche_viajes.json", viajes);
+  }
+  setTimeout(() => repasarPerros(false), 90000);
+
   function ajusteSentido(d, m, sentido) {
     const vs = viajes.map(conLugares).filter((v) => v.pct > 0 && v.km >= 3 && (sentido === "ida" ? v.desde === "Casa" && v.hasta === d.nombre : v.desde === d.nombre && v.hasta === "Casa"));
     if (vs.length < 2) return { f: 1, n: vs.length };
@@ -365,6 +404,25 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
     } catch (e) {
       res.json({ ok: false, texto: /No encuentro/.test(e.message) ? `No encuentro «${sitio}». Prueba con el nombre del pueblo o la ciudad.` : "No he podido calcular la ruta ahora mismo. Prueba otra vez en un momento." });
     }
+  });
+  app.get("/api/coche/perros", (req, res) => res.json({ sitio: cfg.perros || null }));
+  app.post("/api/coche/perros", async (req, res) => {
+    try {
+      const b = req.body || {};
+      let p = null;
+      if (Number.isFinite(+b.lat) && Number.isFinite(+b.lon)) p = { lat: +b.lat, lon: +b.lon };
+      else if (b.buscar) p = await geocodificar(String(b.buscar).slice(0, 120));
+      if (!p) return res.status(400).json({ error: "Falta el sitio" });
+      cfg.perros = { ...p, nombre: String(b.nombre || b.buscar || "Perros").slice(0, 40) }; guardarCfg();
+      for (const v of viajes) delete v.perrosV;
+      repasarPerros(true).catch(() => {});
+      res.json({ ok: true, sitio: cfg.perros });
+    } catch (e) { res.status(400).json({ error: e.message }); }
+  });
+  app.post("/api/coche/viaje/:id/perros", (req, res) => {
+    const v = viajes.find((x) => x.id === req.params.id); if (!v) return res.status(404).json({ error: "No existe ese viaje" });
+    const val = req.body?.valor; v.perrosFijo = val === "P" || val === "PP" ? val : null; v.perros = v.perrosFijo;
+    save("coche_viajes.json", viajes); res.json({ ok: true, perros: v.perros });
   });
   app.post("/api/coche/destinos", async (req, res) => {
     const nombre = String(req.body?.nombre || "").trim().slice(0, 40), buscar = String(req.body?.buscar || req.body?.nombre || "").trim().slice(0, 120);
