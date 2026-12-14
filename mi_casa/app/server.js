@@ -541,6 +541,17 @@ app.post("/api/salir", (req, res) => { const t = cookie(req, "mc"); if (t) { del
 
 app.get("/api/voz-audio/:id", (req, res) => { const b = audios.get(req.params.id); if (!b) return res.status(404).end(); res.set({ "Content-Type": "audio/mpeg", "Cache-Control": "no-store" }); res.end(b); });
 app.use("/api", (req, res, next) => autenticado(req) ? next() : res.status(401).json({ error: "Entra con tu PIN" }));
+/* caras de la familia (fotos guardadas solo aquí, en casa; no van al código) */
+const carasDir = path.join(DATA, "caras");
+const nomCara = (n) => String(n || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9]/g, "").slice(0, 30);
+app.get("/api/caras", (req, res) => { try { res.json(fs.readdirSync(carasDir).filter((f) => f.endsWith(".jpg")).map((f) => f.slice(0, -4))); } catch { res.json([]); } });
+app.get("/api/caras/:n", (req, res) => { const f = path.join(carasDir, nomCara(req.params.n) + ".jpg"); if (!fs.existsSync(f)) return res.status(404).end(); res.setHeader("Cache-Control", "private, max-age=86400"); res.type("jpg").send(fs.readFileSync(f)); });
+app.post("/api/caras/:n", (req, res) => {
+  const m = /^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body?.foto || "")); const n = nomCara(req.params.n);
+  if (!m || !n) return res.status(400).json({ error: "Foto no válida" });
+  const buf = Buffer.from(m[1], "base64"); if (buf.length > 150000) return res.status(400).json({ error: "Foto demasiado grande" });
+  fs.mkdirSync(carasDir, { recursive: true }); fs.writeFileSync(path.join(carasDir, n + ".jpg"), buf); res.json({ ok: true });
+});
 
 app.post("/api/yo", (req, res) => {
   const t = cookie(req, "mc"), p = String(req.body?.persona || "").trim().slice(0, 30);
