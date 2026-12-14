@@ -3,6 +3,8 @@
 // y lo que gastan los coches (eCitan eléctrica y GLC de gasolina).
 // ================================================================
 
+import { precioEn } from "./luz.js";
+
 const ENCENDIDA = new Set(["START", "LOAD PELLET", "FLAME LIGHT", "WORK", "CLEANING FIRE-POT"]);
 const hoyTxt = (t = Date.now()) => new Date(t).toLocaleDateString("sv-SE", { timeZone: "Europe/Madrid" }); // AAAA-MM-DD
 const mesTxt = (t = Date.now()) => hoyTxt(t).slice(0, 7);
@@ -37,6 +39,30 @@ export function arrancarConsumos({ app, ha, haToken, load, save, log, dispositiv
       if (ENCENDIDA.has(lista[i].state) && b > a) min += (b - a) / 60000;
     }
     return Math.round(min);
+  }
+
+  /* ---------- bombas de la piscina: lo que gastan, minuto a minuto con el precio de cada hora ---------- */
+  C.bombas = C.bombas || { dias: {} };
+  const bombas = () => dispositivos().filter((d) => d.tipo === "depuradora");
+  setInterval(() => {
+    const dia = hoyTxt(); let algo = false;
+    for (const d of bombas()) {
+      const s = estados.get(d.id); if (!s?.online || typeof s.potencia !== "number") continue;
+      const kwh = Math.max(0, s.potencia) / 1000 / 60;
+      const x = C.bombas.dias[dia] = C.bombas.dias[dia] || { kwh: 0, eur: 0, min: 0 };
+      x.kwh += kwh; x.eur += kwh * precioEn(new Date()); if (s.potencia > 20) x.min += 1; algo = true;
+    }
+    if (algo && new Date().getMinutes() % 5 === 0) guardar();
+  }, 60000);
+  function infoBombas() {
+    const L = bombas(); if (!L.length) return null;
+    const hoy = hoyTxt(), mes = mesTxt(), r = (x) => ({ kwh: +x.kwh.toFixed(2), eur: +x.eur.toFixed(2), horas: +(x.min / 60).toFixed(1) });
+    const suma = (f) => Object.entries(C.bombas.dias).filter(([k]) => f(k)).reduce((t, [, x]) => ({ kwh: t.kwh + x.kwh, eur: t.eur + x.eur, min: t.min + x.min }), { kwh: 0, eur: 0, min: 0 });
+    const hace7 = hoyTxt(Date.now() - 6 * 864e5);
+    const ahora = L.reduce((t, d) => t + (estados.get(d.id)?.potencia || 0), 0);
+    const midiendo = L.some((d) => typeof estados.get(d.id)?.potencia === "number");
+    const dias = Object.keys(C.bombas.dias).sort();
+    return { nombre: L.map((d) => d.nombre).join(" + "), midiendo, ahoraW: Math.round(ahora), hoy: r(suma((k) => k === hoy)), semana: r(suma((k) => k >= hace7)), mes: r(suma((k) => k.startsWith(mes))), desde: dias[0] || hoy };
   }
 
   /* ---------- cálculo ---------- */
@@ -103,7 +129,7 @@ export function arrancarConsumos({ app, ha, haToken, load, save, log, dispositiv
   /* ---------- API ---------- */
   app.get("/api/consumos", async (req, res) => {
     let cs = []; try { cs = await coches(); } catch (e) { log("Consumos coches:", e.message); }
-    res.json({ estufa: estufa() ? pellets() : null, coches: cs, precios: { saco: C.precioSaco, kgSaco: C.kgSaco, gasolina: C.precioGasolina, kWh: C.precioKWh ?? load("coche.json", {}).precioKWh ?? null } });
+    res.json({ estufa: estufa() ? pellets() : null, bombas: infoBombas(), coches: cs, precios: { saco: C.precioSaco, kgSaco: C.kgSaco, gasolina: C.precioGasolina, kWh: C.precioKWh ?? load("coche.json", {}).precioKWh ?? null } });
   });
   app.post("/api/consumos/saco", async (req, res) => {
     const f = req.body?.kg != null ? Number(req.body.kg) / (C.kgSaco || 15) : Number(req.body?.fraccion); if (!(f > 0 && f <= 5)) return res.status(400).json({ error: "Cantidad no válida" });

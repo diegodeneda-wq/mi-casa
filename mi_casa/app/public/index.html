@@ -453,14 +453,19 @@ function vConsumos() {
     <div class="kv"><div><b>${n1(e.horasHoy)} h</b><small>encendida hoy</small></div><div><b>${n1(e.horasSemana)} h</b><small>últimos 7 días</small></div><div><b>${eur(e.gastoMes)}</b><small>en pellets este mes</small></div></div>
     <div class="card" style="padding:14px;margin-top:8px">
       ${e.porHora ? `<p style="margin:0 0 6px"><b style="font-size:20px">${eur(e.porHora.euros)}</b> por hora encendida · ${n1(e.porHora.kg)} kg/h</p><p class="note" style="margin:0">Un saco de ${e.kgSaco} kg te dura unas <b>${n1(e.horasPorSaco)} horas</b> de estufa${e.nivelMedio ? ` (potencia media ${n1(e.nivelMedio)})` : ""}.</p>`
-        : `<p class="note" style="margin:0">Para calcular cuánto gasta por hora necesito <b>la próxima vez que echéis pellets</b>: apuntadla aquí con el botón. Cuanto más parecido rellenéis la tolva cada vez, más exacto sale.</p>`}
+        : `<p class="note" style="margin:0">Para calcular cuánto gasta por hora necesito <b>la próxima carga</b>: cuando la llenéis, pulsad el botón.</p>`}
       ${e.desdeUltima ? `<p class="note" style="margin:8px 0 0">Desde la última carga: <b>${n1(e.desdeUltima.horas)} h</b> encendida${e.desdeUltima.sacos != null ? ` · ≈ ${frac(e.desdeUltima.sacos)} de saco gastado` : ""}.</p>` : ""}
     </div>
-    <p class="note" style="margin:10px 0 6px">¿Habéis echado pellets? Toca cuánto:</p>
+    <p class="note" style="margin:10px 0 6px">¿Habéis llenado la estufa?</p>
     <button class="btn" style="position:relative;overflow:visible;width:100%;margin-bottom:8px;font-size:17px;padding:14px" data-llenado>🪵 Llenado (10 kg)${e.cargas ? `<span style="position:absolute;top:-8px;right:-6px;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#F59E0B;color:#111;font-size:13px;font-weight:700;line-height:22px;text-align:center">${e.cargas}</span>` : ""}</button>
-    <div class="btns" style="display:grid;grid-template-columns:repeat(4,1fr)!important">${[[1 / 3, "⅓ saco"], [0.5, "½ saco"], [2 / 3, "⅔ saco"], [1, "1 saco"]].map(([f, t]) => `<button class="btn" data-saco="${f}">${t}</button>`).join("")}</div>
-    <div class="inl"><input id="sacoOtro" inputmode="decimal" placeholder="Otra cantidad (sacos, p. ej. 1,5)"><button class="btn ghost" data-saco="otro">Apuntar</button></div>
-    ${e.sacos.length ? `<div style="margin-top:8px">${e.sacos.slice(0, 6).map((x) => `<div class="vj"><div>🪵 ${frac(x.fraccion)} de saco</div><span>${hora(x.ts)} <button class="btn ghost" style="padding:2px 8px;font-size:12px;margin-left:6px" data-sacodel="${esc(x.id)}">Quitar</button></span></div>`).join("")}</div>` : ""}`;
+    
+    ${e.sacos.length ? `<div style="margin-top:8px">${e.sacos.slice(0, 6).map((x, i) => `<div class="vj"><div>🪵 Carga ${e.cargas - i} · ${Math.round(x.fraccion * e.kgSaco)} kg</div><span>${hora(x.ts)} <button class="btn ghost" style="padding:2px 8px;font-size:12px;margin-left:6px" data-sacodel="${esc(x.id)}">Quitar</button></span></div>`).join("")}</div>` : ""}`;
+  }
+  const bo = c.bombas;
+  if (bo) {
+    h += `<h3 class="sec" style="margin-top:16px">🏊 ${esc(bo.nombre)}</h3>
+    <div class="kv"><div><b>${bo.ahoraW} W</b><small>ahora</small></div><div><b>${n1(bo.hoy.kwh)} kWh</b><small>hoy · ${eur(bo.hoy.eur)}</small></div><div><b>${eur(bo.mes.eur)}</b><small>este mes · ${n1(bo.mes.kwh)} kWh</small></div></div>
+    <p class="note" style="margin:6px 2px 0">Funcionando hoy <b>${n1(bo.hoy.horas)} h</b> · últimos 7 días <b>${n1(bo.semana.horas)} h</b>, ${n1(bo.semana.kwh)} kWh, ${eur(bo.semana.eur)}${bo.midiendo ? "" : " · ⚠️ el Shelly no da el consumo"}. Calculado con el precio de cada hora; cuenta desde ${new Date(bo.desde + "T12:00").toLocaleDateString("es-ES", { day: "numeric", month: "short" })}.</p>`;
   }
   if (c.coches?.length) {
     h += `<h3 class="sec" style="margin-top:16px">🚗 Coches</h3>`;
