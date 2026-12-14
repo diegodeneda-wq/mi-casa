@@ -82,6 +82,37 @@ export function arrancarEnergia({ app, load, save, log, fetchT, evento }) {
   setInterval(() => ciclo().catch((e) => log("Energía:", e.message)), 60000);
   ciclo().catch(() => {});
 
+  // REGISTRO del Pro 3EM (guarda el consumo minuto a minuto): kWh y picos por hora entre dos momentos
+  app.get("/api/energia/registro", async (req, res) => {
+    const f = cfg.fuentes.casa; if (!f?.ip) return res.status(404).json({ error: "Sin medidor" });
+    const hasta = Math.floor((Number(req.query.hasta) || Date.now()) / 1000), desde = Math.floor((Number(req.query.desde) || (Date.now() - 12 * 3600000)) / 1000);
+    try {
+      let ts = desde, keys = null; const filas = [];
+      for (let vuelta = 0; vuelta < 40 && ts < hasta; vuelta++) {
+        const r = await fetchT(`http://${f.ip}/rpc/EMData.GetData?id=0&ts=${ts}&end_ts=${hasta}`, {}, 8000);
+        const j = await r.json(); if (j.code) throw new Error(j.message || "error del medidor");
+        keys = keys || j.keys;
+        for (const b of j.data || []) (b.values || []).forEach((v, i) => filas.push({ t: (b.ts + i * (b.period || 60)) * 1000, v }));
+        if (!j.next_record_ts || j.next_record_ts <= ts) break; ts = j.next_record_ts;
+      }
+      if (!keys) return res.json({ keys: null, horas: [] });
+      const k = (n) => keys.indexOf(n);
+      const L = { casa: "a", calderas: "b", cocina: "c" };
+      const horas = {};
+      for (const { t, v } of filas) {
+        if (t / 1000 < desde || t / 1000 > hasta) continue;
+        const h = new Date(t + 3600000).toISOString().slice(0, 13); // hora de España (invierno)
+        const o = (horas[h] ??= { hora: h });
+        for (const [id, l] of Object.entries(L)) {
+          const e = k(`${l}_total_act_energy`), m = k(`${l}_max_act_power`);
+          if (e >= 0) o[id + "KWh"] = (o[id + "KWh"] || 0) + (v[e] || 0) / 1000;
+          if (m >= 0 && v[m] > (o[id + "Max"] || 0)) { o[id + "Max"] = v[m] / 1000; if (id === "casa") o.casaMaxT = t; }
+        }
+      }
+      const lista = Object.values(horas).sort((a, b) => a.hora.localeCompare(b.hora)).map((o) => Object.fromEntries(Object.entries(o).map(([a, b]) => [a, typeof b === "number" && a !== "casaMaxT" ? +b.toFixed(3) : b])));
+      res.json({ keys, minutos: filas.length, horas: lista });
+    } catch (e) { res.status(502).json({ error: e.message }); }
+  });
   app.get("/api/energia", (req, res) => {
     const { eurKWh, periodo, nombre, color } = precioAhora(), mes = acum[mesActual()] || {};
     const hoy = new Date(Date.now() + 3600000).toISOString().slice(0, 10);

@@ -242,20 +242,23 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
      Se deduce comparando los km reales con las rutas posibles. */
   async function marcarPerros(v, forzar) {
     if (!cfg.perros || v.perrosFijo !== undefined || v.lat0 == null || v.lat1 == null || v.km < 5) return false;
-    if (v.perrosV === 1 && !forzar) return false;
+    if (v.perrosV === 2 && !forzar) return false;
     const A = { lat: v.lat0, lon: v.lon0 }, B = { lat: v.lat1, lon: v.lon1 }, P = cfg.perros, C = casa();
     const directo = await ruta(A, B); await espera(1100);
     let tipo = null, vr = null;
-    if (v.km > directo.km * 1.2 + 3) {
+    if (v.km >= directo.km + 3) { // hizo un desvío de verdad
       const aP = await ruta(A, P); await espera(1100);
       const pB = await ruta(P, B); await espera(1100);
-      const opciones = [{ t: "P", tramos: [aP, pB] }];
-      if (distKm(B, C) > 1.5) { const pC = await ruta(P, C); await espera(1100); const cB = await ruta(C, B); await espera(1100); opciones.push({ t: "PP", tramos: [aP, pC, cB] }); }
+      const fin = distKm(B, C) < 1.5, ini = distKm(A, C) < 1.5;
+      // P: los deja de camino · PP: va a dejarlos y vuelve hacia casa (también ida y vuelta Casa → perros → Casa)
+      const opciones = [{ t: ini && fin ? "PP" : "P", tramos: [aP, pB] }];
+      if (!fin) { const pC = await ruta(P, C); await espera(1100); const cB = await ruta(C, B); await espera(1100); opciones.push({ t: "PP", tramos: [aP, pC, cB] }); }
       let mejor = null;
       for (const o of opciones) { const km = o.tramos.reduce((x, r) => x + r.km, 0), min = o.tramos.reduce((x, r) => x + r.min, 0), err = Math.abs(km - v.km) / v.km; if (!mejor || err < mejor.err) mejor = { ...o, km, min, err }; }
-      if (mejor && mejor.err <= 0.2) { tipo = mejor.t; vr = mejor.min > 0 ? Math.round(mejor.km / (mejor.min / 60)) : null; }
+      const errDirecto = Math.abs(directo.km - v.km) / v.km;
+      if (mejor && mejor.err <= 0.15 && mejor.err < errDirecto && mejor.km - directo.km >= 2) { tipo = mejor.t; vr = mejor.min > 0 ? Math.round(mejor.km / (mejor.min / 60)) : null; }
     }
-    v.perros = tipo; v.perrosV = 1; if (tipo && vr) v.vRuta = vr; // velocidad de la ruta de verdad (con el desvío)
+    v.perros = tipo; v.perrosV = 2; if (tipo && vr) v.vRuta = vr; // velocidad de la ruta de verdad (con el desvío)
     return true;
   }
   async function repasarPerros(forzar) {
