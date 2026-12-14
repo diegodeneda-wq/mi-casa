@@ -263,7 +263,15 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
     for (const v of viajes.slice(0, 80)) { try { if (await marcarPerros(v, forzar)) n++; } catch {} }
     if (n) save("coche_viajes.json", viajes);
   }
-  setTimeout(() => repasarPerros(false), 90000);
+  // dónde deja Diego los perros: Bardaos (San Sadurniño)
+  setTimeout(async () => {
+    if (!cfg.perros) {
+      for (const q of ["Bardaos, San Sadurniño, A Coruña", "Bardaos, A Coruña", "Bardaso, San Sadurniño, A Coruña"]) {
+        try { const p = await geocodificar(q); cfg.perros = { ...p, nombre: "Bardaos" }; guardarCfg(); log(`Coche: perros en Bardaos (${p.lat.toFixed(4)}, ${p.lon.toFixed(4)})`); break; } catch { await espera(1200); }
+      }
+    }
+    repasarPerros(false);
+  }, 60000);
 
   function ajusteSentido(d, m, sentido) {
     const vs = viajes.map(conLugares).filter((v) => v.pct > 0 && v.km >= 3 && (sentido === "ida" ? v.desde === "Casa" && v.hasta === d.nombre : v.desde === d.nombre && v.hasta === "Casa"));
