@@ -169,11 +169,11 @@ body[data-tema="neon"] .acc,body[data-tema="neon"] .tiempo,body[data-tema="neon"
 @keyframes latido{0%{opacity:.8;transform:scale(1)}80%,100%{opacity:0;transform:scale(1.25)}}
 #recs{display:flex;flex-direction:column;gap:6px;margin:0 0 8px}
 #recs .rp{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:7px 10px;font-size:15px}
-#recs .rd{font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:4px 2px 0}
+#recs .rd{font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:2px 2px 0}
 #recs .rd.hoy{color:var(--accent,#2FE0B7)}
 #recs .rp.hoy{border-color:var(--accent,#2FE0B7);box-shadow:inset 3px 0 0 var(--accent,#2FE0B7)}
-#recs{gap:4px!important}#recs .rp{padding:5px 10px!important}
-#recs .rp i{width:30px;height:30px;flex:none;display:block}
+#recs{gap:4px!important}#recs .rp{padding:3px 10px!important}
+#recs .rp i{width:26px;height:26px;flex:none;display:block}
 #recs .rp b{font-weight:800}#recs .rp small{color:var(--muted);margin-left:auto;white-space:nowrap}
 #recsG{position:absolute;inset:0;z-index:20;background:linear-gradient(160deg,#0F1C24,#0F282E);color:#fff;display:none;flex-direction:column;padding:clamp(14px,2.4vw,28px);gap:clamp(8px,1.4vw,14px);overflow:auto}
 #recsG.on{display:flex} body.llaman #recsG{display:none}
@@ -214,7 +214,7 @@ body[data-tema="neon"] .acc,body[data-tema="neon"] .tiempo,body[data-tema="neon"
   <div class="lado">
     <div class="reloj">
       <div><b id="hora">--:--</b><small id="fecha"></small><small id="luz" class="luz"></small></div>
-      <div class="ir"><button class="ico" id="recBtn" title="¿De qué te aviso?">🔔</button><button class="ico" id="voz" title="Voz: activar o silenciar">🔊</button><button class="ico" id="temaBtn" title="Cambiar el fondo">🎨</button><button class="ico" id="menu" title="Menú completo">☰</button></div>
+      <div class="ir"><button class="ico" id="escBtn" data-escena="noche" title="A dormir: alarma dentro + cerrar la puerta">🌙</button><button class="ico" id="recBtn" title="¿De qué te aviso?">🔔</button><button class="ico" id="voz" title="Voz: activar o silenciar">🔊</button><button class="ico" id="temaBtn" title="Cambiar el fondo">🎨</button><button class="ico" id="menu" title="Menú completo">☰</button></div>
     </div>
     <div id="recs"></div>
     <div class="aviso" id="aviso"><span>🔔 Llaman al timbre</span><button id="vale">Vale</button></div>
@@ -240,7 +240,7 @@ async function api(ruta, o = {}) {
 }
 const botonesAlarma = (a) => {
   const m = a.modoMc || (a.activa ? "fuera" : "off");
-  return [["fuera", "Activar", "fuera de casa"], ["casa", "Activar", "dentro de casa"], ["off", "Desactivar", "con código"]]
+  return [["fuera", "Activar", "fuera"], ["casa", "Activar", "dentro"], ["off", "Desactivar", "con código"]]
     .map(([k, t, sub]) => `<button class="btn${m === k ? " g" : ""}" data-alarma="${k}" style="line-height:1.05;font-size:clamp(13px,1.3vw,19px);white-space:normal">${m === k ? "✓ " : ""}${t}<small style="display:block;font-size:clamp(10px,1vw,13px);font-weight:600;opacity:.8;margin-top:3px">(${sub})</small></button>`).join("");
 };
 // teclado para el código de la alarma (solo para desactivar)
@@ -348,7 +348,10 @@ const PEND = {}; // botones pulsados que aún esperan a que el aparato cambie
 let CARGAS = 0; // número de cargas de pellets apuntadas
 async function leerCargas() { try { const c = await api("/api/consumos"); const n = c?.estufa?.cargas || 0; if (n !== CARGAS) { CARGAS = n; pintar(); } } catch {} }
 setTimeout(leerCargas, 1500); setInterval(leerCargas, 300000);
+function pintaEscena() { const b = $("#escBtn"); if (!b) return; const dia = P.alarma?.modoMc === "casa";
+  b.dataset.escena = dia ? "dia" : "noche"; b.textContent = dia ? "☀️" : "🌙"; b.title = dia ? "Levantarse: quitar alarma + abrir el cerrojo" : "A dormir: alarma dentro + cerrar la puerta"; }
 function pintar() {
+  pintaEscena();
   const accs = [...P.disp.filter((d) => d.tipo === "cerradura"), ...P.disp.filter((d) => d.tipo === "portal")];
   $("#accs").innerHTML = accs.map((d) => {
     const s = d.estado || {};
@@ -364,9 +367,7 @@ function pintar() {
       <div class="btns"><button class="btn ${cA}" ${abrir} data-pos="abierta" data-id="${esc(d.id)}">Abrir</button><button class="btn ${cC}" ${cerrar} data-pos="cerrada" data-id="${esc(d.id)}">Cerrar</button></div></div>`;
   }).join("") + (P.alarma?.tipo ? (() => { const a = P.alarma;
     return `<div class="acc" style="margin-bottom:6px"><div class="cab"><b>🛡️ Alarma</b><span class="${a.activa ? "alarma" : "ok"}">${esc(a.texto || "")}</span></div>
-      <div class="btns" style="grid-template-columns:1fr 1fr 1fr">${botonesAlarma(a)}</div></div>
-    <div class="acc" style="margin-bottom:6px"><div class="cab"><b>🛏️ Noche</b><span>Alarma + puerta</span></div>
-      <div class="btns"><button class="btn g" data-escena="noche">🌙 A dormir</button><button class="btn g" data-escena="dia">☀️ Levantarse</button></div></div>`; })() : "");
+      <div class="btns" style="grid-template-columns:1fr 1fr 1fr">${botonesAlarma(a)}</div></div>`; })() : "");
   const aps = P.disp.filter((d) => d.marca === "shelly" && d.tipo !== "portal" && d.tipo !== "persiana");
   const est = P.disp.filter((d) => d.marca === "ha").map((d) => { const s0 = d.estado || {};
     let pe = PEND[d.id]; if (pe && (pe.hasta < Date.now() || s0.on === pe.on)) { delete PEND[d.id]; pe = null; }
