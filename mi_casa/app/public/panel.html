@@ -139,7 +139,7 @@ body[data-tema="elegante"] .reloj b,body[data-tema="elegante"] .acc .cab b{color
 body[data-tema="neon"] .acc,body[data-tema="neon"] .tiempo,body[data-tema="neon"] .apar{box-shadow:0 0 14px color-mix(in srgb,var(--line) 45%,transparent)}
 
 /* consumo (diseño B: cámara arriba, debajo consumo + tiempo) */
-.cam{max-height:50%}
+.cam{max-height:44%}
 .izq .fila{display:grid;grid-template-columns:1.15fr 1fr;gap:clamp(8px,1.2vw,14px);flex:1;min-height:0}
 .izq .fila>.tiempo{min-height:0}
 .izq #tiempo .arriba{flex-direction:column;align-items:stretch} .izq #tiempo .dias{border-left:0;border-top:1px solid var(--line);padding:8px 0 0}
@@ -148,7 +148,8 @@ body[data-tema="neon"] .acc,body[data-tema="neon"] .tiempo,body[data-tema="neon"
 .ener .ecab{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:clamp(14px,1.4vw,18px)}
 .ener .pp{font-size:clamp(12px,1.1vw,15px);color:var(--ink);font-weight:600;white-space:nowrap}
 .ener .pp i{font-style:normal;color:#0F1C24;border-radius:99px;padding:1px 8px;font-weight:800;margin-right:4px}
-.ener .erows{display:flex;flex-direction:column;gap:2px;flex:1;justify-content:space-evenly;min-height:0}
+.ener .erows{display:flex;flex-direction:column;gap:2px;flex:none;justify-content:space-evenly}
+.ener .miniG{flex:1 1 auto;min-height:60px;display:flex;flex-direction:column;color:var(--muted)}.ener .miniG .gz{flex:1;min-height:0}
 .ener .eh,.ener .er{display:grid;grid-template-columns:24px 1fr 1fr 1fr;gap:8px;align-items:center}
 .ener .eh{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em;text-align:right;border-bottom:1px solid var(--line);padding-bottom:3px}
 .ener .er{font-size:clamp(12px,1.1vw,15px)}
@@ -168,8 +169,9 @@ body[data-tema="neon"] .acc,body[data-tema="neon"] .tiempo,body[data-tema="neon"
 #recs .rp{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:7px 10px;font-size:15px}
 #recs .rp i{width:30px;height:30px;flex:none;display:block}
 #recs .rp b{font-weight:800}#recs .rp small{color:var(--muted);margin-left:auto;white-space:nowrap}
-#recsG{position:absolute;inset:0;z-index:4;background:linear-gradient(160deg,rgba(15,28,36,.96),rgba(15,40,46,.94));color:#fff;display:none;flex-direction:column;padding:clamp(14px,2.4vw,28px);gap:clamp(8px,1.4vw,14px);overflow:auto}
+#recsG{position:absolute;inset:0;z-index:20;background:linear-gradient(160deg,#0F1C24,#0F282E);color:#fff;display:none;flex-direction:column;padding:clamp(14px,2.4vw,28px);gap:clamp(8px,1.4vw,14px);overflow:auto}
 #recsG.on{display:flex} body.llaman #recsG{display:none}
+#recsG.muchos{gap:8px}#recsG.muchos h2{font-size:clamp(18px,2.2vw,26px)}#recsG.muchos .rg{padding:8px 14px}#recsG.muchos .rg i{width:40px;height:40px}#recsG.muchos .rg b{font-size:clamp(18px,2.2vw,28px)}#recsG.muchos .rg span{font-size:clamp(17px,2vw,26px)}
 #recsG h2{margin:0;font-size:clamp(22px,3vw,36px)}
 #recsG .rg{display:flex;align-items:center;gap:16px;background:rgba(255,255,255,.08);border-radius:18px;padding:clamp(10px,1.6vw,18px)}
 #recsG .rg i{width:clamp(44px,5vw,64px);height:clamp(44px,5vw,64px);flex:none;display:block}
@@ -206,7 +208,7 @@ body[data-tema="neon"] .acc,body[data-tema="neon"] .tiempo,body[data-tema="neon"
   <div class="lado">
     <div class="reloj">
       <div><b id="hora">--:--</b><small id="fecha"></small><small id="luz" class="luz"></small></div>
-      <div class="ir"><button class="ico" id="recBtn" title="¿De qué te aviso?">🔔</button><button class="ico" id="voz" title="Voz: activar o silenciar">🔊</button><button class="ico" id="prueba" title="Probar el aviso del timbre">🛎️</button><button class="ico" id="temaBtn" title="Cambiar el fondo">🎨</button><button class="ico" id="menu" title="Menú completo">☰</button></div>
+      <div class="ir"><button class="ico" id="recBtn" title="¿De qué te aviso?">🔔</button><button class="ico" id="voz" title="Voz: activar o silenciar">🔊</button><button class="ico" id="temaBtn" title="Cambiar el fondo">🎨</button><button class="ico" id="menu" title="Menú completo">☰</button></div>
     </div>
     <div id="recs"></div>
     <div class="aviso" id="aviso"><span>🔔 Llaman al timbre</span><button id="vale">Vale</button></div>
@@ -450,7 +452,6 @@ function llaman(ev) {
 }
 function colgar() { document.body.classList.remove("llaman"); try { audio && audio.pause(); } catch {} brillo(); }
 $("#vale").onclick = colgar;
-$("#prueba").onclick = async () => { try { await api("/api/timbre/prueba", { method: "POST", body: { id: P.timbre?.id } }); } catch (e) { toast("No se pudo: " + e.message); } };
 $("#menu").onclick = () => { location.href = "/?desde=panel"; };
 /* ================= TEMAS DEL PANEL: mismos botones, distinto fondo ================= */
 const TEMAS = [
@@ -675,7 +676,7 @@ leerLuz(); setInterval(leerLuz, 30000);
 async function leerEnergia() {
   try {
     const e = await api("/api/energia"), n = (x, d = 2) => x.toFixed(d).replace(".", ",");
-    const fila = (s, i) => s.dentro && s.pendiente ? "" : s.pendiente
+    const fila = (s, i) => s.pendiente ? "" : s.pendiente
       ? `<div class="er${i === 0 ? " tot" : ""} pend"><span class="ei">${s.icono}</span><span class="en">${esc(s.nombre)}</span><span class="ev">⏳</span><span class="em">⏳ pendiente</span></div>`
       : `<div class="er${i === 0 ? " tot" : ""}"><span class="ei">${s.icono}</span><span class="en">${esc(s.nombre)}</span>
          <span class="ev">${s.kw == null ? "sin dato" : `<b>${n(s.eurH)} €/h</b><small>${n(s.kw)} kW</small>`}</span>
@@ -684,6 +685,7 @@ async function leerEnergia() {
     $("#ener").innerHTML = `<div class="ecab"><b>⚡ Consumo</b><span class="pp"><i style="background:${e.color}">${e.nombre}</i>${n(e.eurKWh, 3)} €/kWh</span></div>
       <div class="erows"><div class="eh"><span></span><span></span><span>Ahora</span><span>Este mes</span></div>${e.secciones.map(fila).join("")}</div>
       ${todoPend ? '<div class="epie">⏳ Se activará cuando instales los medidores Shelly</div>' : e.picoMes ? `<div class="epie">📈 Toca para ver la gráfica · ⚡ Pico hoy <b>${n(e.picoHoy?.kw ?? 0, 1)} kW</b> · mes <b>${n(e.picoMes.kw, 1)}</b> / ${n(e.potenciaContratada, 1)} kW</div>` : ""}`;
+    miniGrafica();
   } catch {}
 }
 leerEnergia(); setInterval(leerEnergia, 60000);
@@ -709,7 +711,7 @@ async function leerRecordatorios() {
   const peq = RECS.filter((a) => a.estado === "pequeno"), gra = RECS.filter((a) => a.estado === "grande");
   $("#recs").innerHTML = peq.map((a) => `<div class="rp"><i>${avatarDe(a.quien)}</i><div><b>${esc(a.texto)}</b></div><small>${esc(a.resumen)}</small></div>`).join("");
   const g = $("#recsG");
-  if (gra.length) { g.innerHTML = `<h2>🔔 Hoy tienes</h2>${gra.map((a) => `<div class="rg"><i>${avatarDe(a.quien)}</i><b>${esc(a.texto)}</b><span>${a.hora || (a.franja ? esc(a.franja) : "")}</span></div>`).join("")}`; g.classList.add("on"); }
+  if (gra.length) { g.innerHTML = `<h2>🔔 Hoy tienes</h2>${gra.map((a) => `<div class="rg"><i>${avatarDe(a.quien)}</i><b>${esc(a.texto)}</b><span>${a.hora || (a.franja ? esc(a.franja) : "")}</span></div>`).join("")}`; g.classList.add("on"); g.classList.toggle("muchos", gra.length >= 3); }
   else g.classList.remove("on");
 }
 leerRecordatorios(); setInterval(leerRecordatorios, 60000);
@@ -763,34 +765,34 @@ async function recClic(e) {
 $("#recBtn").onclick = () => { recQuien = null; recProp = null; recQuienEs(); };
 
 /* ---------- GRÁFICA: potencia (azul oscuro) y euros (rojo) minuto a minuto ---------- */
-function graficaSVG(m, alto = 230) {
+function graficaSVG(m, alto = 230, op = {}) {
   if (!m || m.length < 2) return `<p class="note" style="margin:10px 0">Todavía no hay datos del medidor para este rato.</p>`;
-  const W = 640, H = alto, L = 40, R = 60, T = 14, B = 26, iw = W - L - R, ih = H - T - B;
+  const AZ = op.azul || "#1E3A8A", RO = op.rojo || "#E11D48", W = op.ancho || 640, H = alto, L = op.ancho ? 30 : 40, R = op.ancho ? 34 : 60, T = 14, B = op.ancho ? 20 : 26, iw = W - L - R, ih = H - T - B;
   const t0 = m[0].t, t1 = m[m.length - 1].t, kwMax = Math.max(0.5, ...m.map((x) => x.kw)) * 1.1, cMax = Math.max(0.05, ...m.map((x) => x.c)) * 1.8; // la roja va más baja que la azul para que se vean las dos
   const X = (t) => L + ((t - t0) / Math.max(1, t1 - t0)) * iw, Yk = (v) => T + ih - (v / kwMax) * ih, Yc = (v) => T + ih - (v / cMax) * ih;
   const linea = (f) => m.map((x, i) => `${i ? "L" : "M"}${X(x.t).toFixed(1)},${f(x).toFixed(1)}`).join("");
   const hhmm = (t) => new Date(t).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
   const n = (x, d) => x.toFixed(d).replace(".", ",");
   let rej = "";
-  for (let i = 0; i <= 4; i++) { const y = T + (ih * i) / 4; rej += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="currentColor" stroke-opacity=".12"/><text x="${L - 5}" y="${y + 4}" text-anchor="end" font-size="10" fill="#1E3A8A">${n(kwMax * (1 - i / 4), 1)}</text><text x="${W - R + 5}" y="${y + 4}" font-size="10" fill="#E11D48">${n(cMax * (1 - i / 4), 2)}</text>`; }
-  const pasos = 6; for (let i = 0; i <= pasos; i++) { const t = t0 + ((t1 - t0) * i) / pasos; rej += `<text x="${X(t)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity=".6">${hhmm(t)}</text>`; }
+  const lin = op.ancho ? 2 : 4; for (let i = 0; i <= lin; i++) { const y = T + (ih * i) / lin; rej += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="currentColor" stroke-opacity=".12"/><text x="${L - 5}" y="${y + 4}" text-anchor="end" font-size="10" fill="${AZ}">${n(kwMax * (1 - i / lin), 1)}</text><text x="${W - R + 5}" y="${y + 4}" font-size="10" fill="${RO}">${n(cMax * (1 - i / lin), 2)}</text>`; }
+  const pasos = op.ancho ? 4 : 6; for (let i = 0; i <= pasos; i++) { const t = t0 + ((t1 - t0) * i) / pasos; rej += `<text x="${X(t)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity=".6">${hhmm(t)}</text>`; }
   const pico = m.reduce((a, b) => (b.kw > a.kw ? b : a));
   const totC = m.reduce((s, x) => s + x.c, 0), totK = m.reduce((s, x) => s + x.kw / 60, 0);
-  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:${op.ancho ? H + "px" : "auto"};display:block">
     ${rej}
-    <text x="${L - 5}" y="${T - 4}" text-anchor="end" font-size="10" font-weight="700" fill="#1E3A8A">kW</text>
-    <text x="${W - R + 5}" y="${T - 4}" font-size="10" font-weight="700" fill="#E11D48">cént./min</text>
-    <path d="${linea((x) => Yc(x.c))}" fill="none" stroke="#E11D48" stroke-width="1.6" stroke-linejoin="round"/>
-    <path d="${linea((x) => Yk(x.kw))}" fill="none" stroke="#1E3A8A" stroke-width="2" stroke-linejoin="round"/>
-    <circle cx="${X(pico.t)}" cy="${Yk(pico.kw)}" r="4" fill="#1E3A8A" stroke="#fff" stroke-width="1.5"/>
-    <text x="${Math.min(W - R - 4, Math.max(L + 4, X(pico.t)))}" y="${Math.max(T + 10, Yk(pico.kw) - 8)}" text-anchor="middle" font-size="11" font-weight="800" fill="#1E3A8A">${n(pico.kw, 2)} kW · ${hhmm(pico.t)}</text>
-  </svg>
-  <p class="note" style="margin:6px 0 0;display:flex;gap:14px;flex-wrap:wrap"><span><b style="color:#1E3A8A">━</b> Potencia (kW)</span><span><b style="color:#E11D48">━</b> Gasto (céntimos/min)</span><span>Total: <b>${n(totK, 1)} kWh · ${n(totC / 100, 2)} €</b></span></p>`;
+    <text x="${L - 5}" y="${T - 4}" text-anchor="end" font-size="10" font-weight="700" fill="${AZ}">kW</text>
+    <text x="${W - R + 5}" y="${T - 4}" font-size="10" font-weight="700" fill="${RO}">${op.ancho ? "cént" : "cént./min"}</text>
+    <path d="${linea((x) => Yc(x.c))}" fill="none" stroke="${RO}" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="${linea((x) => Yk(x.kw))}" fill="none" stroke="${AZ}" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="${X(pico.t)}" cy="${Yk(pico.kw)}" r="4" fill="${AZ}" stroke="#fff" stroke-width="1.5"/>
+    <text x="${Math.min(W - R - 4, Math.max(L + 4, X(pico.t)))}" y="${Math.max(T + 10, Yk(pico.kw) - 8)}" text-anchor="middle" font-size="11" font-weight="800" fill="${AZ}">${n(pico.kw, 2)} kW · ${hhmm(pico.t)}</text>
+  </svg>${op.ancho ? "" : `
+  <p class="note" style="margin:6px 0 0;display:flex;gap:14px;flex-wrap:wrap"><span><b style="color:#1E3A8A">━</b> Potencia (kW)</span><span><b style="color:#E11D48">━</b> Gasto (céntimos/min)</span><span>Total: <b>${n(totK, 1)} kWh · ${n(totC / 100, 2)} €</b></span></p>`}`;
 }
-const RANGOS_G = { "3h": ["3 h", () => [Date.now() - 3 * 3600000, Date.now()]], noche: ["Noche 22–7", () => { const d = new Date(); d.setHours(7, 0, 0, 0); if (d > new Date()) d.setDate(d.getDate() - 1); return [d.getTime() - 9 * 3600000, d.getTime()]; }], hoy: ["Hoy", () => { const d = new Date(); d.setHours(0, 0, 0, 0); return [d.getTime(), Date.now()]; }], "24h": ["24 h", () => [Date.now() - 24 * 3600000, Date.now()]] };
+const RANGOS_G = { "8h": ["8 h", () => [Date.now() - 8 * 3600000, Date.now()]], "3h": ["3 h", () => [Date.now() - 3 * 3600000, Date.now()]], noche: ["Noche 22–7", () => { const d = new Date(); d.setHours(7, 0, 0, 0); if (d > new Date()) d.setDate(d.getDate() - 1); return [d.getTime() - 9 * 3600000, d.getTime()]; }], hoy: ["Hoy", () => { const d = new Date(); d.setHours(0, 0, 0, 0); return [d.getTime(), Date.now()]; }], "24h": ["24 h", () => [Date.now() - 24 * 3600000, Date.now()]] };
 async function datosGrafica(rango) { const [a, b] = RANGOS_G[rango][1](); const r = await api(`/api/energia/registro?desde=${a}&hasta=${b}&detalle=min`); return r.minutos || []; }
 
-let grafRango = "3h", grafTimer = null;
+let grafRango = "8h", grafTimer = null;
 async function abrirGrafica() {
   let o = document.getElementById("grafOv");
   if (!o) {
@@ -811,6 +813,19 @@ async function pintarGrafica() {
   catch (e) { document.getElementById("grafCont").innerHTML = `<p>No pude leer el medidor: ${esc(e.message)}</p>`; }
 }
 document.getElementById("ener")?.addEventListener("click", abrirGrafica);
+// gráfica pequeña dentro de "Consumo": últimas 8 horas, mismo fondo que el recuadro
+let miniDatos = null, miniT = 0;
+async function miniGrafica() {
+  const e = $("#ener"); if (!e || !e.innerHTML) return;
+  if (Date.now() - miniT > 60000) { miniT = Date.now(); try { miniDatos = await datosGrafica("8h"); } catch { miniDatos = null; } }
+  if (!miniDatos || miniDatos.length < 2) return;
+  let d = e.querySelector(".miniG");
+  if (!d) { d = document.createElement("div"); d.className = "miniG"; d.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:12px;margin:0 2px"><span>Últimas 8 h</span><span><b style="color:#60A5FA">━</b> kW <b style="color:#FB7185">━</b> €</span></div><div class="gz"></div>`; const pie = e.querySelector(".epie"); pie ? e.insertBefore(d, pie) : e.appendChild(d); }
+  const z = d.querySelector(".gz"), w = Math.max(200, z.clientWidth), h = Math.max(60, z.clientHeight);
+  z.innerHTML = graficaSVG(miniDatos, h, { ancho: w, azul: "#60A5FA", rojo: "#FB7185" }); // a tamaño real: letras nítidas
+}
+setInterval(miniGrafica, 5000);
+
 
 
 $("#temaBtn").onclick = elegirTema;
