@@ -620,8 +620,8 @@ function escucharUnaVez(onTexto, onFin) {
 function tarjetaRecs() {
   const v = S.recs?.visibles || [];
   return `<h3 class="sec">🔔 Avisos</h3>
-  ${v.map((a) => `<div class="card" style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:6px;${a.estado === "grande" ? "border:2px solid #FFD23F" : ""}"><i style="width:34px;height:34px;flex:none;display:block">${avatarDe(a.quien)}</i><div style="flex:1;min-width:0"><b style="${a.estado === "grande" ? "font-size:18px" : ""}">${esc(a.texto)}</b><small style="display:block;color:var(--muted)">${esc(a.resumen)}</small></div></div>`).join("")}
-  <div style="display:flex;gap:8px"><button class="preg" style="margin-top:0;flex:1" data-recnuevo><span style="font-size:22px">🔔</span><span style="flex:1">¿De qué te aviso?</span></button>${(S.recs?.todos || []).length ? `<button class="preg" style="margin-top:0;width:auto" data-rectodos>Todos (${S.recs.todos.length})</button>` : ""}</div>`;
+  ${v.slice(0, 8).map((a, i) => `${i === 0 || v[i - 1].dia !== a.dia ? `<div style="font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;margin:8px 2px 4px;color:${a.estado === "hoy" ? "var(--accent,#2FE0B7)" : "var(--muted)"}">${esc(a.dia)}</div>` : ""}<div class="card" style="display:flex;align-items:center;gap:10px;padding:8px 12px;margin-bottom:6px;${a.estado === "hoy" ? "border-left:4px solid var(--accent,#2FE0B7)" : ""}"><i style="width:32px;height:32px;flex:none;display:block">${avatarDe(a.quien)}</i><b style="flex:1;min-width:0">${esc(a.texto)}</b><small style="color:var(--muted);white-space:nowrap">${a.hora || (a.franja ? esc(a.franja) : "")}</small></div>`).join("")}
+  <div style="display:flex;gap:8px"><button class="preg" style="margin-top:0;flex:1" data-recnuevo><span style="font-size:22px">🔔</span><span style="flex:1">¿De qué te aviso?</span></button>${(S.recs?.todos || []).length ? `<button class="preg" style="margin-top:0;width:auto" data-rectodos>Editar</button>` : ""}</div>`;
 }
 let recProp = null, recEsc = null;
 function hojaRec(msg) {
@@ -638,7 +638,7 @@ async function recEntender(frase) {
   if (!r.ok) { const m = $("#recMsg"); if (m) m.textContent = r.error; return; }
   recProp = r.propuesta;
   abrir(`<h2>¿Lo guardo?</h2><div style="display:flex;align-items:center;gap:12px;margin:8px 0 14px"><i style="width:56px;height:56px;flex:none;display:block">${avatarDe(S.persona)}</i><div><b style="font-size:20px">${esc(recProp.texto)}</b><div style="color:var(--accent,#2FE0B7);font-weight:700;margin-top:2px">${esc(recProp.resumen)}</div></div></div>
-    <p class="note">Te saldrá en pequeño el día antes a las 18:00 y en grande en la tablet ese día de 6 a 9.</p>
+    <p class="note">Saldrá en la lista de avisos de la tablet y del móvil hasta que pase.</p>
     <div class="btns"><button class="btn ghost" data-recotra>No, repetir</button><button class="btn" data-recguardar>Sí, guardar</button></div>`);
 }
 function hojaRecTodos() {

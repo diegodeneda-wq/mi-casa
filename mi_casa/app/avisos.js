@@ -132,16 +132,18 @@ export function resumen(a) {
 }
 
 /* ---------- cuándo se ve cada aviso ---------- */
-// pequeño: desde el día antes a las 18:00 · grande: ese día de 6 a 9 · se va a las 9
+// Se ven siempre, desde que se guardan, hasta media hora después de su hora (o hasta el final del día si no tiene hora)
+function finDe(a) { const p = partes(a.cuando); return a.todoElDia || a.franja ? aMs(...sumaDias(p.y, p.m, p.d, 1), 0, 0) : a.cuando + 30 * 60000; }
 export function estado(a, ahora = Date.now()) {
-  const p = partes(a.cuando);
-  const [yy, mm, dd] = sumaDias(p.y, p.m, p.d, -1);
-  const desdePeq = aMs(yy, mm, dd, 18, 0), seis = aMs(p.y, p.m, p.d, 6, 0), nueve = aMs(p.y, p.m, p.d, 9, 0);
-  // creado ese mismo día después de las 9: se queda hasta su hora (o hasta el final del día)
-  let fin = nueve;
-  if (a.creado >= nueve) fin = a.todoElDia ? aMs(...sumaDias(p.y, p.m, p.d, 1), 0, 0) : a.cuando + 30 * 60000;
-  if (ahora < desdePeq || ahora >= fin) return null;
-  return ahora >= seis && ahora < nueve ? "grande" : "pequeno";
+  if (ahora >= finDe(a)) return null;
+  const p = partes(a.cuando), h = partes(ahora);
+  return p.y === h.y && p.m === h.m && p.d === h.d ? "hoy" : "proximo";
+}
+export function dia(a) {
+  const p = partes(a.cuando), hoy = partes(Date.now()), m = sumaDias(hoy.y, hoy.m, hoy.d, 1);
+  if (p.y === hoy.y && p.m === hoy.m && p.d === hoy.d) return "Hoy";
+  if (p.y === m[0] && p.m === m[1] && p.d === m[2]) return "Mañana";
+  const n = NOMBRE_DIA[p.dow]; return `${n[0].toUpperCase() + n.slice(1)} ${p.d}${p.m !== hoy.m ? " de " + NOMBRE_MES[p.m - 1] : ""}`;
 }
 
 export function arrancarAvisos({ app, load, save, log, evento }) {
@@ -152,8 +154,8 @@ export function arrancarAvisos({ app, load, save, log, evento }) {
   function limpiar() {
     const ahora = Date.now(); let cambio = false;
     for (const a of lista) {
-      const p = partes(a.cuando), fin = Math.max(aMs(p.y, p.m, p.d, 9, 0), a.creado >= aMs(p.y, p.m, p.d, 9, 0) ? a.cuando + 30 * 60000 : 0);
-      if (ahora >= fin + 60000) {
+      const p = partes(a.cuando), fin = finDe(a);
+      if (ahora >= fin) {
         if (a.repite) { const s = siguiente({ repite: a.repite, h: partes(a.cuando).h, mi: partes(a.cuando).mi, desde: aMs(...sumaDias(p.y, p.m, p.d, 1), 0, 0), base: a.base }); if (s) { a.cuando = s; a.creado = 0; cambio = true; } }
         else { a.borrar = true; cambio = true; }
       }
@@ -162,7 +164,7 @@ export function arrancarAvisos({ app, load, save, log, evento }) {
   }
   setInterval(limpiar, 5 * 60000); limpiar();
 
-  const vista = (a) => ({ ...a, resumen: resumen(a), estado: estado(a), hora: a.todoElDia ? null : `${partes(a.cuando).h}:${String(partes(a.cuando).mi).padStart(2, "0")}` });
+  const vista = (a) => ({ ...a, resumen: resumen(a), estado: estado(a), dia: dia(a), hora: a.todoElDia ? null : `${partes(a.cuando).h}:${String(partes(a.cuando).mi).padStart(2, "0")}` });
 
   app.post("/api/recordatorios/entender", (req, res) => {
     const r = entender(req.body?.frase || "");

@@ -167,6 +167,10 @@ body[data-tema="neon"] .acc,body[data-tema="neon"] .tiempo,body[data-tema="neon"
 @keyframes latido{0%{opacity:.8;transform:scale(1)}80%,100%{opacity:0;transform:scale(1.25)}}
 #recs{display:flex;flex-direction:column;gap:6px;margin:0 0 8px}
 #recs .rp{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:7px 10px;font-size:15px}
+#recs .rd{font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:4px 2px 0}
+#recs .rd.hoy{color:var(--accent,#2FE0B7)}
+#recs .rp.hoy{border-color:var(--accent,#2FE0B7);box-shadow:inset 3px 0 0 var(--accent,#2FE0B7)}
+#recs{gap:4px!important}#recs .rp{padding:5px 10px!important}
 #recs .rp i{width:30px;height:30px;flex:none;display:block}
 #recs .rp b{font-weight:800}#recs .rp small{color:var(--muted);margin-left:auto;white-space:nowrap}
 #recsG{position:absolute;inset:0;z-index:20;background:linear-gradient(160deg,#0F1C24,#0F282E);color:#fff;display:none;flex-direction:column;padding:clamp(14px,2.4vw,28px);gap:clamp(8px,1.4vw,14px);overflow:auto}
@@ -711,11 +715,14 @@ function escucharUnaVez(onTexto, onFin) {
 let RECS = [];
 async function leerRecordatorios() {
   try { RECS = (await api("/api/recordatorios")).visibles || []; } catch { return; }
-  const peq = RECS.filter((a) => a.estado === "pequeno"), gra = RECS.filter((a) => a.estado === "grande");
-  $("#recs").innerHTML = peq.map((a) => `<div class="rp"><i>${avatarDe(a.quien)}</i><div><b>${esc(a.texto)}</b></div><small>${esc(a.resumen)}</small></div>`).join("");
-  const g = $("#recsG");
-  if (gra.length) { g.innerHTML = `<h2>🔔 Hoy tienes</h2>${gra.map((a) => `<div class="rg"><i>${avatarDe(a.quien)}</i><b>${esc(a.texto)}</b><span>${a.hora || (a.franja ? esc(a.franja) : "")}</span></div>`).join("")}`; g.classList.add("on"); g.classList.toggle("muchos", gra.length >= 3); }
-  else g.classList.remove("on");
+  // por días, el más próximo arriba; como mucho 5 filas para no empujar los botones
+  const MAX = 5, ver = RECS.slice(0, MAX); let h = "", diaAnt = null;
+  for (const a of ver) {
+    if (a.dia !== diaAnt) { h += `<div class="rd${a.estado === "hoy" ? " hoy" : ""}">${esc(a.dia)}</div>`; diaAnt = a.dia; }
+    h += `<div class="rp${a.estado === "hoy" ? " hoy" : ""}"><i>${avatarDe(a.quien)}</i><div><b>${esc(a.texto)}</b></div><small>${a.hora ? a.hora : a.franja ? esc(a.franja) : ""}</small></div>`;
+  }
+  if (RECS.length > MAX) h += `<div class="rd">+${RECS.length - MAX} más</div>`;
+  $("#recs").innerHTML = h;
 }
 leerRecordatorios(); setInterval(leerRecordatorios, 60000);
 
