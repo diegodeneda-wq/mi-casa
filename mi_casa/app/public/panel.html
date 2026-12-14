@@ -342,6 +342,9 @@ function posicion(d) {
   const e = P.todos.find((x) => x.disp === d.id && /abrió|cerró/.test(x.texto || ""));
   return e ? (/cerró/.test(e.texto) ? "cerrada" : "abierta") : null;
 }
+let CARGAS = 0; // número de cargas de pellets apuntadas
+async function leerCargas() { try { const c = await api("/api/consumos"); const n = c?.estufa?.cargas || 0; if (n !== CARGAS) { CARGAS = n; pintar(); } } catch {} }
+setTimeout(leerCargas, 1500); setInterval(leerCargas, 300000);
 function pintar() {
   const accs = [...P.disp.filter((d) => d.tipo === "cerradura"), ...P.disp.filter((d) => d.tipo === "portal")];
   $("#accs").innerHTML = accs.map((d) => {
@@ -364,7 +367,7 @@ function pintar() {
     const sub = s.online === false ? "Sin conexión" : `${s.texto || "—"}${s.temperatura != null ? " · " + s.temperatura + " °C" : ""}`;
     const niv = s.nivel || 1;
     return `<div class="ap"><div><b>${esc(d.nombre)}</b><small style="${s.alarma ? "color:var(--coral)" : ""}">${esc(sub)}</small></div>
-      <div style="display:flex;align-items:center;gap:8px"><button class="ico" style="width:auto;height:40px;padding:0 12px;font-size:15px;white-space:nowrap" data-llenado title="Apuntar llenado de 10 kg">🪵 10 kg</button><button class="ico" style="width:40px;height:40px" data-act="nivel" data-valor="${Math.max(1, niv - 1)}" data-id="${esc(d.id)}" data-txt="Potencia ${Math.max(1, niv - 1)}">−</button><b style="min-width:18px;text-align:center" title="Potencia">${s.nivel ?? "–"}</b><button class="ico" style="width:40px;height:40px" data-act="nivel" data-valor="${Math.min(5, niv + 1)}" data-id="${esc(d.id)}" data-txt="Potencia ${Math.min(5, niv + 1)}">+</button>
+      <div style="display:flex;align-items:center;gap:8px"><button class="ico" style="position:relative;overflow:visible;width:auto;height:40px;padding:0 12px;font-size:15px;white-space:nowrap" data-llenado title="Apuntar llenado de 10 kg">🪵 10 kg${CARGAS ? `<span style="position:absolute;top:-7px;right:-7px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#F59E0B;color:#111;font-size:12px;font-weight:700;line-height:20px;text-align:center">${CARGAS}</span>` : ""}</button><button class="ico" style="width:40px;height:40px" data-act="nivel" data-valor="${Math.max(1, niv - 1)}" data-id="${esc(d.id)}" data-txt="Potencia ${Math.max(1, niv - 1)}">−</button><b style="min-width:18px;text-align:center" title="Potencia">${s.nivel ?? "–"}</b><button class="ico" style="width:40px;height:40px" data-act="nivel" data-valor="${Math.min(5, niv + 1)}" data-id="${esc(d.id)}" data-txt="Potencia ${Math.min(5, niv + 1)}">+</button>
       <button class="tog${s.on ? " on" : ""}" data-act="${s.on ? "apagar" : "encender"}" data-id="${esc(d.id)}" data-txt="${s.on ? "Apagando la estufa…" : "Encendiendo la estufa…"}" aria-label="Encender o apagar"></button></div></div>`; }).join("");
   const co = P.coches?.length ? `<div class="coches">${P.coches.slice(0, 2).map((c) => c.electrico
       ? `<div class="car">${fotoCoche(c.id, FURGO)}<div><b class="${c.soc != null && c.soc < 25 ? "baja" : ""}">${c.soc != null ? Math.round(c.soc) + " %" : "—"}</b><small>${c.autonomia != null ? Math.round(c.autonomia) + " km" : ""}${c.cargando ? " · ⚡" : ""}</small></div></div>`
@@ -906,7 +909,7 @@ document.addEventListener("pointerdown", () => {
 /* ---------- botones ---------- */
 document.addEventListener("click", async (ev) => {
   const ll = ev.target.closest("[data-llenado]");
-  if (ll) { if (!confirm("¿Apuntar un llenado de 10 kg de pellets?")) return; ll.classList.add("wait"); try { await api("/api/consumos/saco", { method: "POST", body: { kg: 10 } }); toast("Apuntado: llenado de 10 kg 🪵"); } catch (e) { toast("No se pudo: " + e.message, 4000); } finally { ll.classList.remove("wait"); } return; }
+  if (ll) { if (!confirm("¿Apuntar un llenado de 10 kg de pellets?")) return; ll.classList.add("wait"); try { await api("/api/consumos/saco", { method: "POST", body: { kg: 10 } }); toast("Apuntado: llenado de 10 kg 🪵"); leerCargas(); } catch (e) { toast("No se pudo: " + e.message, 4000); } finally { ll.classList.remove("wait"); } return; }
   const al = ev.target.closest("[data-alarma]");
   if (al) {
     const modo = al.dataset.alarma, on = modo !== "off"; let codigo; const actual = P.alarma?.modoMc || (P.alarma?.activa ? "fuera" : "off"); if (!on || (modo === "casa" && actual === "fuera")) { codigo = await pedirCodigo(on ? "Código para pasar a modo casa" : undefined); if (codigo == null) return; } al.classList.add("wait");

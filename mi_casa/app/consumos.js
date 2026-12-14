@@ -54,6 +54,7 @@ export function arrancarConsumos({ app, ha, haToken, load, save, log, dispositiv
     const niveles = Object.entries(C.porNivel), totN = niveles.reduce((t, [, m]) => t + m, 0);
     return {
       horasHoy: +((C.dias[dia] || 0) / 60).toFixed(1), horasSemana: +(semana / 60).toFixed(1), horasTotal: +(C.minAcum / 60).toFixed(1),
+      cargas: s.length,
       sacos: s.slice(-12).reverse().map((x) => ({ id: x.id, ts: x.ts, fraccion: x.fraccion })),
       sacosMes: +sacosMes.toFixed(2), gastoMes: +(sacosMes * C.precioSaco).toFixed(2),
       porHora: porHora && { sacos: +porHora.toFixed(3), kg: +(porHora * C.kgSaco).toFixed(2), euros: +(porHora * C.precioSaco).toFixed(2) },

@@ -457,7 +457,7 @@ function vConsumos() {
       ${e.desdeUltima ? `<p class="note" style="margin:8px 0 0">Desde la última carga: <b>${n1(e.desdeUltima.horas)} h</b> encendida${e.desdeUltima.sacos != null ? ` · ≈ ${frac(e.desdeUltima.sacos)} de saco gastado` : ""}.</p>` : ""}
     </div>
     <p class="note" style="margin:10px 0 6px">¿Habéis echado pellets? Toca cuánto:</p>
-    <button class="btn" style="width:100%;margin-bottom:8px;font-size:17px;padding:14px" data-llenado>🪵 Llenado (10 kg)</button>
+    <button class="btn" style="position:relative;overflow:visible;width:100%;margin-bottom:8px;font-size:17px;padding:14px" data-llenado>🪵 Llenado (10 kg)${e.cargas ? `<span style="position:absolute;top:-8px;right:-6px;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:#F59E0B;color:#111;font-size:13px;font-weight:700;line-height:22px;text-align:center">${e.cargas}</span>` : ""}</button>
     <div class="btns" style="display:grid;grid-template-columns:repeat(4,1fr)!important">${[[1 / 3, "⅓ saco"], [0.5, "½ saco"], [2 / 3, "⅔ saco"], [1, "1 saco"]].map(([f, t]) => `<button class="btn" data-saco="${f}">${t}</button>`).join("")}</div>
     <div class="inl"><input id="sacoOtro" inputmode="decimal" placeholder="Otra cantidad (sacos, p. ej. 1,5)"><button class="btn ghost" data-saco="otro">Apuntar</button></div>
     ${e.sacos.length ? `<div style="margin-top:8px">${e.sacos.slice(0, 6).map((x) => `<div class="vj"><div>🪵 ${frac(x.fraccion)} de saco</div><span>${hora(x.ts)} <button class="btn ghost" style="padding:2px 8px;font-size:12px;margin-left:6px" data-sacodel="${esc(x.id)}">Quitar</button></span></div>`).join("")}</div>` : ""}`;
