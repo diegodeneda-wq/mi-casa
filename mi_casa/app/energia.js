@@ -87,13 +87,13 @@ export function arrancarEnergia({ app, load, save, log, fetchT, evento }) {
     const f = cfg.fuentes.casa; if (!f?.ip) return res.status(404).json({ error: "Sin medidor" });
     const hasta = Math.floor((Number(req.query.hasta) || Date.now()) / 1000), desde = Math.floor((Number(req.query.desde) || (Date.now() - 12 * 3600000)) / 1000);
     try {
-      let ts = desde, keys = null; const filas = [];
+      let ts = desde, keys = null, paginas = 0; const filas = [];
       for (let vuelta = 0; vuelta < 40 && ts < hasta; vuelta++) {
         const r = await fetchT(`http://${f.ip}/rpc/EMData.GetData?id=0&ts=${ts}&end_ts=${hasta}`, {}, 8000);
-        const j = await r.json(); if (j.code) throw new Error(j.message || "error del medidor");
+        const j = await r.json(); if (j.code) throw new Error(j.message || "error del medidor"); paginas++;
         keys = keys || j.keys;
         const antes = filas.length; let ultimo = 0;
-        for (const b of j.data || []) (b.values || []).forEach((v, i) => { const t = b.ts + i * (b.period || 60); if (t > ultimo) ultimo = t; filas.push({ t: t * 1000, v }); });
+        for (const b of j.data || []) (b.values || []).forEach((v, i) => { const t = b.ts + i * (b.period || 60); if (t >= hasta) return; if (t > ultimo) ultimo = t; filas.push({ t: t * 1000, v }); });
         // el medidor da los datos por páginas; no siempre dice dónde sigue: se continúa desde el último minuto recibido
         const sigue = ultimo ? ultimo + 60 : j.next_record_ts && j.next_record_ts > ts ? j.next_record_ts : 0; // (el next_record_ts del medidor a veces se pasa de largo)
         if (filas.length === antes || !sigue || sigue <= ts || sigue >= hasta) break; ts = sigue;
@@ -121,7 +121,7 @@ export function arrancarEnergia({ app, load, save, log, fetchT, evento }) {
         }
       }
       const lista = Object.values(horas).sort((a, b) => a.hora.localeCompare(b.hora)).map((o) => Object.fromEntries(Object.entries(o).map(([a, b]) => [a, typeof b === "number" && a !== "casaMaxT" ? +b.toFixed(3) : b])));
-      res.json({ keys, registros: filas.length, horas: lista, minutos: req.query.detalle === "min" ? minutos : undefined });
+      res.json({ keys, registros: filas.length, paginas, horas: lista, minutos: req.query.detalle === "min" ? minutos : undefined });
     } catch (e) { res.status(502).json({ error: e.message }); }
   });
   app.get("/api/energia", (req, res) => {
