@@ -83,22 +83,43 @@ export function arrancarEnergia({ app, load, save, log, fetchT, evento }) {
   ciclo().catch(() => {});
 
   // REGISTRO del Pro 3EM (guarda el consumo minuto a minuto): kWh y picos por hora entre dos momentos
+  /* registro minuto a minuto del medidor: da solo ~7 minutos por petición, así que se guarda en memoria (48 h)
+     y solo se piden los minutos nuevos */
+  const REG = { keys: null, filas: new Map(), ini: 0, fin: 0 }; let regOcupado = Promise.resolve();
+  async function regPedir(a, b) { // trae del medidor [a, b) (segundos)
+    const f = cfg.fuentes.casa; if (!f?.ip) throw new Error("Sin medidor");
+    let ts = a, paginas = 0;
+    for (; paginas < 600 && ts < b; paginas++) {
+      const r = await fetchT(`http://${f.ip}/rpc/EMData.GetData?id=0&ts=${ts}&end_ts=${b}`, {}, 8000);
+      const j = await r.json(); if (j.code) throw new Error(j.message || "error del medidor");
+      REG.keys = REG.keys || j.keys; let ultimo = 0;
+      for (const x of j.data || []) (x.values || []).forEach((v, i) => { const t = x.ts + i * (x.period || 60); if (t >= b) return; if (t > ultimo) ultimo = t; REG.filas.set(t, v); });
+      const sigue = ultimo ? ultimo + 60 : j.next_record_ts && j.next_record_ts > ts ? j.next_record_ts : 0;
+      if (!sigue || sigue <= ts) break; ts = sigue;
+    }
+    return paginas;
+  }
+  function regAsegurar(desde, hasta) { // pone en cola para no pedir lo mismo dos veces a la vez
+    regOcupado = regOcupado.catch(() => {}).then(async () => {
+      const limite = Math.floor(Date.now() / 1000) - 48 * 3600;
+      for (const t of REG.filas.keys()) if (t < limite) REG.filas.delete(t);
+      if (REG.ini && REG.ini < limite) REG.ini = limite;
+      if (!REG.fin) { await regPedir(desde, hasta); REG.ini = desde; REG.fin = hasta; return; }
+      if (desde < REG.ini) { await regPedir(desde, REG.ini); REG.ini = desde; }
+      if (hasta > REG.fin) { await regPedir(Math.max(REG.fin - 120, desde), hasta); REG.fin = hasta; }
+    });
+    return regOcupado;
+  }
+  setTimeout(() => { const ah = Math.floor(Date.now() / 1000); regAsegurar(ah - 8 * 3600, ah).catch((e) => log("Energía registro:", e.message)); }, 20000);
+  setInterval(() => { if (REG.fin) regAsegurar(REG.ini, Math.floor(Date.now() / 1000)).catch(() => {}); }, 60000);
+
   app.get("/api/energia/registro", async (req, res) => {
     const f = cfg.fuentes.casa; if (!f?.ip) return res.status(404).json({ error: "Sin medidor" });
-    const hasta = Math.floor((Number(req.query.hasta) || Date.now()) / 1000), desde = Math.floor((Number(req.query.desde) || (Date.now() - 12 * 3600000)) / 1000);
+    const hasta = Math.floor((Number(req.query.hasta) || Date.now()) / 1000), desde = Math.max(Math.floor((Number(req.query.desde) || (Date.now() - 12 * 3600000)) / 1000), Math.floor(Date.now() / 1000) - 48 * 3600);
     try {
-      let ts = desde, keys = null, paginas = 0, dbg = null; const filas = [];
-      for (let vuelta = 0; vuelta < 40 && ts < hasta; vuelta++) {
-        const r = await fetchT(`http://${f.ip}/rpc/EMData.GetData?id=0&ts=${ts}&end_ts=${hasta}`, {}, 8000);
-        const j = await r.json(); if (j.code) throw new Error(j.message || "error del medidor"); paginas++; if (req.query.debug) (dbg ||= []).push({ pedido: ts, next: j.next_record_ts, bloques: (j.data || []).map((x) => ({ ts: x.ts, period: x.period, n: (x.values || []).length })) });
-        keys = keys || j.keys;
-        const antes = filas.length; let ultimo = 0;
-        for (const b of j.data || []) (b.values || []).forEach((v, i) => { const t = b.ts + i * (b.period || 60); if (t >= hasta) return; if (t > ultimo) ultimo = t; filas.push({ t: t * 1000, v }); });
-        // el medidor da los datos por páginas; no siempre dice dónde sigue: se continúa desde el último minuto recibido
-        const sigue = ultimo ? ultimo + 60 : j.next_record_ts && j.next_record_ts > ts ? j.next_record_ts : 0; // (el next_record_ts del medidor a veces se pasa de largo)
-        if (filas.length === antes || !sigue || sigue <= ts || sigue >= hasta) break; ts = sigue;
-      }
-      { const vistos = new Set(); for (let i = filas.length - 1; i >= 0; i--) { if (vistos.has(filas[i].t)) filas.splice(i, 1); else vistos.add(filas[i].t); } filas.sort((x, y) => x.t - y.t); }
+      await regAsegurar(desde, hasta);
+      const keys = REG.keys;
+      const filas = [...REG.filas].filter(([t]) => t >= desde && t < hasta).sort((x, y) => x[0] - y[0]).map(([t, v]) => ({ t: t * 1000, v }));
       if (!keys) return res.json({ keys: null, horas: [] });
       const k = (n) => keys.indexOf(n);
       const L = { casa: "a", calderas: "b", cocina: "c" };
@@ -121,7 +142,7 @@ export function arrancarEnergia({ app, load, save, log, fetchT, evento }) {
         }
       }
       const lista = Object.values(horas).sort((a, b) => a.hora.localeCompare(b.hora)).map((o) => Object.fromEntries(Object.entries(o).map(([a, b]) => [a, typeof b === "number" && a !== "casaMaxT" ? +b.toFixed(3) : b])));
-      res.json({ keys, registros: filas.length, paginas, dbg: dbg?.slice(0, 6), horas: lista, minutos: req.query.detalle === "min" ? minutos : undefined });
+      res.json({ keys, registros: filas.length, horas: lista, minutos: req.query.detalle === "min" ? minutos : undefined });
     } catch (e) { res.status(502).json({ error: e.message }); }
   });
   app.get("/api/energia", (req, res) => {
