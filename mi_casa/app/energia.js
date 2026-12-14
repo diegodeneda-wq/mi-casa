@@ -95,7 +95,7 @@ export function arrancarEnergia({ app, load, save, log, fetchT, evento }) {
         const antes = filas.length; let ultimo = 0;
         for (const b of j.data || []) (b.values || []).forEach((v, i) => { const t = b.ts + i * (b.period || 60); if (t > ultimo) ultimo = t; filas.push({ t: t * 1000, v }); });
         // el medidor da los datos por páginas; no siempre dice dónde sigue: se continúa desde el último minuto recibido
-        const sigue = j.next_record_ts && j.next_record_ts > ts ? j.next_record_ts : ultimo ? ultimo + 60 : 0;
+        const sigue = ultimo ? ultimo + 60 : j.next_record_ts && j.next_record_ts > ts ? j.next_record_ts : 0; // (el next_record_ts del medidor a veces se pasa de largo)
         if (filas.length === antes || !sigue || sigue <= ts || sigue >= hasta) break; ts = sigue;
       }
       { const vistos = new Set(); for (let i = filas.length - 1; i >= 0; i--) { if (vistos.has(filas[i].t)) filas.splice(i, 1); else vistos.add(filas[i].t); } filas.sort((x, y) => x.t - y.t); }
