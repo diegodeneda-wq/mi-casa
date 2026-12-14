@@ -183,7 +183,9 @@ export function arrancarAvisos({ app, load, save, log, evento }) {
   app.get("/api/recordatorios", (req, res) => {
     limpiar();
     const todos = lista.map(vista).sort((x, y) => x.cuando - y.cuando);
-    res.json({ visibles: todos.filter((a) => a.estado), todos });
+    // en pantalla: hoy y los dos días siguientes
+    const h = partes(Date.now()), tope = aMs(...sumaDias(h.y, h.m, h.d, 3), 0, 0);
+    res.json({ visibles: todos.filter((a) => a.estado && a.cuando < tope), todos });
   });
   app.delete("/api/recordatorios/:id", (req, res) => { lista = lista.filter((a) => a.id !== req.params.id); guardar(); res.json({ ok: true }); });
   return { lista: () => lista };
