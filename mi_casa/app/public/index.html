@@ -361,6 +361,7 @@ function vInicio() {
   return `
   <div class="hero"><div class="txt"><span class="k">${esc(u.emoji)} ${esc(u.nombre)}</span><span class="n${alerta ? " alerta" : ""}">${esc(n)}</span><span class="s">${partes.join(" &nbsp;·&nbsp; ") || "&nbsp;"}</span></div>${icono(heroIco, 64)}</div>
   ${tarjetaAlarma()}
+  ${tarjetaRecs()}
   ${tarjetaCoche()}
   <h3 class="sec">Dispositivos</h3>
   <div class="cats">${ds.map((d) => { const e = textoEstado(d); const off = d.estado && (d.estado.online === false || ("on" in d.estado && !d.estado.on));
@@ -597,6 +598,51 @@ function graficaSVG(m, alto = 230) {
 const RANGOS_G = { "3h": ["3 h", () => [Date.now() - 3 * 3600000, Date.now()]], noche: ["Noche 22–7", () => { const d = new Date(); d.setHours(7, 0, 0, 0); if (d > new Date()) d.setDate(d.getDate() - 1); return [d.getTime() - 9 * 3600000, d.getTime()]; }], hoy: ["Hoy", () => { const d = new Date(); d.setHours(0, 0, 0, 0); return [d.getTime(), Date.now()]; }], "24h": ["24 h", () => [Date.now() - 24 * 3600000, Date.now()]] };
 async function datosGrafica(rango) { const [a, b] = RANGOS_G[rango][1](); const r = await api(`/api/energia/registro?desde=${a}&hasta=${b}&detalle=min`); return r.minutos || []; }
 
+/* ---------- AVISOS (recordatorios) ---------- */
+const AVATAR = {
+  chico: `<svg viewBox="0 0 64 64" width="100%" height="100%"><circle cx="32" cy="32" r="31" fill="#CFE8F3"/><path d="M14 60c2-11 9-16 18-16s16 5 18 16" fill="#2B6CB0"/><rect x="27" y="36" width="10" height="9" rx="3" fill="#E0AC85"/><ellipse cx="32" cy="27" rx="12" ry="13.5" fill="#EDBB94"/><path d="M19.5 25c-.5-9 5-14.5 12.5-14.5S45 16 44.5 25c-1.6-4.8-4.4-7.4-8.5-8.2-3 2.3-8.8 3.6-14.5 3.2-.8 1.3-1.5 3-2 5z" fill="#2A1A12"/><circle cx="27.5" cy="28" r="1.4" fill="#2A1A12"/><circle cx="36.5" cy="28" r="1.4" fill="#2A1A12"/><path d="M28 34c2.4 1.8 5.6 1.8 8 0" stroke="#9A5B3C" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>`,
+  chica: `<svg viewBox="0 0 64 64" width="100%" height="100%"><circle cx="32" cy="32" r="31" fill="#F6DCE6"/><path d="M14 60c2-11 9-16 18-16s16 5 18 16" fill="#C2417A"/><path d="M18 30c-1-12 5-19 14-19s15 7 14 19c0 4-1 8-3 10H21c-2-2-3-6-3-10z" fill="#2A1A12"/><rect x="27" y="36" width="10" height="9" rx="3" fill="#E0AC85"/><ellipse cx="32" cy="28" rx="11.5" ry="13" fill="#EDBB94"/><path d="M20.5 26c1-8 5.5-12.5 11.5-12.5S42.5 18 43.5 26c-3.5-1-7.5-3.5-10-7-2.5 3.8-7 6.2-13 7z" fill="#2A1A12"/><circle cx="27.5" cy="29" r="1.4" fill="#2A1A12"/><circle cx="36.5" cy="29" r="1.4" fill="#2A1A12"/><path d="M28 35c2.4 1.8 5.6 1.8 8 0" stroke="#B04A5A" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>`,
+};
+const avatarDe = (quien) => (/^alba$/i.test(quien || "") ? AVATAR.chica : AVATAR.chico);
+const hayMicro = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+function escucharUnaVez(onTexto, onFin) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return null;
+  const r = new SR(); r.lang = "es-ES"; r.interimResults = false; r.maxAlternatives = 1;
+  r.onresult = (e) => onTexto(e.results[0][0].transcript);
+  r.onerror = () => onFin?.(true); r.onend = () => onFin?.(false);
+  try { r.start(); } catch { return null; }
+  return r;
+}
+
+function tarjetaRecs() {
+  const v = S.recs?.visibles || [];
+  return `<h3 class="sec">🔔 Avisos</h3>
+  ${v.map((a) => `<div class="card" style="display:flex;align-items:center;gap:10px;padding:10px 12px;margin-bottom:6px;${a.estado === "grande" ? "border:2px solid #FFD23F" : ""}"><i style="width:34px;height:34px;flex:none;display:block">${avatarDe(a.quien)}</i><div style="flex:1;min-width:0"><b style="${a.estado === "grande" ? "font-size:18px" : ""}">${esc(a.texto)}</b><small style="display:block;color:var(--muted)">${esc(a.resumen)}</small></div></div>`).join("")}
+  <div style="display:flex;gap:8px"><button class="preg" style="margin-top:0;flex:1" data-recnuevo><span style="font-size:22px">🔔</span><span style="flex:1">¿De qué te aviso?</span></button>${(S.recs?.todos || []).length ? `<button class="preg" style="margin-top:0;width:auto" data-rectodos>Todos (${S.recs.todos.length})</button>` : ""}</div>`;
+}
+let recProp = null, recEsc = null;
+function hojaRec(msg) {
+  abrir(`<h2>🔔 ¿De qué te aviso?</h2>
+    <p class="note">Ej.: «avísame de llevar un paquete mañana a las 8» · «todos los lunes sacar la basura»</p>
+    <div class="inl"><input id="recTxt" placeholder="Escribe o usa el micro del teclado" enterkeyhint="done" autocomplete="off">${hayMicro() ? `<button class="btn ghost mic" data-recmic style="flex:none;min-width:0">🎤</button>` : ""}</div>
+    <p class="note" id="recMsg" style="color:var(--coral)">${esc(msg || "")}</p>
+    <div class="btns"><button class="btn ghost" data-close>Cancelar</button><button class="btn" data-recent>Siguiente</button></div>`);
+  const i = $("#recTxt"); i?.addEventListener("keydown", (e) => { if (e.key === "Enter") recEntender(i.value); }); setTimeout(() => i?.focus(), 250);
+}
+async function recEntender(frase) {
+  if (!String(frase || "").trim()) return;
+  const r = await api("/api/recordatorios/entender", { method: "POST", body: { frase, quien: S.persona } }).catch((e) => ({ ok: false, error: e.message }));
+  if (!r.ok) { const m = $("#recMsg"); if (m) m.textContent = r.error; return; }
+  recProp = r.propuesta;
+  abrir(`<h2>¿Lo guardo?</h2><div style="display:flex;align-items:center;gap:12px;margin:8px 0 14px"><i style="width:56px;height:56px;flex:none;display:block">${avatarDe(S.persona)}</i><div><b style="font-size:20px">${esc(recProp.texto)}</b><div style="color:var(--accent,#2FE0B7);font-weight:700;margin-top:2px">${esc(recProp.resumen)}</div></div></div>
+    <p class="note">Te saldrá en pequeño el día antes a las 18:00 y en grande en la tablet ese día de 6 a 9.</p>
+    <div class="btns"><button class="btn ghost" data-recotra>No, repetir</button><button class="btn" data-recguardar>Sí, guardar</button></div>`);
+}
+function hojaRecTodos() {
+  const t = S.recs?.todos || [];
+  abrir(`<h2>🔔 Todos los avisos</h2>${t.length ? t.map((a) => `<div class="vj"><div style="display:flex;align-items:center;gap:8px"><i style="width:26px;height:26px;flex:none;display:block">${avatarDe(a.quien)}</i><b>${esc(a.texto)}</b></div><span>${esc(a.resumen)} <button class="btn ghost" style="padding:2px 8px;font-size:12px;margin-left:6px" data-recdel="${esc(a.id)}">Quitar</button></span></div>`).join("") : '<p class="note">No hay ninguno.</p>'}`);
+}
+
 /* ---------- PREGUNTAR AL COCHE ---------- */
 const LLEGA = { id: null, modo: 0, res: null, cargando: false }; let llegaT = null;
 function hojaPregunta() {
@@ -765,7 +811,7 @@ async function hojaSiri() {
 }
 function hojaQuien() {
   abrir(`<h2>👋 ¿Quién eres?</h2><p class="note">Así los avisos dirán quién ha abierto la puerta o el portal desde este móvil.</p>
-  <div class="tiles">${S.personas.map((p) => `<button class="tile${p === S.persona ? " on" : ""}" data-persona="${esc(p)}"><span class="e">${p === "Alba" ? "👩" : "🧔"}</span>${esc(p)}</button>`).join("")}</div>
+  <div class="tiles">${S.personas.map((p) => `<button class="tile${p === S.persona ? " on" : ""}" data-persona="${esc(p)}"><span class="e" style="width:64px;height:64px;display:block;margin:0 auto">${avatarDe(p)}</span>${esc(p)}</button>`).join("")}</div>
   <label class="f">Otra persona<input id="otraP" maxlength="30" placeholder="Nombre"></label>
   <div class="btns"><button class="btn ghost" id="otraOk">Soy otra persona</button></div>`);
 }
@@ -812,6 +858,13 @@ document.addEventListener("click", async (ev) => {
   if (ds.pregunta !== undefined) { LLEGA.id = null; LLEGA.modo = 0; LLEGA.res = null; hojaPregunta(); return; }
   if (ds.llega) { tocarLlega(ds.llega); return; }
   if (ds.perros) { const sig = { "": "P", P: "PP", PP: "" }[ds.val || ""]; t.disabled = true; await api(`/api/coche/viaje/${ds.perros}/perros`, { method: "POST", body: { valor: sig } }).then(() => toast(sig ? `Marcado: 🐕 ${sig}` : "Sin perros")).catch((e) => toast("No pude: " + e.message)); S.cocheT = 0; await refrescar(); return; }
+  if (ds.recnuevo !== undefined) { recProp = null; hojaRec(); return; }
+  if (ds.rectodos !== undefined) { hojaRecTodos(); return; }
+  if (ds.recent !== undefined) { recEntender($("#recTxt")?.value); return; }
+  if (ds.recotra !== undefined) { recProp = null; hojaRec(); return; }
+  if (ds.recmic !== undefined) { t.classList.add("on"); try { recEsc?.stop(); } catch {} recEsc = escucharUnaVez((x) => { const i = $("#recTxt"); if (i) i.value = x; recEntender(x); }, (err) => { t.classList.remove("on"); if (err) { const m = $("#recMsg"); if (m) m.textContent = "No te he oído. Prueba otra vez o escríbelo."; } }); if (!recEsc) { t.classList.remove("on"); const m = $("#recMsg"); if (m) m.textContent = "El micro no va aquí: usa el del teclado."; } return; }
+  if (ds.recguardar !== undefined) { t.disabled = true; try { await api("/api/recordatorios", { method: "POST", body: { ...recProp, quien: S.persona } }); toast("🔔 Guardado: " + recProp.texto); } catch (e) { toast("No se pudo: " + e.message, 4000); } cerrarHoja(); S.recsT = 0; await refrescar(); return; }
+  if (ds.recdel) { if (!confirm("¿Quitar este aviso?")) return; await api(`/api/recordatorios/${ds.recdel}`, { method: "DELETE" }); S.recsT = 0; await refrescar(); hojaRecTodos(); return; }
   if (ds.coche !== undefined) { hojaCoche(); return; }
   if (ds.cochebuscar !== undefined) { t.disabled = true; const r = await api("/api/coche/buscar", { method: "POST", body: {} }).catch((e) => ({ error: e.message })); toast(r.ok ? "¡Coche encontrado!" : "Aún no lo encuentro. ¿Has terminado de conectar MercedesME 2020?", 4000); S.cocheT = 0; await refrescar(); setTimeout(() => hojaCoche(), 1500); return; }
   if (ds.destadd !== undefined) { const n = $("#dnuevo").value.trim(); if (!n) return; t.disabled = true; toast("Calculando la distancia…"); const r = await api("/api/coche/destinos", { method: "POST", body: { nombre: n, buscar: n } }).catch((e) => ({ error: e.message })); toast(r.ok ? `${n} añadido` : "No pude: " + (r.error || ""), 3500); S.cocheT = 0; await refrescar(); return; }
@@ -912,6 +965,7 @@ async function refrescar() {
     if (!S.ubicaciones.some((u) => u.id === S.ubic)) S.ubic = S.ubicaciones[0]?.id;
     if (!S.demo && S.tab === "energia" && Date.now() - S.consumosT > 60000) { S.consumosT = Date.now(); api("/api/energia").then((e) => { S.energia = e; if (S.tab === "energia" && !$("#scrim").classList.contains("open")) pintar(); }).catch(() => {}); api("/api/consumos").then((c) => { S.consumos = c; if (S.tab === "energia" && !$("#scrim").classList.contains("open")) pintar(); }).catch(() => {}); }
     if (!S.demo && Date.now() - S.alarmaT > 30000) { S.alarmaT = Date.now(); api(`/api/alarma?u=${encodeURIComponent(S.ubic || "")}`).then((a) => { const nuevo = !S.alarma; S.alarma = a; if (nuevo && S.tab === "inicio" && !$("#scrim").classList.contains("open")) pintar(); }).catch(() => {}); }
+    if (!S.demo && Date.now() - (S.recsT || 0) > 60000) { S.recsT = Date.now(); api("/api/recordatorios").then((r) => { const antes = JSON.stringify(S.recs?.visibles || []); S.recs = r; if (S.tab === "inicio" && !$("#scrim").classList.contains("open") && JSON.stringify(r.visibles) !== antes) pintar(); }).catch(() => {}); }
     if (!S.demo && Date.now() - S.cocheT > 60000) { S.cocheT = Date.now(); api("/api/coche").then((c) => { const nuevo = !S.coche; S.coche = c; if ($("#sheet [data-hojacoche]")) hojaCoche(true); else if (nuevo && S.tab === "inicio" && !$("#scrim").classList.contains("open")) pintar(); }).catch(() => {}); }
     if (!$("#scrim").classList.contains("open") || S.tab !== "camaras") pintarParcial();
   } catch (e) { /* sin conexión momentánea */ }

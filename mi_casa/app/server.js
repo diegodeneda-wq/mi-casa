@@ -13,6 +13,7 @@ import { arrancarHomeKit, estadoHomeKit } from "./homekit.js";
 import { arrancarCoche } from "./coche.js";
 import { arrancarLuz } from "./luz.js";
 import { arrancarEnergia } from "./energia.js";
+import { arrancarAvisos } from "./avisos.js";
 import { arrancarConsumos } from "./consumos.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -655,6 +656,7 @@ app.post("/api/alarma", async (req, res) => {
 const cocheMod = arrancarCoche({ app, ha, haToken: HA_TOKEN, load, save, log, evento, fetchT, obtenerTiempo, casaPorDefecto: SITIOS.casa });
 arrancarLuz({ app, coche: cocheMod, dispositivos: () => dispositivos });
 arrancarEnergia({ app, load, save, log, fetchT, evento });
+arrancarAvisos({ app, load, save, log, evento });
 
 // consumos: pellets de la estufa y gasto de los coches
 arrancarConsumos({ app, ha, haToken: HA_TOKEN, load, save, log, dispositivos: () => dispositivos, estados });

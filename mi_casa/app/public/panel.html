@@ -160,6 +160,34 @@ body[data-tema="neon"] .acc,body[data-tema="neon"] .tiempo,body[data-tema="neon"
 .ener .epie{border-top:1px solid var(--line);padding-top:6px;color:var(--muted);font-size:clamp(12px,1.1vw,14px)}
 #accs .acc .btns:has([data-alarma]){grid-template-columns:1fr 1fr 1.2fr!important}
 #accs .acc [data-alarma]{font-size:clamp(12px,1.1vw,16px)!important;letter-spacing:-.02em;padding-left:2px!important;padding-right:2px!important;white-space:normal!important}
+
+#recBtn{background:var(--accent,#2FE0B7);color:#0F1C24;border-color:transparent;position:relative}
+#recBtn::after{content:"";position:absolute;inset:-4px;border-radius:16px;border:2px solid var(--accent,#2FE0B7);animation:latido 2.2s ease-out infinite;pointer-events:none}
+@keyframes latido{0%{opacity:.8;transform:scale(1)}80%,100%{opacity:0;transform:scale(1.25)}}
+#recs{display:flex;flex-direction:column;gap:6px;margin:0 0 8px}
+#recs .rp{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:7px 10px;font-size:15px}
+#recs .rp i{width:30px;height:30px;flex:none;display:block}
+#recs .rp b{font-weight:800}#recs .rp small{color:var(--muted);margin-left:auto;white-space:nowrap}
+#recsG{position:absolute;inset:0;z-index:4;background:linear-gradient(160deg,rgba(15,28,36,.96),rgba(15,40,46,.94));color:#fff;display:none;flex-direction:column;padding:clamp(14px,2.4vw,28px);gap:clamp(8px,1.4vw,14px);overflow:auto}
+#recsG.on{display:flex} body.llaman #recsG{display:none}
+#recsG h2{margin:0;font-size:clamp(22px,3vw,36px)}
+#recsG .rg{display:flex;align-items:center;gap:16px;background:rgba(255,255,255,.08);border-radius:18px;padding:clamp(10px,1.6vw,18px)}
+#recsG .rg i{width:clamp(44px,5vw,64px);height:clamp(44px,5vw,64px);flex:none;display:block}
+#recsG .rg b{font-size:clamp(22px,3vw,38px);line-height:1.15}
+#recsG .rg span{font-size:clamp(20px,2.6vw,32px);font-weight:800;color:var(--sol,#FFD25A);margin-left:auto;white-space:nowrap}
+#recOv{position:fixed;inset:0;z-index:70;background:rgba(5,12,20,.8);display:grid;place-items:center}
+#recOv .cj{background:#F7F9FC;color:#0F1C24;border-radius:24px;padding:24px;width:min(720px,92vw);text-align:center}
+#recOv h2{margin:0 0 16px;font-size:28px}
+#recOv .quien{display:flex;gap:24px;justify-content:center}
+#recOv .quien button{border:3px solid transparent;background:#fff;border-radius:22px;padding:14px 18px;cursor:pointer;font:inherit;font-size:22px;font-weight:800;color:#0F1C24;box-shadow:0 4px 14px rgba(0,0,0,.12)}
+#recOv .quien button i{display:block;width:120px;height:120px;margin:0 auto 8px}
+#recOv .mic{width:120px;height:120px;border-radius:50%;border:0;background:#E11D48;color:#fff;font-size:52px;cursor:pointer;box-shadow:0 0 0 0 rgba(225,29,72,.6);animation:mic 1.4s infinite}
+@keyframes mic{0%{box-shadow:0 0 0 0 rgba(225,29,72,.55)}100%{box-shadow:0 0 0 26px rgba(225,29,72,0)}}
+#recOv input{width:100%;font:inherit;font-size:20px;padding:12px 14px;border-radius:14px;border:2px solid #C9D2DE;margin-top:14px;box-sizing:border-box}
+#recOv .bt{display:flex;gap:12px;justify-content:center;margin-top:18px}
+#recOv .bt button{font:inherit;font-size:20px;font-weight:800;padding:12px 22px;border-radius:16px;border:0;cursor:pointer}
+#recOv .ok{background:#16A34A;color:#fff}#recOv .no{background:#E5E9F0;color:#0F1C24}
+#recOv .res{font-size:26px;font-weight:800;margin:6px 0}#recOv .cuando{font-size:22px;color:#1E3A8A;font-weight:700}
 </style>
 </head>
 <body>
@@ -170,6 +198,7 @@ body[data-tema="neon"] .acc,body[data-tema="neon"] .tiempo,body[data-tema="neon"
     <div class="et"><span class="chip" id="camNom">Timbre</span></div>
     <button class="vivo" id="vivo">▶ Ver en directo</button>
     <div class="sin" id="sin">Cargando la foto del timbre…</div>
+    <div id="recsG"></div>
   </div>
     <div class="fila"><div class="tiempo ener" id="ener"></div>
     <div class="tiempo" id="tiempo"><div class="arriba"><div class="hoy"><span class="tico">⛅</span><div><b id="tTemp">--°</b><small id="tDesc">Cargando el tiempo…</small></div></div><div class="dias" id="tDias"></div></div><div class="horas" id="tHoras"></div><div class="otro" id="tCar"></div></div></div>
@@ -177,8 +206,9 @@ body[data-tema="neon"] .acc,body[data-tema="neon"] .tiempo,body[data-tema="neon"
   <div class="lado">
     <div class="reloj">
       <div><b id="hora">--:--</b><small id="fecha"></small><small id="luz" class="luz"></small></div>
-      <div class="ir"><button class="ico" id="voz" title="Voz: activar o silenciar">🔊</button><button class="ico" id="prueba" title="Probar el aviso del timbre">🔔</button><button class="ico" id="temaBtn" title="Cambiar el fondo">🎨</button><button class="ico" id="menu" title="Menú completo">☰</button></div>
+      <div class="ir"><button class="ico" id="recBtn" title="¿De qué te aviso?">🔔</button><button class="ico" id="voz" title="Voz: activar o silenciar">🔊</button><button class="ico" id="prueba" title="Probar el aviso del timbre">🛎️</button><button class="ico" id="temaBtn" title="Cambiar el fondo">🎨</button><button class="ico" id="menu" title="Menú completo">☰</button></div>
     </div>
+    <div id="recs"></div>
     <div class="aviso" id="aviso"><span>🔔 Llaman al timbre</span><button id="vale">Vale</button></div>
     <div id="accs"></div>
     <div id="apar"></div>
@@ -657,6 +687,81 @@ async function leerEnergia() {
   } catch {}
 }
 leerEnergia(); setInterval(leerEnergia, 60000);
+/* ---------- AVISOS (recordatorios) ---------- */
+const AVATAR = {
+  chico: `<svg viewBox="0 0 64 64" width="100%" height="100%"><circle cx="32" cy="32" r="31" fill="#CFE8F3"/><path d="M14 60c2-11 9-16 18-16s16 5 18 16" fill="#2B6CB0"/><rect x="27" y="36" width="10" height="9" rx="3" fill="#E0AC85"/><ellipse cx="32" cy="27" rx="12" ry="13.5" fill="#EDBB94"/><path d="M19.5 25c-.5-9 5-14.5 12.5-14.5S45 16 44.5 25c-1.6-4.8-4.4-7.4-8.5-8.2-3 2.3-8.8 3.6-14.5 3.2-.8 1.3-1.5 3-2 5z" fill="#2A1A12"/><circle cx="27.5" cy="28" r="1.4" fill="#2A1A12"/><circle cx="36.5" cy="28" r="1.4" fill="#2A1A12"/><path d="M28 34c2.4 1.8 5.6 1.8 8 0" stroke="#9A5B3C" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>`,
+  chica: `<svg viewBox="0 0 64 64" width="100%" height="100%"><circle cx="32" cy="32" r="31" fill="#F6DCE6"/><path d="M14 60c2-11 9-16 18-16s16 5 18 16" fill="#C2417A"/><path d="M18 30c-1-12 5-19 14-19s15 7 14 19c0 4-1 8-3 10H21c-2-2-3-6-3-10z" fill="#2A1A12"/><rect x="27" y="36" width="10" height="9" rx="3" fill="#E0AC85"/><ellipse cx="32" cy="28" rx="11.5" ry="13" fill="#EDBB94"/><path d="M20.5 26c1-8 5.5-12.5 11.5-12.5S42.5 18 43.5 26c-3.5-1-7.5-3.5-10-7-2.5 3.8-7 6.2-13 7z" fill="#2A1A12"/><circle cx="27.5" cy="29" r="1.4" fill="#2A1A12"/><circle cx="36.5" cy="29" r="1.4" fill="#2A1A12"/><path d="M28 35c2.4 1.8 5.6 1.8 8 0" stroke="#B04A5A" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>`,
+};
+const avatarDe = (quien) => (/^alba$/i.test(quien || "") ? AVATAR.chica : AVATAR.chico);
+const hayMicro = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+function escucharUnaVez(onTexto, onFin) {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return null;
+  const r = new SR(); r.lang = "es-ES"; r.interimResults = false; r.maxAlternatives = 1;
+  r.onresult = (e) => onTexto(e.results[0][0].transcript);
+  r.onerror = () => onFin?.(true); r.onend = () => onFin?.(false);
+  try { r.start(); } catch { return null; }
+  return r;
+}
+
+let RECS = [];
+async function leerRecordatorios() {
+  try { RECS = (await api("/api/recordatorios")).visibles || []; } catch { return; }
+  const peq = RECS.filter((a) => a.estado === "pequeno"), gra = RECS.filter((a) => a.estado === "grande");
+  $("#recs").innerHTML = peq.map((a) => `<div class="rp"><i>${avatarDe(a.quien)}</i><div><b>${esc(a.texto)}</b></div><small>${esc(a.resumen)}</small></div>`).join("");
+  const g = $("#recsG");
+  if (gra.length) { g.innerHTML = `<h2>🔔 Hoy tienes</h2>${gra.map((a) => `<div class="rg"><i>${avatarDe(a.quien)}</i><b>${esc(a.texto)}</b><span>${a.hora || (a.franja ? esc(a.franja) : "")}</span></div>`).join("")}`; g.classList.add("on"); }
+  else g.classList.remove("on");
+}
+leerRecordatorios(); setInterval(leerRecordatorios, 60000);
+
+let recQuien = null, recProp = null, recEsc = null;
+function recCerrar() { try { recEsc?.stop(); } catch {} recEsc = null; $("#recOv")?.remove(); }
+function recPaso(html) {
+  let o = $("#recOv"); if (!o) { o = document.createElement("div"); o.id = "recOv"; o.addEventListener("click", recClic); document.body.appendChild(o); }
+  o.innerHTML = `<div class="cj">${html}</div>`;
+}
+function recQuienEs() {
+  recPaso(`<h2>🔔 ¿Quién eres?</h2><div class="quien"><button data-rq="Diego"><i>${AVATAR.chico}</i>Diego</button><button data-rq="Alba"><i>${AVATAR.chica}</i>Alba</button></div><div class="bt"><button class="no" data-rno>Cancelar</button></div>`);
+}
+function recHabla() {
+  recPaso(`<h2>Dime de qué te aviso</h2>
+    ${hayMicro() ? `<button class="mic" data-rmic>🎤</button><p id="recEstado" style="color:#555;margin:10px 0 0">Te escucho…</p>` : ""}
+    <input id="recTxt" placeholder="Ej.: avísame de llevar un paquete mañana a las 8" enterkeyhint="done" autocomplete="off">
+    <div class="bt"><button class="no" data-rno>Cancelar</button><button class="ok" data-rentender>Siguiente</button></div>`);
+  $("#recTxt").addEventListener("keydown", (e) => { if (e.key === "Enter") recEntender($("#recTxt").value); });
+  if (hayMicro()) recMic(); else setTimeout(() => $("#recTxt")?.focus(), 200);
+}
+function recMic() {
+  try { recEsc?.stop(); } catch {}
+  recEsc = escucharUnaVez((t) => { const i = $("#recTxt"); if (i) i.value = t; recEntender(t); }, (err) => { const e = $("#recEstado"); if (e && !recProp) e.textContent = err ? "No te he oído. Toca el micro o escríbelo." : "Toca el micro para volver a hablar"; });
+  if (!recEsc) { const e = $("#recEstado"); if (e) e.textContent = "El micro no funciona aquí: escríbelo (o usa el micro del teclado)"; }
+}
+async function recEntender(frase) {
+  if (!String(frase || "").trim()) return;
+  const r = await api("/api/recordatorios/entender", { method: "POST", body: { frase, quien: recQuien } }).catch((e) => ({ ok: false, error: e.message }));
+  if (!r.ok) { const e = $("#recEstado"); if (e) e.textContent = r.error; else toast(r.error, 5000); return; }
+  recProp = r.propuesta;
+  recPaso(`<h2>¿Lo guardo?</h2><div style="width:90px;height:90px;margin:0 auto 8px">${avatarDe(recQuien)}</div>
+    <div class="res">${esc(recProp.texto)}</div><div class="cuando">${esc(recProp.resumen)}</div>
+    <div class="bt"><button class="no" data-rotra>No, repetir</button><button class="ok" data-rguardar>Sí, guardar</button></div>`);
+  decir({ texto: `${recProp.texto}. ${recProp.resumen}. ¿Lo guardo?`, de: "alarma" });
+}
+async function recClic(e) {
+  const b = e.target.closest("button"); if (!b) { if (e.target.id === "recOv") recCerrar(); return; }
+  const d = b.dataset;
+  if (d.rno !== undefined) return recCerrar();
+  if (d.rq) { recQuien = d.rq; recProp = null; return recHabla(); }
+  if (d.rmic !== undefined) { const st = $("#recEstado"); if (st) st.textContent = "Te escucho…"; return recMic(); }
+  if (d.rentender !== undefined) return recEntender($("#recTxt")?.value);
+  if (d.rotra !== undefined) { recProp = null; return recHabla(); }
+  if (d.rguardar !== undefined) {
+    try { await api("/api/recordatorios", { method: "POST", body: { ...recProp, quien: recQuien } }); toast("🔔 Guardado: " + recProp.texto); decir({ texto: "Guardado", de: "alarma" }); }
+    catch (er) { toast("No se pudo guardar: " + er.message, 5000); }
+    recCerrar(); leerRecordatorios();
+  }
+}
+$("#recBtn").onclick = () => { recQuien = null; recProp = null; recQuienEs(); };
+
 /* ---------- GRÁFICA: potencia (azul oscuro) y euros (rojo) minuto a minuto ---------- */
 function graficaSVG(m, alto = 230) {
   if (!m || m.length < 2) return `<p class="note" style="margin:10px 0">Todavía no hay datos del medidor para este rato.</p>`;
