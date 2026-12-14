@@ -653,10 +653,60 @@ async function leerEnergia() {
     const todoPend = e.secciones.every((s) => s.pendiente);
     $("#ener").innerHTML = `<div class="ecab"><b>⚡ Consumo</b><span class="pp"><i style="background:${e.color}">${e.nombre}</i>${n(e.eurKWh, 3)} €/kWh</span></div>
       <div class="erows"><div class="eh"><span></span><span></span><span>Ahora</span><span>Este mes</span></div>${e.secciones.map(fila).join("")}</div>
-      ${todoPend ? '<div class="epie">⏳ Se activará cuando instales los medidores Shelly</div>' : e.picoMes ? `<div class="epie">⚡ Pico hoy <b>${n(e.picoHoy?.kw ?? 0, 1)} kW</b> · mes <b>${n(e.picoMes.kw, 1)}</b> / ${n(e.potenciaContratada, 1)} kW</div>` : ""}`;
+      ${todoPend ? '<div class="epie">⏳ Se activará cuando instales los medidores Shelly</div>' : e.picoMes ? `<div class="epie">📈 Toca para ver la gráfica · ⚡ Pico hoy <b>${n(e.picoHoy?.kw ?? 0, 1)} kW</b> · mes <b>${n(e.picoMes.kw, 1)}</b> / ${n(e.potenciaContratada, 1)} kW</div>` : ""}`;
   } catch {}
 }
 leerEnergia(); setInterval(leerEnergia, 60000);
+/* ---------- GRÁFICA: potencia (azul oscuro) y euros (rojo) minuto a minuto ---------- */
+function graficaSVG(m, alto = 230) {
+  if (!m || m.length < 2) return `<p class="note" style="margin:10px 0">Todavía no hay datos del medidor para este rato.</p>`;
+  const W = 640, H = alto, L = 40, R = 60, T = 14, B = 26, iw = W - L - R, ih = H - T - B;
+  const t0 = m[0].t, t1 = m[m.length - 1].t, kwMax = Math.max(0.5, ...m.map((x) => x.kw)) * 1.1, cMax = Math.max(0.05, ...m.map((x) => x.c)) * 1.8; // la roja va más baja que la azul para que se vean las dos
+  const X = (t) => L + ((t - t0) / Math.max(1, t1 - t0)) * iw, Yk = (v) => T + ih - (v / kwMax) * ih, Yc = (v) => T + ih - (v / cMax) * ih;
+  const linea = (f) => m.map((x, i) => `${i ? "L" : "M"}${X(x.t).toFixed(1)},${f(x).toFixed(1)}`).join("");
+  const hhmm = (t) => new Date(t).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+  const n = (x, d) => x.toFixed(d).replace(".", ",");
+  let rej = "";
+  for (let i = 0; i <= 4; i++) { const y = T + (ih * i) / 4; rej += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="currentColor" stroke-opacity=".12"/><text x="${L - 5}" y="${y + 4}" text-anchor="end" font-size="10" fill="#1E3A8A">${n(kwMax * (1 - i / 4), 1)}</text><text x="${W - R + 5}" y="${y + 4}" font-size="10" fill="#E11D48">${n(cMax * (1 - i / 4), 2)}</text>`; }
+  const pasos = 6; for (let i = 0; i <= pasos; i++) { const t = t0 + ((t1 - t0) * i) / pasos; rej += `<text x="${X(t)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity=".6">${hhmm(t)}</text>`; }
+  const pico = m.reduce((a, b) => (b.kw > a.kw ? b : a));
+  const totC = m.reduce((s, x) => s + x.c, 0), totK = m.reduce((s, x) => s + x.kw / 60, 0);
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">
+    ${rej}
+    <text x="${L - 5}" y="${T - 4}" text-anchor="end" font-size="10" font-weight="700" fill="#1E3A8A">kW</text>
+    <text x="${W - R + 5}" y="${T - 4}" font-size="10" font-weight="700" fill="#E11D48">cént./min</text>
+    <path d="${linea((x) => Yc(x.c))}" fill="none" stroke="#E11D48" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="${linea((x) => Yk(x.kw))}" fill="none" stroke="#1E3A8A" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="${X(pico.t)}" cy="${Yk(pico.kw)}" r="4" fill="#1E3A8A" stroke="#fff" stroke-width="1.5"/>
+    <text x="${Math.min(W - R - 4, Math.max(L + 4, X(pico.t)))}" y="${Math.max(T + 10, Yk(pico.kw) - 8)}" text-anchor="middle" font-size="11" font-weight="800" fill="#1E3A8A">${n(pico.kw, 2)} kW · ${hhmm(pico.t)}</text>
+  </svg>
+  <p class="note" style="margin:6px 0 0;display:flex;gap:14px;flex-wrap:wrap"><span><b style="color:#1E3A8A">━</b> Potencia (kW)</span><span><b style="color:#E11D48">━</b> Gasto (céntimos/min)</span><span>Total: <b>${n(totK, 1)} kWh · ${n(totC / 100, 2)} €</b></span></p>`;
+}
+const RANGOS_G = { "3h": ["3 h", () => [Date.now() - 3 * 3600000, Date.now()]], noche: ["Noche 22–7", () => { const d = new Date(); d.setHours(7, 0, 0, 0); if (d > new Date()) d.setDate(d.getDate() - 1); return [d.getTime() - 9 * 3600000, d.getTime()]; }], hoy: ["Hoy", () => { const d = new Date(); d.setHours(0, 0, 0, 0); return [d.getTime(), Date.now()]; }], "24h": ["24 h", () => [Date.now() - 24 * 3600000, Date.now()]] };
+async function datosGrafica(rango) { const [a, b] = RANGOS_G[rango][1](); const r = await api(`/api/energia/registro?desde=${a}&hasta=${b}&detalle=min`); return r.minutos || []; }
+
+let grafRango = "3h", grafTimer = null;
+async function abrirGrafica() {
+  let o = document.getElementById("grafOv");
+  if (!o) {
+    o = document.createElement("div"); o.id = "grafOv";
+    o.style.cssText = "position:fixed;inset:0;z-index:60;background:rgba(5,12,20,.72);display:grid;place-items:center;padding:3vh 3vw";
+    o.innerHTML = `<div style="background:#F7F9FC;color:#0F1C24;border-radius:22px;padding:18px 20px;width:min(1100px,94vw);max-height:94vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.5)">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px"><b style="font-size:22px;flex:1">⚡ Consumo minuto a minuto</b><span id="grafBtns" style="display:flex;gap:6px"></span><button data-gcerrar style="font-size:22px;border:0;background:#E5E9F0;border-radius:12px;width:44px;height:44px;cursor:pointer">✕</button></div>
+      <div id="grafCont"><p>Cargando…</p></div></div>`;
+    o.addEventListener("click", (e) => { if (e.target === o || e.target.closest("[data-gcerrar]")) { o.remove(); clearInterval(grafTimer); return; } const b = e.target.closest("[data-gr]"); if (b) { grafRango = b.dataset.gr; pintarGrafica(); } });
+    document.body.appendChild(o);
+  }
+  pintarGrafica(); clearInterval(grafTimer); grafTimer = setInterval(pintarGrafica, 60000);
+}
+async function pintarGrafica() {
+  const b = document.getElementById("grafBtns"); if (!b) return;
+  b.innerHTML = Object.entries(RANGOS_G).map(([k, [t]]) => `<button data-gr="${k}" style="font:inherit;font-size:15px;padding:8px 12px;border-radius:12px;border:1px solid #C9D2DE;cursor:pointer;${k === grafRango ? "background:#1E3A8A;color:#fff;border-color:#1E3A8A" : "background:#fff;color:#0F1C24"}">${t}</button>`).join("");
+  try { document.getElementById("grafCont").innerHTML = graficaSVG(await datosGrafica(grafRango), 330); }
+  catch (e) { document.getElementById("grafCont").innerHTML = `<p>No pude leer el medidor: ${esc(e.message)}</p>`; }
+}
+document.getElementById("ener")?.addEventListener("click", abrirGrafica);
+
 
 $("#temaBtn").onclick = elegirTema;
 aplicarTema(temaElegido);

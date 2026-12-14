@@ -435,10 +435,17 @@ function tarjetaLuz(en) {
     ${en.picoMes ? `<p class="note" style="margin:8px 0 0">⚡ Pico de potencia: hoy <b>${n(en.picoHoy?.kw ?? 0, 1)} kW</b> · este mes <b>${n(en.picoMes.kw, 1)} kW</b> (contratados ${n(en.potenciaContratada, 1)} kW)</p>` : ""}
   </div>`;
 }
+async function cargarGrafica() {
+  S.grafCargando = true;
+  try { S.grafHtml = graficaSVG(await datosGrafica(S.grango || "3h")); } catch (e) { S.grafHtml = `<p class="note">No pude leer el medidor: ${esc(e.message)}</p>`; }
+  S.grafT = Date.now(); S.grafCargando = false; const g = $("#graf"); if (g) g.innerHTML = S.grafHtml;
+}
+setInterval(() => { if ($("#graf")) cargarGrafica(); }, 60000); // se va moviendo sola, minuto a minuto
 function vConsumos() {
   const c = S.consumos;
   if (!c) { if (!S.demo) { S.consumosT = 0; setTimeout(refrescar, 50); } return `<div class="card"><div class="nada">Cargando consumos…</div></div>`; }
-  let h = tarjetaLuz(S.energia);
+  let h = tarjetaLuz(S.energia) + (S.energia ? `<div class="card" style="padding:12px 10px"><div class="chips" style="margin:0 0 6px">${Object.entries(RANGOS_G).map(([k, [t]]) => `<button data-grango="${k}" style="${(S.grango || "3h") === k ? "background:#1E3A8A;color:#fff;border-color:#1E3A8A" : ""}">${t}</button>`).join("")}</div><div id="graf">${S.grafHtml || '<p class="note">Cargando gráfica…</p>'}</div></div>` : "");
+  if (S.energia && !S.grafCargando && Date.now() - (S.grafT || 0) > 60000) cargarGrafica();
   const e = c.estufa;
   if (e) {
     h += `<h3 class="sec">🔥 Estufa · pellets</h3>
@@ -518,7 +525,7 @@ function tarjetaCoche() {
   const sub = [a.rango != null ? `${Math.round(a.rango)} km` : null, a.cargando ? "⚡ cargando" : null, a.cerrado === false ? "🔓 abierto" : null].filter(Boolean).join(" · ");
   return `<h3 class="sec">Coche</h3><button class="coche" data-coche><span style="font-size:30px">🚐</span><span class="gr"><b>${soc != null ? Math.round(soc) + " %" : "—"}</b> <small style="display:inline">${esc(sub)}</small>
     <div class="barra"><i class="${soc != null && soc < 25 ? "baja" : ""}" style="width:${Math.max(0, Math.min(100, soc || 0))}%"></i></div></span><span style="color:var(--muted)">›</span></button>
-    <button class="preg" data-pregunta><span style="font-size:22px">💬</span><span style="flex:1">¿Me llega la batería para ir a…?</span><span style="color:var(--muted)">›</span></button>`;
+    <button class="preg" data-pregunta><span style="font-size:22px">💬</span><span style="flex:1">¿Me llega?</span><span style="color:var(--muted)">›</span></button>`;
 }
 const VER = { ok: "✅ Vas y vuelves", justo: "⚠️ Justo", carga_alli: "🔌 Carga allí", carga_antes: "🔌 Carga antes" };
 const hora = (t) => new Date(t).toLocaleString("es-ES", { weekday: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
@@ -544,7 +551,7 @@ function hojaCoche(refresco) {
   const html = `<div data-hojacoche></div><h2>🚐 eCitan</h2>
     <div class="kv"><div><b>${a.soc != null ? Math.round(a.soc) + " %" : "—"}</b><small>batería</small></div><div><b>${a.rango != null ? Math.round(a.rango) + " km" : "—"}</b><small>autonomía</small></div><div><b>${a.cargando ? "⚡ Sí" : "No"}</b><small>cargando${a.finCarga ? " · " + esc(a.finCarga) : ""}</small></div></div>
     <p class="note">${a.cerrado === false ? "🔓 El coche está abierto · " : a.cerrado ? "🔒 Cerrado · " : ""}${a.odo != null ? `${Math.round(a.odo).toLocaleString("es-ES")} km totales · ` : ""}hoy ${c.temp != null ? Math.round(c.temp) + "°" : ""}${c.error ? ` · ⚠️ ${esc(c.error)}` : ""}</p>
-    <button class="preg" data-pregunta><span style="font-size:22px">💬</span><span style="flex:1">¿Me llega para ir a…? Pregúntame</span><span style="color:var(--muted)">›</span></button>
+    <button class="preg" data-pregunta><span style="font-size:22px">💬</span><span style="flex:1">¿Me llega?</span><span style="color:var(--muted)">›</span></button>
     <h3 class="sec" style="margin-top:14px">Mis destinos <small style="text-transform:none;letter-spacing:0;font-weight:500">con ${c.temp != null ? Math.round(c.temp) + "°" : "la temperatura de hoy"}</small></h3>
     <table class="dest"><tr><th>Destino</th><th>Ida</th><th>Vuelta</th><th>Total</th></tr>${filas}</table>
     <div class="inl"><input id="dnuevo" placeholder="Añadir sitio (p. ej. Ortigueira)"><button class="btn" data-destadd>Añadir</button></div>
@@ -562,39 +569,53 @@ function hojaCoche(refresco) {
   if (refresco) { const sc = $("#sheet").scrollTop; $("#sheet").innerHTML = `<div class="asa"></div>` + html; $("#sheet").scrollTop = sc; } else abrir(html);
 }
 
+/* ---------- GRÁFICA: potencia (azul oscuro) y euros (rojo) minuto a minuto ---------- */
+function graficaSVG(m, alto = 230) {
+  if (!m || m.length < 2) return `<p class="note" style="margin:10px 0">Todavía no hay datos del medidor para este rato.</p>`;
+  const W = 640, H = alto, L = 40, R = 60, T = 14, B = 26, iw = W - L - R, ih = H - T - B;
+  const t0 = m[0].t, t1 = m[m.length - 1].t, kwMax = Math.max(0.5, ...m.map((x) => x.kw)) * 1.1, cMax = Math.max(0.05, ...m.map((x) => x.c)) * 1.8; // la roja va más baja que la azul para que se vean las dos
+  const X = (t) => L + ((t - t0) / Math.max(1, t1 - t0)) * iw, Yk = (v) => T + ih - (v / kwMax) * ih, Yc = (v) => T + ih - (v / cMax) * ih;
+  const linea = (f) => m.map((x, i) => `${i ? "L" : "M"}${X(x.t).toFixed(1)},${f(x).toFixed(1)}`).join("");
+  const hhmm = (t) => new Date(t).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+  const n = (x, d) => x.toFixed(d).replace(".", ",");
+  let rej = "";
+  for (let i = 0; i <= 4; i++) { const y = T + (ih * i) / 4; rej += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="currentColor" stroke-opacity=".12"/><text x="${L - 5}" y="${y + 4}" text-anchor="end" font-size="10" fill="#1E3A8A">${n(kwMax * (1 - i / 4), 1)}</text><text x="${W - R + 5}" y="${y + 4}" font-size="10" fill="#E11D48">${n(cMax * (1 - i / 4), 2)}</text>`; }
+  const pasos = 6; for (let i = 0; i <= pasos; i++) { const t = t0 + ((t1 - t0) * i) / pasos; rej += `<text x="${X(t)}" y="${H - 8}" text-anchor="middle" font-size="10" fill="currentColor" fill-opacity=".6">${hhmm(t)}</text>`; }
+  const pico = m.reduce((a, b) => (b.kw > a.kw ? b : a));
+  const totC = m.reduce((s, x) => s + x.c, 0), totK = m.reduce((s, x) => s + x.kw / 60, 0);
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">
+    ${rej}
+    <text x="${L - 5}" y="${T - 4}" text-anchor="end" font-size="10" font-weight="700" fill="#1E3A8A">kW</text>
+    <text x="${W - R + 5}" y="${T - 4}" font-size="10" font-weight="700" fill="#E11D48">cént./min</text>
+    <path d="${linea((x) => Yc(x.c))}" fill="none" stroke="#E11D48" stroke-width="1.6" stroke-linejoin="round"/>
+    <path d="${linea((x) => Yk(x.kw))}" fill="none" stroke="#1E3A8A" stroke-width="2" stroke-linejoin="round"/>
+    <circle cx="${X(pico.t)}" cy="${Yk(pico.kw)}" r="4" fill="#1E3A8A" stroke="#fff" stroke-width="1.5"/>
+    <text x="${Math.min(W - R - 4, Math.max(L + 4, X(pico.t)))}" y="${Math.max(T + 10, Yk(pico.kw) - 8)}" text-anchor="middle" font-size="11" font-weight="800" fill="#1E3A8A">${n(pico.kw, 2)} kW · ${hhmm(pico.t)}</text>
+  </svg>
+  <p class="note" style="margin:6px 0 0;display:flex;gap:14px;flex-wrap:wrap"><span><b style="color:#1E3A8A">━</b> Potencia (kW)</span><span><b style="color:#E11D48">━</b> Gasto (céntimos/min)</span><span>Total: <b>${n(totK, 1)} kWh · ${n(totC / 100, 2)} €</b></span></p>`;
+}
+const RANGOS_G = { "3h": ["3 h", () => [Date.now() - 3 * 3600000, Date.now()]], noche: ["Noche 22–7", () => { const d = new Date(); d.setHours(7, 0, 0, 0); if (d > new Date()) d.setDate(d.getDate() - 1); return [d.getTime() - 9 * 3600000, d.getTime()]; }], hoy: ["Hoy", () => { const d = new Date(); d.setHours(0, 0, 0, 0); return [d.getTime(), Date.now()]; }], "24h": ["24 h", () => [Date.now() - 24 * 3600000, Date.now()]] };
+async function datosGrafica(rango) { const [a, b] = RANGOS_G[rango][1](); const r = await api(`/api/energia/registro?desde=${a}&hasta=${b}&detalle=min`); return r.minutos || []; }
+
 /* ---------- PREGUNTAR AL COCHE ---------- */
-const CHAT = [];
+const LLEGA = { id: null, modo: 0, res: null, cargando: false }; let llegaT = null;
 function hojaPregunta() {
-  const dests = (S.coche?.destinos || []).filter((d) => d.listo).map((d) => d.nombre);
-  const sugeridos = [...new Set([...dests, "Lugo", "Santiago"])].slice(0, 8);
-  const hayMic = !!(window.SpeechRecognition || window.webkitSpeechRecognition);
-  const burbujas = CHAT.length ? CHAT.map((m) => `<div class="burb ${m.yo ? "yo" : "mc"}">${m.yo ? esc(m.t) : `${m.ver ? `<span class="ver ${m.ver}">${VER[m.ver]}</span><br>` : ""}${esc(m.t)}${m.det ? `<small>${esc(m.det)}</small>` : ""}${m.av ? `<small>${esc(m.av)}</small>` : ""}`}</div>`).join("")
-    : `<div class="burb mc">Dime a dónde quieres ir y te digo si te llega la batería${S.coche?.ahora?.soc != null ? ` (ahora tienes un ${Math.round(S.coche.ahora.soc)} %)` : ""}. Por ejemplo: «¿Me llega para ir a Lugo?»</div>`;
-  abrir(`<h2>💬 ¿Me llega?</h2><div class="chat" id="chat">${burbujas}</div>
-    <div class="chips">${sugeridos.map((n) => `<button data-pregrapida="${esc(n)}">${esc(n)}</button>`).join("")}</div>
-    <div class="inl"><input id="pregtxt" placeholder="¿Me llega para ir a…?" enterkeyhint="send" autocomplete="off">${hayMic ? `<button class="btn ghost mic" data-pregmic title="Hablar">🎤</button>` : ""}<button class="btn" data-pregenviar>Preguntar</button></div>
-    <p class="note">Calcula ida y vuelta a casa. Si solo vas a ir, dilo: «…solo ida». ${hayMic ? "" : "Para hablar, usa el micrófono del teclado."}</p>`);
-  const c = $("#chat"); if (c) c.scrollTop = c.scrollHeight;
-  const i = $("#pregtxt"); i?.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); preguntar(i.value); } });
+  const dests = (S.coche?.destinos || []).filter((d) => d.listo);
+  const col = (d) => LLEGA.id !== d.id || !LLEGA.modo ? "" : LLEGA.modo === 1 ? "background:#FFD23F;color:#1a1a1a;border-color:#FFD23F" : "background:#E11D48;color:#fff;border-color:#E11D48";
+  const r = LLEGA.res, ver = { ok: "✅", justo: "⚠️", carga_alli: "🔌", carga_antes: "🔌" };
+  abrir(`<h2>¿Me llega? <small style="font-size:14px;color:var(--muted);font-weight:500">${S.coche?.ahora?.soc != null ? Math.round(S.coche.ahora.soc) + " %" : ""}</small></h2>
+    <div class="chips" style="gap:8px">${dests.map((d) => `<button data-llega="${esc(d.id)}" style="font-size:16px;padding:10px 14px;${col(d)}">${esc(d.nombre)}</button>`).join("")}</div>
+    <div id="llegaRes" style="min-height:64px">${LLEGA.cargando ? '<p class="note">Calculando…</p>' : r ? `<div class="card" style="padding:12px 14px;border-left:5px solid ${LLEGA.modo === 2 ? "#E11D48" : "#FFD23F"}"><b style="font-size:18px">${r.ok ? ver[r.veredicto] + " " + esc(r.corto || r.texto) : esc(r.texto)}</b>${r.ok ? `<small class="note" style="display:block;margin-top:4px">${LLEGA.modo === 2 ? "Ida y vuelta" : "Solo ida"}${r.enCamino ? " · desde donde está el coche ahora" : ""} · ${r.kmIda} km${r.kmVuelta ? " + " + r.kmVuelta + " km" : ""}</small>` : ""}</div>` : '<p class="note">1 toque: solo ida (amarillo) · 2 toques: ida y vuelta (rojo)</p>'}</div>`);
 }
-function decir(t) { try { if (!window.speechSynthesis) return; speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(t); u.lang = "es-ES"; const v = speechSynthesis.getVoices().find((x) => /^es(-|_)ES/i.test(x.lang)); if (v) u.voice = v; speechSynthesis.speak(u); } catch {} }
-async function preguntar(texto) {
-  texto = String(texto || "").trim(); if (!texto) return;
-  CHAT.push({ yo: true, t: texto }); CHAT.push({ t: "Calculando…" }); hojaPregunta();
-  const r = await api("/api/coche/pregunta", { method: "POST", body: { texto } }).catch(() => ({ ok: false, texto: "No he podido preguntar ahora mismo. ¿Tienes conexión con casa?" }));
-  CHAT.pop(); CHAT.push({ t: r.texto, ver: r.ok ? r.veredicto : null, det: r.detalle, av: r.aviso }); if (CHAT.length > 30) CHAT.splice(0, CHAT.length - 30);
-  hojaPregunta(); decir(r.texto);
-}
-let RECO = null;
-function escuchar(btn) {
-  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return;
-  if (RECO) { RECO.stop(); return; }
-  RECO = new SR(); RECO.lang = "es-ES"; RECO.interimResults = false; RECO.maxAlternatives = 1;
-  btn.classList.add("on");
-  RECO.onresult = (e) => { const t = e.results[0][0].transcript; RECO = null; preguntar(t); };
-  RECO.onerror = () => { toast("No te he oído. Prueba otra vez o escríbelo"); };
-  RECO.onend = () => { btn.classList.remove("on"); RECO = null; };
-  try { RECO.start(); } catch { RECO = null; btn.classList.remove("on"); }
+function tocarLlega(id) {
+  LLEGA.modo = LLEGA.id === id ? (LLEGA.modo + 1) % 3 : 1; LLEGA.id = id; LLEGA.res = null;
+  clearTimeout(llegaT); LLEGA.cargando = !!LLEGA.modo; hojaPregunta();
+  if (!LLEGA.modo) return;
+  const pedido = { destinoId: id, idaVuelta: LLEGA.modo === 2 }, modo = LLEGA.modo;
+  llegaT = setTimeout(async () => { // espera un momento por si es doble toque
+    const r = await api("/api/coche/pregunta", { method: "POST", body: pedido }).catch(() => ({ ok: false, texto: "No he podido calcularlo ahora." }));
+    if (LLEGA.id === id && LLEGA.modo === modo) { LLEGA.res = r; LLEGA.cargando = false; hojaPregunta(); }
+  }, 450);
 }
 
 function abrir(html) { $("#sheet").innerHTML = `<div class="asa"></div>` + html; $("#scrim").classList.add("open"); }
@@ -787,10 +808,9 @@ document.addEventListener("click", async (ev) => {
   if (ds.llenado !== undefined) { t.disabled = true; await api("/api/consumos/saco", { method: "POST", body: { kg: 10 } }).then(() => toast("Apuntado: llenado de 10 kg 🪵")).catch((e) => toast("No pude: " + e.message)); S.consumosT = 0; await refrescar(); return; }
   if (ds.sacodel) { if (!confirm("¿Quitar esta carga de pellets?")) return; await api(`/api/consumos/saco/${ds.sacodel}`, { method: "DELETE" }); S.consumosT = 0; await refrescar(); return; }
   if (ds.precios !== undefined) { await api("/api/consumos/ajustes", { method: "POST", body: { precioSaco: $("#pSaco").value, kgSaco: $("#pKg").value, precioKWh: $("#pKWh").value, precioGasolina: $("#pGas").value } }); toast("Precios guardados"); S.consumosT = 0; await refrescar(); return; }
-  if (ds.pregunta !== undefined) { hojaPregunta(); setTimeout(() => $("#pregtxt")?.focus(), 300); return; }
-  if (ds.pregrapida) { preguntar(`¿Me llega para ir a ${ds.pregrapida}?`); return; }
-  if (ds.pregenviar !== undefined) { preguntar($("#pregtxt")?.value); return; }
-  if (ds.pregmic !== undefined) { escuchar(t); return; }
+  if (ds.grango) { S.grango = ds.grango; S.grafHtml = null; S.grafT = 0; pintar(); return; }
+  if (ds.pregunta !== undefined) { LLEGA.id = null; LLEGA.modo = 0; LLEGA.res = null; hojaPregunta(); return; }
+  if (ds.llega) { tocarLlega(ds.llega); return; }
   if (ds.perros) { const sig = { "": "P", P: "PP", PP: "" }[ds.val || ""]; t.disabled = true; await api(`/api/coche/viaje/${ds.perros}/perros`, { method: "POST", body: { valor: sig } }).then(() => toast(sig ? `Marcado: 🐕 ${sig}` : "Sin perros")).catch((e) => toast("No pude: " + e.message)); S.cocheT = 0; await refrescar(); return; }
   if (ds.coche !== undefined) { hojaCoche(); return; }
   if (ds.cochebuscar !== undefined) { t.disabled = true; const r = await api("/api/coche/buscar", { method: "POST", body: {} }).catch((e) => ({ error: e.message })); toast(r.ok ? "¡Coche encontrado!" : "Aún no lo encuentro. ¿Has terminado de conectar MercedesME 2020?", 4000); S.cocheT = 0; await refrescar(); setTimeout(() => hojaCoche(), 1500); return; }

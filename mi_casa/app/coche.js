@@ -379,7 +379,8 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
   }
   app.post("/api/coche/pregunta", async (req, res) => {
     const texto = String(req.body?.texto || "").slice(0, 200);
-    const { conocido, sitio, soloIda } = entender(texto);
+    let { conocido, sitio, soloIda } = req.body?.destinoId ? {} : entender(texto);
+    if (req.body?.destinoId) { conocido = destinos.find((d) => d.id === req.body.destinoId) || null; sitio = conocido?.nombre; soloIda = !req.body.idaVuelta; }
     if (!conocido && !sitio) return res.json({ ok: false, texto: "No he entendido a dónde quieres ir. Prueba así: «¿Me llega para ir a Lugo?»" });
     const soc = ahora?.soc;
     if (soc == null) return res.json({ ok: false, texto: "Ahora mismo no me llega el dato de la batería del coche. Prueba dentro de un par de minutos." });
@@ -411,7 +412,10 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
       const lejos = i.km > 3 && !enCasa ? " (salgo de donde está aparcado el coche ahora)" : "";
       const detalle = `${i.km} km${v ? ` ida y ${v.km} km vuelta` : ""} · ${h(i.min)} de ida${lejos} · ${temp != null ? Math.round(temp) + "° fuera" : ""}`.replace(/ · $/, "");
       const aviso = !m.fiable ? "Es una estimación: aún tengo pocos viajes tuyos y se irá afinando." : !conocido ? `No tengo viajes tuyos a ${nombre}: lo calculo con tus viajes parecidos (${vel(i) > 70 ? "autopista" : "carretera"}).` : "";
-      res.json({ ok: true, destino: nombre, veredicto, texto: frase, detalle, aviso, soc: Math.round(soc), ida: Math.ceil(ida), vuelta: v ? Math.ceil(vuelta) : null, llegas, vuelves, kmIda: i.km, kmVuelta: v?.km ?? null, minIda: i.min, conocido: !!conocido });
+      const corto = soloIda
+        ? { ok: `Llegas con un ${llegas} %`, justo: `Llegas justo, con un ${Math.max(0, llegas)} %`, carga_antes: `No llegas: te falta un ${Math.max(1, Math.ceil(ida - soc))} %` }[veredicto]
+        : { ok: `Vas y vuelves: llegas a casa con un ${vuelves} %`, justo: `Justo: vuelves a casa con un ${Math.max(0, vuelves)} %`, carga_alli: `Llegas con un ${llegas} %, pero para volver carga allí`, carga_antes: `No te llega: carga antes` }[veredicto];
+      res.json({ ok: true, destino: nombre, veredicto, texto: frase, corto, enCamino: !enCasa, detalle, aviso, soc: Math.round(soc), ida: Math.ceil(ida), vuelta: v ? Math.ceil(vuelta) : null, llegas, vuelves, kmIda: i.km, kmVuelta: v?.km ?? null, minIda: i.min, conocido: !!conocido });
     } catch (e) {
       res.json({ ok: false, texto: /No encuentro/.test(e.message) ? `No encuentro «${sitio}». Prueba con el nombre del pueblo o la ciudad.` : "No he podido calcular la ruta ahora mismo. Prueba otra vez en un momento." });
     }

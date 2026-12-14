@@ -1,6 +1,6 @@
 // Consumo por secciones: AHORA (€/h, kW) y ESTE MES (€, kWh). Cada sección se rellena cuando tenga su medidor Shelly.
 // Fuente de cada sección: { ip, canal } de un Shelly Gen2/Gen3 (Pro 3EM / EM Gen3 en canales "em1:N", enchufes en "switch:0")
-import { precioAhora } from "./luz.js";
+import { precioAhora, precioEn } from "./luz.js";
 
 const SECCIONES = [
   { id: "casa", nombre: "Casa entera", icono: "🏠" },
@@ -99,6 +99,13 @@ export function arrancarEnergia({ app, load, save, log, fetchT, evento }) {
       const k = (n) => keys.indexOf(n);
       const L = { casa: "a", calderas: "b", cocina: "c" };
       const horas = {};
+      const periodoS = 60; const minutos = [];
+      const eA = k("a_total_act_energy");
+      if (req.query.detalle === "min" && eA >= 0) for (const { t, v } of filas) {
+        if (t / 1000 < desde || t / 1000 > hasta) continue;
+        const kwh = (v[eA] || 0) / 1000, kw = kwh * 3600 / periodoS;
+        minutos.push({ t, kw: +kw.toFixed(3), c: +(kwh * precioEn(new Date(t)) * 100).toFixed(4) }); // c = céntimos de ese minuto
+      }
       for (const { t, v } of filas) {
         if (t / 1000 < desde || t / 1000 > hasta) continue;
         const h = new Date(t + 3600000).toISOString().slice(0, 13); // hora de España (invierno)
@@ -110,7 +117,7 @@ export function arrancarEnergia({ app, load, save, log, fetchT, evento }) {
         }
       }
       const lista = Object.values(horas).sort((a, b) => a.hora.localeCompare(b.hora)).map((o) => Object.fromEntries(Object.entries(o).map(([a, b]) => [a, typeof b === "number" && a !== "casaMaxT" ? +b.toFixed(3) : b])));
-      res.json({ keys, minutos: filas.length, horas: lista });
+      res.json({ keys, registros: filas.length, horas: lista, minutos: req.query.detalle === "min" ? minutos : undefined });
     } catch (e) { res.status(502).json({ error: e.message }); }
   });
   app.get("/api/energia", (req, res) => {

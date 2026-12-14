@@ -21,6 +21,7 @@ function proximoCambio(d = new Date()) {
   return null;
 }
 
+export function precioEn(d) { return +(PRECIOS_FACTURA[periodo(d)] * IMP).toFixed(4); }
 export function precioAhora() { const p = periodo(); return { periodo: p, nombre: NOMBRE[p], color: COLOR[p], eurKWh: +(PRECIOS_FACTURA[p] * IMP).toFixed(4) }; }
 
 export function arrancarLuz({ app, coche, dispositivos }) {
