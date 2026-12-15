@@ -9,7 +9,7 @@ const SECCIONES = [
   { id: "cargador", nombre: "· Cargador", icono: "🔌", dentro: "calderas" },
   { id: "congelador", nombre: "· Congelador", icono: "❄️", dentro: "calderas" }, // enchufe Shelly Plug M (15-12-2026)
   { id: "piscina", nombre: "· Bombas piscina", icono: "🏊", dentro: "calderas" },
-  { id: "cocina", nombre: "Cocina", icono: "🍳" }, // vitro, horno y lavavajillas
+  { id: "cocina", nombre: "Lavavajillas y horno", icono: "🍽️" }, // pinza C del Pro 3EM (microondas y frigorífico van por otro circuito)
   { id: "lavadora", nombre: "Lavadora", icono: "🧺" },
   { id: "resto", nombre: "Resto", icono: "💡" }, // casa − lo demás que se mide
 ];
