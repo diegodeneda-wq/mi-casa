@@ -376,6 +376,19 @@ async function ha(ruta, body) {
   }
   throw ultimo;
 }
+// temperatura y humedad de casa: el Shelly H&T (va a pilas, duerme) a través de Home Assistant
+let climaMemo = { t: 0, v: null };
+app.get("/api/casa/clima", async (req, res) => {
+  try {
+    if (Date.now() - climaMemo.t > 30000) {
+      const todos = await ha("/states");
+      const de = (re) => todos.find((e) => /^sensor\.shelly(htg3|ht)/.test(e.entity_id) && re.test(e.entity_id) && !["unavailable", "unknown"].includes(e.state));
+      const t = de(/temperat/), h = de(/humid|humedad/);
+      climaMemo = { t: Date.now(), v: { temp: t ? Number(t.state) : null, hum: h ? Number(h.state) : null, cuando: t?.last_updated || h?.last_updated || null } };
+    }
+    res.json(climaMemo.v);
+  } catch (e) { res.status(502).json({ error: e.message }); }
+});
 const ESTUFA_TXT = { OFF: "Apagada", "STAND-BY": "En espera", START: "Arrancando", "LOAD PELLET": "Cargando pellet", "FLAME LIGHT": "Encendiendo", WORK: "Encendida", "CLEANING FIRE-POT": "Limpiando el brasero", "CLEANING FINAL": "Apagándose" };
 const estufaMemo = new Map();
 async function estufaEstado(d) {

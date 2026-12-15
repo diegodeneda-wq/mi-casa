@@ -51,7 +51,10 @@ body{background:radial-gradient(90% 70% at 100% 0%,rgba(47,224,183,.10) 0%,rgba(
 
 /* columna derecha */
 .lado{display:flex;flex-direction:column;gap:clamp(6px,1vh,10px);min-height:0;height:100%;overflow:hidden}
-.reloj{display:flex;justify-content:space-between;align-items:flex-end}
+.reloj{display:flex;flex-direction:column;gap:4px}
+.reloj .r1{display:flex;justify-content:space-between;align-items:baseline}
+.reloj .r2{display:flex;justify-content:space-between;align-items:flex-end;gap:8px} #fecha{white-space:nowrap}
+.reloj .r1 .cl small{display:inline;font-size:.45em;margin:0 0 0 2px;color:var(--muted);font-weight:700;letter-spacing:0}
 .reloj b{font-family:var(--display);font-weight:800;font-size:clamp(34px,4.6vw,58px);line-height:.9;letter-spacing:-.03em}
 .reloj small{display:block;color:var(--muted);font-size:clamp(13px,1.4vw,17px);margin-top:6px}
 .reloj .ir{display:flex;gap:8px}
@@ -213,8 +216,9 @@ body[data-tema="neon"] .acc,body[data-tema="neon"] .tiempo,body[data-tema="neon"
   </div>
   <div class="lado">
     <div class="reloj">
-      <div><b id="hora">--:--</b><small id="fecha"></small><small id="luz" class="luz"></small></div>
-      <div class="ir"><button class="ico" id="escBtn" data-escena="noche" title="A dormir: alarma dentro + cerrar la puerta">🌙</button><button class="ico" id="recBtn" title="¿De qué te aviso?">🔔</button><button class="ico" id="voz" title="Voz: activar o silenciar">🔊</button><button class="ico" id="temaBtn" title="Cambiar el fondo">🎨</button><button class="ico" id="menu" title="Menú completo">☰</button></div>
+      <div class="r1"><b id="hora">--:--</b><b id="ctemp" class="cl"></b><b id="chum" class="cl"></b></div>
+      <div class="r2"><div><small id="fecha"></small><small id="luz" class="luz"></small></div>
+      <div class="ir"><button class="ico" id="escBtn" data-escena="noche" title="A dormir: alarma dentro + cerrar la puerta">🌙</button><button class="ico" id="recBtn" title="¿De qué te aviso?">🔔</button><button class="ico" id="voz" title="Voz: activar o silenciar">🔊</button><button class="ico" id="temaBtn" title="Cambiar el fondo">🎨</button><button class="ico" id="menu" title="Menú completo">☰</button></div></div>
     </div>
     <div id="recs"></div>
     <div class="aviso" id="aviso"><span>🔔 Llaman al timbre</span><button id="vale">Vale</button></div>
@@ -323,7 +327,7 @@ async function tiempo() {
 function reloj() {
   const d = new Date();
   $("#hora").textContent = d.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
-  const f = d.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" }); $("#fecha").textContent = f.charAt(0).toUpperCase() + f.slice(1);
+  const f = d.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "short" }); $("#fecha").textContent = f.charAt(0).toUpperCase() + f.slice(1);
 }
 
 /* ---------- datos ---------- */
@@ -348,6 +352,16 @@ const PEND = {}; // botones pulsados que aún esperan a que el aparato cambie
 let CARGAS = 0; // número de cargas de pellets apuntadas
 async function leerCargas() { try { const c = await api("/api/consumos"); const n = c?.estufa?.cargas || 0; if (n !== CARGAS) { CARGAS = n; pintar(); } } catch {} }
 setTimeout(leerCargas, 1500); setInterval(leerCargas, 300000);
+// temperatura y humedad de casa (Shelly H&T) junto a la hora
+async function leerClima() {
+  try { const c = await api("/api/casa/clima"); const n = (x) => x.toFixed(1).replace(".", ",");
+    $("#ctemp").innerHTML = c.temp != null ? `${n(c.temp)}<small>°</small>` : "";
+    $("#chum").innerHTML = c.hum != null ? `${Math.round(c.hum)}<small>%</small>` : "";
+    const viejo = c.cuando && Date.now() - Date.parse(c.cuando) > 3 * 3600000; $("#ctemp").style.opacity = $("#chum").style.opacity = viejo ? .5 : 1;
+    $("#ctemp").title = "Temperatura de casa" + (c.cuando ? " · " + new Date(c.cuando).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }) : "");
+  } catch {}
+}
+setTimeout(leerClima, 2000); setInterval(leerClima, 60000);
 function pintaEscena() { const b = $("#escBtn"); if (!b) return; const dia = P.alarma?.modoMc === "casa";
   b.dataset.escena = dia ? "dia" : "noche"; b.textContent = dia ? "☀️" : "🌙"; b.title = dia ? "Levantarse: quitar alarma + abrir el cerrojo" : "A dormir: alarma dentro + cerrar la puerta"; }
 function pintar() {
