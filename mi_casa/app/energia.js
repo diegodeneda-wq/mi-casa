@@ -7,9 +7,10 @@ const SECCIONES = [
   { id: "calderas", nombre: "Cuarto de calderas", icono: "🔥" }, // subcuadro: aerotermia, cargador, riego, piscina…
   { id: "aerotermia", nombre: "· Aerotermia", icono: "♨️", dentro: "calderas" },
   { id: "cargador", nombre: "· Cargador", icono: "🔌", dentro: "calderas" },
+  { id: "congelador", nombre: "· Congelador", icono: "❄️", dentro: "calderas" }, // enchufe Shelly Plug M (15-12-2026)
+  { id: "piscina", nombre: "· Bombas piscina", icono: "🏊", dentro: "calderas" },
   { id: "cocina", nombre: "Cocina", icono: "🍳" }, // vitro, horno y lavavajillas
   { id: "lavadora", nombre: "Lavadora", icono: "🧺" },
-  { id: "congelador", nombre: "Congelador", icono: "❄️" },
   { id: "resto", nombre: "Resto", icono: "💡" }, // casa − lo demás que se mide
 ];
 
@@ -31,6 +32,7 @@ export function arrancarEnergia({ app, load, save, log, fetchT, evento }) {
     if (w == null) throw new Error("sin dato de potencia");
     return Math.max(0, w) / 1000;
   }
+  if (!cfg.fuentes.piscina) { cfg.fuentes.piscina = { ip: "192.168.68.54", canal: 0 }; save("energia_cfg.json", cfg); } // Shelly de las bombas (ya mide)
   // si el router le cambia la IP al Shelly, lo busca solo por la red (por su identificador) y se guarda la nueva
   const fallos = {}; let buscando = false;
   async function idShelly(ip) { const r = await fetchT(`http://${ip}/shelly`, {}, 1500); const j = await r.json(); return j.id || j.mac || null; }
@@ -59,7 +61,7 @@ export function arrancarEnergia({ app, load, save, log, fetchT, evento }) {
       } catch (e) { ahora[s.id] = null; fallos[f.ip] = (fallos[f.ip] || 0) + 1; if (fallos[f.ip] === 5) rebuscar(f).catch(() => {}); }
     }
     // resto = casa − secciones de primer nivel (aerotermia y cargador ya van dentro de calderas)
-    if (ahora.casa != null) ahora.resto = Math.max(0, ahora.casa - ["calderas", "cocina", "lavadora", "congelador"].reduce((t, k) => t + (ahora[k] ?? 0), 0));
+    if (ahora.casa != null) ahora.resto = Math.max(0, ahora.casa - SECCIONES.filter((s) => !s.dentro && s.id !== "casa" && s.id !== "resto").reduce((t, s) => t + (ahora[s.id] ?? 0), 0));
     else delete ahora.resto;
     for (const [id, kw] of Object.entries(ahora)) {
       if (kw == null) continue;

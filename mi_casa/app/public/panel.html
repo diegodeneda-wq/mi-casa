@@ -156,7 +156,7 @@ body[data-tema="neon"] .acc,body[data-tema="neon"] .tiempo,body[data-tema="neon"
 .ener .eh{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em;text-align:right;border-bottom:1px solid var(--line);padding-bottom:3px}
 .ener .er{font-size:clamp(12px,1.1vw,15px)}
 .ener .er.tot{font-size:clamp(14px,1.35vw,18px);border-bottom:1px solid var(--line);padding:3px 0}
-.ener .ei{font-size:16px;text-align:center}
+.ener .ei{font-size:16px;text-align:center} .ener .er.sub .en{padding-left:12px;color:var(--muted)} .ener .er.sub{font-size:clamp(11px,1vw,14px)}
 .ener .ev,.ener .em{text-align:right;white-space:nowrap} .ener .ev b,.ener .em b{font-weight:800}
 .ener .ev small,.ener .em small{display:block;color:var(--muted);font-size:.8em}
 .ener .er.off{opacity:.45} .ener .er.pend{opacity:.55} .ener .er.pend .ev,.ener .er.pend .em{color:var(--muted)}
@@ -687,22 +687,25 @@ async function leerLuz() {
 }
 leerLuz(); setInterval(leerLuz, 30000);
 
-// consumo por secciones: ahora y este mes
-async function leerEnergia() {
-  try {
-    const e = await api("/api/energia"), n = (x, d = 2) => x.toFixed(d).replace(".", ",");
-    const fila = (s, i) => s.pendiente ? "" : s.pendiente
-      ? `<div class="er${i === 0 ? " tot" : ""} pend"><span class="ei">${s.icono}</span><span class="en">${esc(s.nombre)}</span><span class="ev">⏳</span><span class="em">⏳ pendiente</span></div>`
-      : `<div class="er${i === 0 ? " tot" : ""}"><span class="ei">${s.icono}</span><span class="en">${esc(s.nombre)}</span>
-         <span class="ev">${s.kw == null ? "sin dato" : `<b>${n(s.eurH)} €/h</b><small>${n(s.kw)} kW</small>`}</span>
+// consumo: dos vistas en la misma tarjeta. LISTA (todos los aparatos, ahora y mes) ⇄ GRÁFICA (últimas 8 h). Se cambia tocando.
+let EMODO = "lista", EULT = null, EVUELTA = null;
+function pintaEnergia() {
+  const e = EULT; if (!e) return; const n = (x, d = 2) => x.toFixed(d).replace(".", ",");
+  const pico = e.picoMes ? `⚡ Pico hoy <b>${n(e.picoHoy?.kw ?? 0, 1)} kW</b> · mes <b>${n(e.picoMes.kw, 1)}</b> / ${n(e.potenciaContratada, 1)} kW` : "";
+  const cab = `<div class="ecab"><b>⚡ Consumo</b><span class="pp"><i style="background:${e.color}">${e.nombre}</i>${n(e.eurKWh, 3)} €/kWh</span></div>`;
+  if (EMODO === "grafica") {
+    $("#ener").innerHTML = cab + `<div class="miniG"><div style="display:flex;justify-content:space-between;font-size:12px;margin:0 2px"><span>Últimas 8 h, hasta ahora</span><span><b style="color:#60A5FA">━</b> kW <b style="color:#FB7185">━</b> €</span></div><div class="gz"></div></div>
+      <div class="epie">👆 Toca para volver a los aparatos · <b class="amp" style="color:var(--ink);text-decoration:underline">Ampliar</b><br>${pico}</div>`;
+    miniT = 0; miniGrafica(); return;
+  }
+  const vis = e.secciones.filter((s) => !s.pendiente);
+  const fila = (s, i) => `<div class="er${i === 0 ? " tot" : ""}${s.dentro ? " sub" : ""}"><span class="ei">${s.icono}</span><span class="en">${esc(s.nombre.replace(/^· /, ""))}</span>
+         <span class="ev">${s.kw == null ? "sin dato" : `<b>${n(s.eurH)} €/h</b><small>${s.kw < 1 ? Math.round(s.kw * 1000) + " W" : n(s.kw) + " kW"}</small>`}</span>
          <span class="em"><b>${n(s.mesEur ?? 0)} €</b><small>${n(s.mesKWh ?? 0, 0)} kWh</small></span></div>`;
-    const todoPend = e.secciones.every((s) => s.pendiente);
-    $("#ener").innerHTML = `<div class="ecab"><b>⚡ Consumo</b><span class="pp"><i style="background:${e.color}">${e.nombre}</i>${n(e.eurKWh, 3)} €/kWh</span></div>
-      <div class="erows"><div class="eh"><span></span><span></span><span>Ahora</span><span>Este mes</span></div>${e.secciones.map(fila).join("")}</div>
-      ${todoPend ? '<div class="epie">⏳ Se activará cuando instales los medidores Shelly</div>' : e.picoMes ? `<div class="epie">📈 Toca para ver la gráfica · ⚡ Pico hoy <b>${n(e.picoHoy?.kw ?? 0, 1)} kW</b> · mes <b>${n(e.picoMes.kw, 1)}</b> / ${n(e.potenciaContratada, 1)} kW</div>` : ""}`;
-    miniGrafica();
-  } catch {}
+  $("#ener").innerHTML = cab + `<div class="erows"><div class="eh"><span></span><span></span><span>Ahora</span><span>Este mes</span></div>${vis.map(fila).join("")}</div>
+    ${vis.length ? `<div class="epie">📈 Toca para ver la gráfica de 8 h · ${pico}</div>` : '<div class="epie">⏳ Se activará cuando instales los medidores Shelly</div>'}`;
 }
+async function leerEnergia() { try { EULT = await api("/api/energia"); pintaEnergia(); } catch {} }
 leerEnergia(); setInterval(leerEnergia, 60000);
 /* ---------- AVISOS (recordatorios) ---------- */
 const AVATAR = {
@@ -839,15 +842,19 @@ async function pintarGrafica() {
   try { document.getElementById("grafCont").innerHTML = graficaSVG(await datosGrafica(grafRango), 330); }
   catch (e) { document.getElementById("grafCont").innerHTML = `<p>No pude leer el medidor: ${esc(e.message)}</p>`; }
 }
-document.getElementById("ener")?.addEventListener("click", abrirGrafica);
+document.getElementById("ener")?.addEventListener("click", (ev) => {
+  if (ev.target.closest(".amp")) return abrirGrafica();
+  EMODO = EMODO === "lista" ? "grafica" : "lista"; pintaEnergia();
+  clearTimeout(EVUELTA); if (EMODO === "grafica") EVUELTA = setTimeout(() => { EMODO = "lista"; pintaEnergia(); }, 3 * 60000); // vuelve sola a los 3 min
+});
 // gráfica pequeña dentro de "Consumo": últimas 8 horas, mismo fondo que el recuadro
 let miniDatos = null, miniT = 0;
 async function miniGrafica() {
   const e = $("#ener"); if (!e || !e.innerHTML) return;
+  if (EMODO !== "grafica") return;
   if (Date.now() - miniT > 60000) { miniT = Date.now(); try { miniDatos = await datosGrafica("8h"); } catch { miniDatos = null; } }
   if (!miniDatos || miniDatos.length < 2) return;
-  let d = e.querySelector(".miniG");
-  if (!d) { d = document.createElement("div"); d.className = "miniG"; d.innerHTML = `<div style="display:flex;justify-content:space-between;font-size:12px;margin:0 2px"><span>Últimas 8 h</span><span><b style="color:#60A5FA">━</b> kW <b style="color:#FB7185">━</b> €</span></div><div class="gz"></div>`; const pie = e.querySelector(".epie"); pie ? e.insertBefore(d, pie) : e.appendChild(d); }
+  const d = e.querySelector(".miniG"); if (!d || EMODO !== "grafica") return;
   const z = d.querySelector(".gz"), w = Math.max(200, z.clientWidth), h = Math.max(60, z.clientHeight);
   z.innerHTML = graficaSVG(miniDatos, h, { ancho: w, azul: "#60A5FA", rojo: "#FB7185" }); // a tamaño real: letras nítidas
 }
