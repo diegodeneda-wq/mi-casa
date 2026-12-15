@@ -701,14 +701,14 @@ async function leerLuz() {
 }
 leerLuz(); setInterval(leerLuz, 30000);
 
-// consumo: dos vistas en la misma tarjeta. LISTA (todos los aparatos, ahora y mes) ⇄ GRÁFICA (últimas 8 h). Se cambia tocando.
+// consumo: dos vistas en la misma tarjeta. LISTA (todos los aparatos, ahora y mes) ⇄ GRÁFICA (últimas 5 h). Se cambia tocando.
 let EMODO = "lista", EULT = null, EVUELTA = null;
 function pintaEnergia() {
   const e = EULT; if (!e) return; const n = (x, d = 2) => x.toFixed(d).replace(".", ",");
   const pico = e.picoMes ? `⚡ Pico hoy <b>${n(e.picoHoy?.kw ?? 0, 1)} kW</b> · mes <b>${n(e.picoMes.kw, 1)}</b> / ${n(e.potenciaContratada, 1)} kW` : "";
   const cab = `<div class="ecab"><b>⚡ Consumo</b><span class="pp"><i style="background:${e.color}">${e.nombre}</i>${n(e.eurKWh, 3)} €/kWh</span></div>`;
   if (EMODO === "grafica") {
-    $("#ener").innerHTML = cab + `<div class="miniG"><div style="display:flex;justify-content:space-between;font-size:12px;margin:0 2px"><span>Últimas 8 h, hasta ahora</span><span><b style="color:#60A5FA">━</b> kW <b style="color:#FB7185">━</b> €</span></div><div class="gz"></div></div>
+    $("#ener").innerHTML = cab + `<div class="miniG"><div style="display:flex;justify-content:space-between;font-size:12px;margin:0 2px"><span>Últimas 5 h, hasta ahora</span><span><b style="color:#60A5FA">━</b> kW <b style="color:#FB7185">━</b> €</span></div><div class="gz"></div></div>
       <div class="epie">👆 Toca para volver a los aparatos · <b class="amp" style="color:var(--ink);text-decoration:underline">Ampliar</b><br>${pico}</div>`;
     miniT = 0; miniGrafica(); return;
   }
@@ -717,7 +717,7 @@ function pintaEnergia() {
          <span class="ev">${s.kw == null ? "sin dato" : `<b>${n(s.eurH)} €/h</b><small>${s.kw < 1 ? Math.round(s.kw * 1000) + " W" : n(s.kw) + " kW"}</small>`}</span>
          <span class="em"><b>${n(s.mesEur ?? 0)} €</b><small>${n(s.mesKWh ?? 0, 0)} kWh</small></span></div>`;
   $("#ener").innerHTML = cab + `<div class="erows"><div class="eh"><span></span><span></span><span>Ahora</span><span>Este mes</span></div>${vis.map(fila).join("")}</div>
-    ${vis.length ? `<div class="epie">📈 Toca para ver la gráfica de 8 h · ${pico}</div>` : '<div class="epie">⏳ Se activará cuando instales los medidores Shelly</div>'}`;
+    ${vis.length ? `<div class="epie">📈 Toca para ver la gráfica de 5 h · ${pico}</div>` : '<div class="epie">⏳ Se activará cuando instales los medidores Shelly</div>'}`;
 }
 async function leerEnergia() { try { EULT = await api("/api/energia"); pintaEnergia(); } catch {} }
 leerEnergia(); setInterval(leerEnergia, 60000);
@@ -833,7 +833,7 @@ function graficaSVG(m, alto = 230, op = {}) {
   </svg>${op.ancho ? "" : `
   <p class="note" style="margin:6px 0 0;display:flex;gap:14px;flex-wrap:wrap"><span><b style="color:#1E3A8A">━</b> Potencia (kW)</span><span><b style="color:#E11D48">━</b> Gasto (céntimos/min)</span><span>Total: <b>${n(totK, 1)} kWh · ${n(totC / 100, 2)} €</b></span></p>`}`;
 }
-const RANGOS_G = { "8h": ["8 h", () => [Date.now() - 8 * 3600000, Date.now()]], "3h": ["3 h", () => [Date.now() - 3 * 3600000, Date.now()]], noche: ["Noche 22–7", () => { const d = new Date(); d.setHours(7, 0, 0, 0); if (d > new Date()) d.setDate(d.getDate() - 1); return [d.getTime() - 9 * 3600000, d.getTime()]; }], hoy: ["Hoy", () => { const d = new Date(); d.setHours(0, 0, 0, 0); return [d.getTime(), Date.now()]; }], "24h": ["24 h", () => [Date.now() - 24 * 3600000, Date.now()]] };
+const RANGOS_G = { "5h": ["5 h", () => [Date.now() - 5 * 3600000, Date.now()]], "8h": ["8 h", () => [Date.now() - 8 * 3600000, Date.now()]], "3h": ["3 h", () => [Date.now() - 3 * 3600000, Date.now()]], noche: ["Noche 22–7", () => { const d = new Date(); d.setHours(7, 0, 0, 0); if (d > new Date()) d.setDate(d.getDate() - 1); return [d.getTime() - 9 * 3600000, d.getTime()]; }], hoy: ["Hoy", () => { const d = new Date(); d.setHours(0, 0, 0, 0); return [d.getTime(), Date.now()]; }], "24h": ["24 h", () => [Date.now() - 24 * 3600000, Date.now()]] };
 async function datosGrafica(rango) { const [a, b] = RANGOS_G[rango][1](); const r = await api(`/api/energia/registro?desde=${a}&hasta=${b}&detalle=min`); return r.minutos || []; }
 
 let grafRango = "8h", grafTimer = null;
@@ -861,12 +861,12 @@ document.getElementById("ener")?.addEventListener("click", (ev) => {
   EMODO = EMODO === "lista" ? "grafica" : "lista"; pintaEnergia();
   clearTimeout(EVUELTA); if (EMODO === "grafica") EVUELTA = setTimeout(() => { EMODO = "lista"; pintaEnergia(); }, 3 * 60000); // vuelve sola a los 3 min
 });
-// gráfica pequeña dentro de "Consumo": últimas 8 horas, mismo fondo que el recuadro
+// gráfica pequeña dentro de "Consumo": últimas 5 horas, mismo fondo que el recuadro
 let miniDatos = null, miniT = 0;
 async function miniGrafica() {
   const e = $("#ener"); if (!e || !e.innerHTML) return;
   if (EMODO !== "grafica") return;
-  if (Date.now() - miniT > 60000) { miniT = Date.now(); try { miniDatos = await datosGrafica("8h"); } catch { miniDatos = null; } }
+  if (Date.now() - miniT > 60000) { miniT = Date.now(); try { miniDatos = await datosGrafica("5h"); } catch { miniDatos = null; } }
   if (!miniDatos || miniDatos.length < 2) return;
   const d = e.querySelector(".miniG"); if (!d || EMODO !== "grafica") return;
   const z = d.querySelector(".gz"), w = Math.max(200, z.clientWidth), h = Math.max(60, z.clientHeight);
