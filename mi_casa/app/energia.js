@@ -23,6 +23,7 @@ export function arrancarEnergia({ app, load, save, log, fetchT, evento }) {
   let acum = load("energia_mes.json", {}); // { "2026-12": { casa: { kwh, eur }, ... } }
   const ahora = {}; // id -> kW
 
+  const bruto = {}; // última lectura sin corregir, para diagnóstico
   async function leerShelly(f) {
     const r = await fetchT(`http://${f.ip}/rpc/Shelly.GetStatus`, {}, 4000);
     const j = await r.json(), c = f.canal ?? 0;
@@ -30,7 +31,14 @@ export function arrancarEnergia({ app, load, save, log, fetchT, evento }) {
     const letra = ["a", "b", "c"][c];
     const w = j[`em1:${c}`]?.act_power ?? (letra ? j["em:0"]?.[`${letra}_act_power`] : null) ?? j[`switch:${c}`]?.apower ?? j[`pm1:${c}`]?.apower;
     if (w == null) throw new Error("sin dato de potencia");
-    return Math.max(0, w) / 1000;
+    // pinza puesta al revés: si marca claramente negativo varias veces, se invierte sola y se recuerda
+    if (f.pinza !== false && (j[`em1:${c}`] || j["em:0"])) {
+      const wc = f.invertir ? -w : w;
+      if (wc < -30) f.neg = (f.neg || 0) + 1; else if (wc > 30) f.neg = 0;
+      if (f.neg >= 3) { f.invertir = !f.invertir; f.neg = 0; save("energia_cfg.json", cfg); log(`Energía: pinza ${f.ip} canal ${c} al revés, la invierto`); }
+    }
+    bruto[`${f.ip}:${c}`] = w;
+    return Math.max(0, f.invertir ? -w : w) / 1000;
   }
   if (!cfg.fuentes.piscina) { cfg.fuentes.piscina = { ip: "192.168.68.54", canal: 0 }; save("energia_cfg.json", cfg); } // Shelly de las bombas (ya mide)
   // si el router le cambia la IP al Shelly, lo busca solo por la red (por su identificador) y se guarda la nueva
@@ -152,6 +160,7 @@ export function arrancarEnergia({ app, load, save, log, fetchT, evento }) {
     const hoy = new Date(Date.now() + 3600000).toISOString().slice(0, 10);
     res.json({
       periodo, nombre, color, eurKWh, potenciaContratada: POTENCIA_CONTRATADA,
+      bruto, errores: Object.fromEntries(Object.entries(fallos).filter(([, n]) => n)),
       picoHoy: mes._picos?.[hoy] || null, picoMes: mes._pico || null,
       secciones: SECCIONES.map((s) => {
         const medida = s.id === "resto" ? !!cfg.fuentes.casa?.ip : !!cfg.fuentes[s.id]?.ip, kw = ahora[s.id];
