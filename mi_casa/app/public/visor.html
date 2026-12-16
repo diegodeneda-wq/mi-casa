@@ -59,16 +59,25 @@ const hayImagen = () => { const v = el && el.querySelector("video"); return !!(v
 function vigilar(ms, siNo) {
   const t0 = Date.now();
   const id = setInterval(() => {
-    if (hayImagen()) { clearInterval(id); msg.textContent = ""; diag("ok"); return; }
+    if (hayImagen()) { clearInterval(id); msg.textContent = ""; diag("ok"); try { localStorage.setItem("visor_cod_" + src, el.CODECS.some((c) => c.startsWith("hvc1")) ? "h265" : "h264"); } catch {} return; }
     if (Date.now() - t0 > ms) { clearInterval(id); siNo(); }
   }, 500);
 }
 
 const diag = (fase) => { try { const v = el && el.querySelector("video"); fetch("/api/diag", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ src, fase, modo: MODO, mms: !!window.ManagedMediaSource, ms: !!window.MediaSource, hevc: puede("hvc1.1.6.L153.B0"), avc: puede("avc1.640029"), rs: v && v.readyState, w: v && v.videoWidth, err: v && v.error && v.error.message, ua: navigator.userAgent.slice(0, 90) }) }); } catch {} };
-const primero = q.get("codec") === "h264" || !puede("hvc1.1.6.L153.B0") ? H264 : H265;
+// se mira qué formato manda la cámara (el timbre Ring ahora manda H.265) y se prueba ese primero
+// por defecto, el último formato que funcionó con esta cámara en este aparato
+let ult = null; try { ult = localStorage.getItem("visor_cod_" + src); } catch {}
+let primero = !puede("hvc1.1.6.L153.B0") ? H264 : ult === "h264" ? H264 : ult === "h265" ? H265 : (q.get("codec") === "h264" ? H264 : H265);
+try {
+  const ctl = new AbortController(); setTimeout(() => ctl.abort(), 3000);
+  const j = await (await fetch("/go2rtc/api/streams?src=" + encodeURIComponent(src), { signal: ctl.signal })).json();
+  const m = JSON.stringify((j.producers || []).map((p) => p.medias || []));
+  if (/H265|HEVC/i.test(m) && puede("hvc1.1.6.L153.B0")) primero = H265; else if (/H264/i.test(m)) primero = H264;
+} catch {}
 diag("inicio");
 arrancar(primero);
-vigilar(15000, () => {
+vigilar(20000, () => {
   diag("falla1"); msg.textContent = "Probando otro formato…";
   arrancar(primero === H265 ? H264 : H265);
   vigilar(15000, () => { diag("falla2"); msg.textContent = "Esta cámara no da imagen ahora mismo"; });
