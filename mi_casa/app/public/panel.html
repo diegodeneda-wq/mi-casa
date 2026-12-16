@@ -41,6 +41,15 @@ body{background:radial-gradient(90% 70% at 100% 0%,rgba(47,224,183,.10) 0%,rgba(
 .hr .ll{display:block;color:#7cc4ff;font-size:11.5px;min-height:1.2em}
 .hr.ahora{color:var(--accent)} .hr.ahora b{color:var(--accent)}
 .cam iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+/* privacidad: tapa el directo con una imagen propia (toque para quitar/poner) */
+#tapa{position:absolute;inset:0;z-index:1;background:transparent}
+#priv{position:absolute;inset:0;z-index:15;display:none;place-items:center;text-align:center;color:#E8F1F4;cursor:pointer;overflow:hidden;
+  background:radial-gradient(120% 90% at 15% 20%,#1E4A5A 0%,transparent 55%),radial-gradient(90% 80% at 85% 85%,#3B2F5C 0%,transparent 60%),linear-gradient(160deg,#0D1A22,#121826)}
+#priv::before,#priv::after{content:"";position:absolute;width:60%;aspect-ratio:1;border-radius:50%;filter:blur(40px);opacity:.35;animation:privMov 18s ease-in-out infinite alternate}
+#priv::before{background:#2DD4BF;left:-10%;top:-20%}#priv::after{background:#818CF8;right:-15%;bottom:-25%;animation-delay:-9s}
+@keyframes privMov{to{transform:translate(18%,12%) scale(1.15)}}
+#priv div{position:relative;z-index:1}#priv .pi{font-size:clamp(34px,4vw,54px)}#priv b{display:block;font-size:clamp(18px,2vw,26px);margin-top:6px}#priv small{display:block;opacity:.7;margin-top:4px;font-size:clamp(12px,1.2vw,15px)}
+.cam.priv #priv{display:grid}.cam.priv #vivo,.cam.priv .et{display:none}
 .cam .et{position:absolute;left:14px;top:12px;display:flex;gap:8px;align-items:center;z-index:2;pointer-events:none}
 .chip{background:rgba(0,0,0,.55);backdrop-filter:blur(6px);color:#fff;font-weight:700;font-size:14px;padding:6px 12px;border-radius:99px;display:flex;align-items:center;gap:6px}
 .chip i{width:9px;height:9px;border-radius:50%;background:#ff4d4d;box-shadow:0 0 0 0 rgba(255,77,77,.6);animation:latido 1.6s infinite}
@@ -210,6 +219,7 @@ body[data-tema="neon"] .acc,body[data-tema="neon"] .tiempo,body[data-tema="neon"
     <div class="et"><span class="chip" id="camNom">Timbre</span></div>
     <button class="vivo" id="vivo">▶ Ver en directo</button>
     <div class="sin" id="sin">Cargando la foto del timbre…</div>
+    <div id="tapa"></div><div id="priv"><div><span class="pi">🔒</span><b>Cámara en privado</b><small>Toca para ver el directo</small></div></div>
     <div id="recsG"></div>
   </div>
     <div class="fila"><div class="tiempo ener" id="ener"></div>
@@ -423,10 +433,20 @@ function pintar() {
    (un directo abierto siempre hace que Ring dé la llamada por "respondida" y no avise a nadie) */
 let ultimoT = 0, quieto = 0, arranque = 0, finDirecto = null, fotoT = null;
 const enDirecto = () => !!$("#cam iframe");
+// privacidad: la imagen tapa el directo y no se pide vídeo; si llaman al timbre se ve igualmente
+let PRIV = false, llamando = false; try { PRIV = localStorage.getItem("mc_priv") === "1"; } catch {}
+const oculto = () => PRIV && !llamando;
+function pintaPriv() { $("#cam").classList.toggle("priv", oculto()); }
+function ponPriv(v) {
+  PRIV = v; try { localStorage.setItem("mc_priv", v ? "1" : "0"); } catch {}
+  pintaPriv();
+  if (oculto()) { const f = $("#cam iframe"); if (f) f.remove(); clearTimeout(finDirecto); const im = $("#cam img.foto"); if (im) im.remove(); }
+  else if (P.timbre) { pausado = false; directo(); }
+}
 function forma(w, h) { if (w > 50 && h > 50) { const ar = `${w}/${h}`; if ($("#cam").style.getPropertyValue("--ar") !== ar) { $("#cam").style.setProperty("--ar", ar); try { localStorage.setItem("mc_ar", ar); } catch {} } } }
 try { const ar = localStorage.getItem("mc_ar"); if (ar) $("#cam").style.setProperty("--ar", ar); } catch {}
 function foto() {
-  if (!P.timbre || enDirecto()) return;
+  if (!P.timbre || enDirecto() || oculto()) return;
   let img = $("#cam img.foto");
   if (!img) { img = document.createElement("img"); img.className = "foto"; img.alt = ""; img.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:contain"; $("#cam").appendChild(img);
     img.onload = () => { $("#sin").style.display = "none"; }; }
@@ -435,7 +455,7 @@ function foto() {
 }
 const SEGUIDO = true; // directo siempre (se renueva tras cada llamada)
 function directo(min = 0) {
-  if (!P.timbre) return;
+  if (!P.timbre || oculto()) return;
   const viejo = $("#cam iframe"); if (viejo) viejo.remove();
   const f = document.createElement("iframe");
   f.src = `/visor.html?src=${encodeURIComponent(P.timbre.id)}&codec=h264&panel=1`;
@@ -447,6 +467,9 @@ function directo(min = 0) {
 }
 function cortarDirecto() { const f = $("#cam iframe"); if (f) f.remove(); clearTimeout(finDirecto); foto(); }
 let pausado = false;
+$("#tapa").addEventListener("click", () => ponPriv(true));
+$("#priv").addEventListener("click", (e) => { e.stopPropagation(); ponPriv(false); });
+pintaPriv();
 $("#vivo").addEventListener("click", (e) => { e.stopPropagation(); if (enDirecto()) { pausado = true; cortarDirecto(); } else { pausado = false; directo(SEGUIDO ? 0 : 2); } });
 setInterval(() => { if (!enDirecto()) { if (SEGUIDO && !pausado && P.timbre) directo(); else foto(); } }, 30000);
 setInterval(() => {
@@ -487,6 +510,7 @@ function sonar(veces = 3) {
 let finLlamada = null;
 function llaman(ev) {
   document.body.classList.add("llaman");
+  if (!ev?.prueba) { llamando = true; if (PRIV) pausado = false; pintaPriv(); }
   $("#aviso span").textContent = ev?.prueba ? "🔔 Prueba del timbre" : "🔔 Llaman al timbre";
   try { if (F) { F.turnScreenOn(); F.bringToForeground(); } } catch {}
   brillo(true);
@@ -495,7 +519,7 @@ function llaman(ev) {
   clearTimeout(finLlamada); finLlamada = setTimeout(colgar, 3 * 60000);
   refrescar();
 }
-function colgar() { document.body.classList.remove("llaman"); try { audio && audio.pause(); } catch {} brillo(); }
+function colgar() { document.body.classList.remove("llaman"); if (llamando) { llamando = false; if (PRIV) ponPriv(true); } try { audio && audio.pause(); } catch {} brillo(); }
 $("#vale").onclick = colgar;
 $("#menu").onclick = () => { location.href = "/?desde=panel"; };
 /* ================= TEMAS DEL PANEL: mismos botones, distinto fondo ================= */
