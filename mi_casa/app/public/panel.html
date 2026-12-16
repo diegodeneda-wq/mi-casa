@@ -91,6 +91,7 @@ body{background:radial-gradient(90% 70% at 100% 0%,rgba(47,224,183,.10) 0%,rgba(
 .tog.on{background:var(--accent)} .tog.on::after{left:32px;background:#fff}
 .tiempo{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:10px 14px;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;justify-content:space-between;gap:6px}
 .tiempo .hoy{display:flex;align-items:center;gap:clamp(10px,1.4vw,18px)}
+.tll{display:block;font-size:clamp(12px,1.1vw,14px);color:var(--muted);margin-top:2px}.tll .llh{color:#60A5FA;font-weight:700}
 .tiempo .tico{font-size:clamp(36px,4.2vw,56px);line-height:1}
 .tiempo .hoy b{font-family:var(--display);font-weight:800;font-size:clamp(30px,3.6vw,46px);line-height:1;letter-spacing:-.02em}
 .tiempo .hoy small{display:block;color:var(--muted);font-size:clamp(14px,1.5vw,17px);margin-top:6px}
@@ -212,7 +213,7 @@ body[data-tema="neon"] .acc,body[data-tema="neon"] .tiempo,body[data-tema="neon"
     <div id="recsG"></div>
   </div>
     <div class="fila"><div class="tiempo ener" id="ener"></div>
-    <div class="tiempo" id="tiempo"><div class="arriba"><div class="hoy"><span class="tico">⛅</span><div><b id="tTemp">--°</b><small id="tDesc">Cargando el tiempo…</small></div></div><div class="dias" id="tDias"></div></div><div class="horas" id="tHoras"></div><div class="otro" id="tCar"></div></div></div>
+    <div class="tiempo" id="tiempo"><div class="arriba"><div class="hoy"><span class="tico">⛅</span><div><b id="tTemp">--°</b><small id="tDesc">Cargando el tiempo…</small><small id="tLluvia" class="tll"></small></div></div><div class="dias" id="tDias"></div></div><div class="horas" id="tHoras"></div><div class="otro" id="tCar"></div></div></div>
   </div>
   <div class="lado">
     <div class="reloj">
@@ -302,6 +303,20 @@ const WMO = [[0, "☀️", "Despejado"], [1, "🌤️", "Casi despejado"], [2, "
   [95, "⛈️", "Tormenta"], [96, "⛈️", "Tormenta con granizo"], [99, "⛈️", "Tormenta con granizo"]];
 const wmo = (c) => WMO.find((x) => x[0] === c) || [c, "🌡️", ""];
 const r0 = (x) => (x == null ? "–" : Math.round(x));
+// ☔ desde qué hora llueve (próximas 24 h): prob ≥ 50 %, o ≥ 0,3 mm, o código de lluvia
+const LLUEVE = (h) => (h.lluvia ?? 0) >= 50 || (h.mm ?? 0) >= 0.3 || [51,53,55,56,57,61,63,65,66,67,80,81,82,95,96,99].includes(h.codigo);
+function cuandoLlueve(horas) {
+  const ini = new Date(); ini.setMinutes(0, 0, 0);
+  const hs = horas.filter((h) => { const t = new Date(h.hora).getTime(); return t >= ini.getTime() && t < ini.getTime() + 24 * 3600000; });
+  if (!hs.length) return "";
+  const hora = (h) => { const d = new Date(h.hora); return (d.getDate() !== ini.getDate() ? "mañana a las " : "las ") + d.getHours() + " h"; };
+  if (LLUEVE(hs[0])) {
+    const fin = hs.find((h) => !LLUEVE(h));
+    return fin ? `☔ Lloviendo · para hacia <span class="llh">${hora(fin)}</span>` : "☔ Lluvia las próximas 24 h";
+  }
+  const v = hs.find(LLUEVE);
+  return v ? `☔ Lluvia desde <span class="llh">${hora(v)}</span>` : "☀️ Sin lluvia en 24 h";
+}
 async function tiempo() {
   try {
     const t = await api(`/api/tiempo?u=${encodeURIComponent(P.ubic || "")}`);
@@ -309,6 +324,7 @@ async function tiempo() {
     $("#tiempo .tico").textContent = ico;
     $("#tTemp").textContent = `${r0(t.ahora?.temp)}°`;
     $("#tDesc").innerHTML = `${esc(txt)} · <em>${r0(hoy.max)}° / ${r0(hoy.min)}°</em>${hoy.lluvia != null ? ` · 💧 ${r0(hoy.lluvia)} %` : ""}${t.ahora?.viento != null ? ` · 💨 ${r0(t.ahora.viento)} km/h` : ""}`;
+    $("#tLluvia").innerHTML = cuandoLlueve(t.horas || []);
     const ya = Date.now() - 3600000;
     $("#tHoras").innerHTML = (t.horas || []).filter((h) => new Date(h.hora).getTime() >= ya).slice(0, 8).map((h, i) =>
       `<div class="hr${i === 0 ? " ahora" : ""}">${i === 0 ? "Ahora" : new Date(h.hora).getHours() + " h"}<i>${wmo(h.codigo)[1]}</i><b>${r0(h.temp)}°</b><span class="ll">${h.lluvia >= 10 ? "💧" + r0(h.lluvia) + "%" : ""}</span></div>`).join("");
