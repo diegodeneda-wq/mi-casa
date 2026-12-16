@@ -100,6 +100,7 @@ body{background:radial-gradient(90% 70% at 100% 0%,rgba(47,224,183,.10) 0%,rgba(
 .tog.on{background:var(--accent)} .tog.on::after{left:32px;background:#fff}
 .tiempo{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:10px 14px;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;justify-content:space-between;gap:6px}
 .tiempo .hoy{display:flex;align-items:center;gap:clamp(10px,1.4vw,18px)}
+.acc .bat{color:var(--muted);font-weight:600;margin-left:4px}.acc .bat.baja{color:#F87171}
 .tll{display:block;font-size:clamp(12px,1.1vw,14px);color:var(--muted);margin-top:2px}.tll .llh{color:#60A5FA;font-weight:700}
 .tiempo .tico{font-size:clamp(36px,4.2vw,56px);line-height:1}
 .tiempo .hoy b{font-family:var(--display);font-weight:800;font-size:clamp(30px,3.6vw,46px);line-height:1;letter-spacing:-.02em}
@@ -403,7 +404,8 @@ function pintar() {
     const abrir = d.tipo === "portal" ? `data-act="encender" data-txt="Abriendo el portal…"` : `data-act="pestillo" data-txt="Abriendo la puerta…"`;
     const cerrar = d.tipo === "portal" ? `data-act="encender" data-valor="cerrar" data-txt="Cerrando el portal…"` : `data-act="cerrar" data-txt="Cerrando la puerta…"`;
     const cA = "", cC = "g"; // colores de siempre: Abrir verde, Cerrar gris
-    return `<div class="acc" style="margin-bottom:6px"><div class="cab"><b>${esc(d.nombre)}</b><span class="${c}">${esc(est)}</span></div>
+    const bat = d.tipo === "cerradura" && s.bateria != null ? ` <small class="bat${s.bateriaBaja || s.bateria <= 20 ? " baja" : ""}">🔋 ${Math.round(s.bateria)} %</small>` : "";
+    return `<div class="acc" style="margin-bottom:6px"><div class="cab"><b>${esc(d.nombre)}</b><span class="${c}">${esc(est)}${bat}</span></div>
       <div class="btns"><button class="btn ${cA}" ${abrir} data-pos="abierta" data-id="${esc(d.id)}">Abrir</button><button class="btn ${cC}" ${cerrar} data-pos="cerrada" data-id="${esc(d.id)}">Cerrar</button></div></div>`;
   }).join("") + (P.alarma?.tipo ? (() => { const a = P.alarma;
     return `<div class="acc" style="margin-bottom:6px"><div class="cab"><b>🛡️ Alarma</b><span class="${a.activa ? "alarma" : "ok"}">${esc(a.texto || "")}</span></div>
