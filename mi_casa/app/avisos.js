@@ -1,7 +1,7 @@
 // ================================================================
 // AVISOS (recordatorios): "avísame de llevar un paquete mañana a las 8"
 // - En la lista de inicio salen los de hoy y los dos días siguientes
-// - El día anterior a las 18:00 la tablet lo dice en alto y lo enseña en grande hasta que se pulse «Vale»
+// - El día anterior a las 18:00 la tablet lo enseña en grande, sin voz, hasta que se pulse «Vale»
 // - Repetidos: todos los días, todos los lunes, el día 5 de cada mes, cada 15 días
 // ================================================================
 
@@ -190,7 +190,7 @@ export function deElegido(b, ahora = Date.now()) {
   return a;
 }
 
-/* ---------- el día antes: la tablet lo dice en alto y lo enseña hasta que se pulse «Vale» ---------- */
+/* ---------- el día antes: la tablet lo enseña en pantalla (sin voz) hasta que se pulse «Vale» ---------- */
 const HORA_VISPERA = 18;
 export function enVispera(a, ahora = Date.now()) {
   if (a.repite?.tipo === "diario") return false; // los de todos los días no: sería a diario
@@ -223,21 +223,6 @@ export function arrancarAvisos({ app, load, save, log, evento }) {
   }
   setInterval(limpiar, 5 * 60000); limpiar();
 
-  // la víspera a las 18:00, una sola vez por aviso
-  function avisarVispera() {
-    const ahora = Date.now(), h = partes(ahora).h; let cambio = false;
-    if (h < 9 || h >= 23) return;
-    for (const a of lista) if (a.dicho !== a.cuando && enVispera(a, ahora)) {
-      a.dicho = a.cuando; cambio = true;
-      if (a.visto === a.cuando) continue;
-      const frase = `${resumen(a).split(" · ")[0]}: ${a.texto}`;
-      log(`Aviso del día antes: ${frase}`);
-      evento?.({ tipo: "recordatorio", texto: `🔔 ${a.quien ? a.quien + ": " : ""}${frase}`, voz: `${a.quien ? a.quien + ", te recuerdo. " : "Os recuerdo. "}${frase}` });
-    }
-    if (cambio) guardar();
-  }
-  setInterval(avisarVispera, 60000); setTimeout(avisarVispera, 20000);
-
   const vista = (a) => ({ ...a, resumen: resumen(a), estado: estado(a), dia: dia(a), hora: a.todoElDia ? null : `${partes(a.cuando).h}:${String(partes(a.cuando).mi).padStart(2, "0")}` });
 
   app.post("/api/recordatorios/entender", (req, res) => {
@@ -254,7 +239,7 @@ export function arrancarAvisos({ app, load, save, log, evento }) {
     if (b.elegido) { const e = deElegido(b); if (e.error) return res.status(400).json({ error: e.error }); b = { ...b, ...e }; }
     if (!b.texto || !Number.isFinite(+b.cuando)) return res.status(400).json({ error: "Falta el aviso" });
     const a = { id: Date.now().toString(36), texto: String(b.texto).slice(0, 120), cuando: +b.cuando, todoElDia: !!b.todoElDia, franja: b.franja || null, repite: b.repite || null, base: b.base || null, quien: b.quien ? String(b.quien).slice(0, 30) : null, creado: Date.now() };
-    if (enVispera(a)) a.dicho = a.visto = a.cuando; // recién puesto para hoy o mañana: ya lo sabe
+    if (enVispera(a)) a.visto = a.cuando; // recién puesto para hoy o mañana: ya lo sabe
     lista.push(a); guardar();
     log(`Aviso nuevo: ${a.texto} (${resumen(a)})`);
     evento?.({ tipo: "recordatorio", texto: `🔔 ${a.quien ? a.quien + ": " : ""}${a.texto} · ${resumen(a)}` });

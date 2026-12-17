@@ -869,7 +869,6 @@ function recConfirma() {
   recPaso(`${recNum(2)}<h2>¿Es esto?</h2><div style="width:90px;height:90px;margin:0 auto 8px">${avatarDe(recQuien)}</div>
     <div class="res">${esc(REC.texto)}</div>${REC.cada ? `<div class="cuando">${esc(REC.cada)}</div>` : ""}
     <div class="bt"><button class="no" data-rotra>No, cambiar</button><button class="ok" data-rpaso="hora">Sí</button></div>`);
-  decir({ texto: `${REC.texto}. ¿Es esto?`, de: "alarma" });
 }
 function recHora() {
   const fin = REC.repite ? `<button class="ok" data-rguardar>Guardar</button>` : `<button class="ok" data-rpaso="dia">Siguiente</button>`;
@@ -909,7 +908,7 @@ async function recClic(e) {
     b.disabled = true; const { texto, fecha, hora, franja, repite, base } = REC;
     try {
       const r = await api("/api/recordatorios", { method: "POST", body: { elegido: true, texto, fecha, hora, franja, repite, base, quien: recQuien } });
-      toast(`🔔 Guardado: ${texto} · ${r.aviso.resumen}`, 5000); decir({ texto: `Guardado. ${r.aviso.resumen}`, de: "alarma" });
+      toast(`🔔 Guardado: ${texto} · ${r.aviso.resumen}`, 5000);
     } catch (er) { b.disabled = false; return toast("No se ha guardado: " + er.message, 5000); }
     recCerrar(); leerRecordatorios();
   }
