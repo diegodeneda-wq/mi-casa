@@ -37,7 +37,7 @@ const q = new URLSearchParams(location.search), src = q.get("src") || "";
 const MS = window.ManagedMediaSource || window.MediaSource;
 // iPhone/iPad: el vídeo H.265 entra por HLS nativo de Apple; en el resto, por MSE
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-const MODO = q.get("modo") || (IOS ? "hls" : "mse");
+const MODO = q.get("modo") || (IOS ? "hls" : q.get("panel") ? "webrtc,mse" : "mse"); // tablet: WebRTC primero (el timbre manda H.265 y por MSE se corta)
 const probe = document.createElement("video");
 const puede = (c) => { try { return MODO === "hls" ? !!probe.canPlayType(`video/mp4; codecs="${c}"`) : (!!MS && MS.isTypeSupported(`video/mp4; codecs="${c}"`)); } catch { return false; } };
 const AUDIO = ["mp4a.40.2", "mp4a.40.5", "flac", "opus"];
@@ -64,7 +64,7 @@ function vigilar(ms, siNo) {
   }, 500);
 }
 
-const diag = (fase) => { try { const v = el && el.querySelector("video"); fetch("/api/diag", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ src, fase, modo: MODO, mms: !!window.ManagedMediaSource, ms: !!window.MediaSource, hevc: puede("hvc1.1.6.L153.B0"), avc: puede("avc1.640029"), rs: v && v.readyState, w: v && v.videoWidth, err: v && v.error && v.error.message, ua: navigator.userAgent.slice(0, 90) }) }); } catch {} };
+const diag = (fase) => { try { const v = el && el.querySelector("video"); fetch("/api/diag", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ src, fase, modo: MODO, mms: !!window.ManagedMediaSource, ms: !!window.MediaSource, hevc: puede("hvc1.1.6.L153.B0"), avc: puede("avc1.640029"), rs: v && v.readyState, w: v && v.videoWidth, err: v && v.error && v.error.message, real: el && el.pc && el.pc.connectionState === "connected" ? "webrtc" : "mse", ua: navigator.userAgent.slice(0, 90) }) }); } catch {} };
 // se mira qué formato manda la cámara (el timbre Ring ahora manda H.265) y se prueba ese primero
 // por defecto, el último formato que funcionó con esta cámara en este aparato
 let ult = null; try { ult = localStorage.getItem("visor_cod_" + src); } catch {}

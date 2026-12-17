@@ -279,7 +279,7 @@ function go2rtcConfig() {
     const c = ring.camaras.get(String(d.ringId)); const devId = c?.data?.device_id;
     if (devId) streams[d.id] = [`ring:?camera_id=${encodeURIComponent(d.ringId)}&device_id=${encodeURIComponent(devId)}&refresh_token=${encodeURIComponent(secretos.ring_token)}`];
   }
-  const y = ["api:", '  listen: "127.0.0.1:18984"', '  base_path: "/go2rtc"', "rtsp:", '  listen: ""', "webrtc:", '  listen: ""', "streams:"];
+  const y = ["api:", '  listen: "127.0.0.1:18984"', '  base_path: "/go2rtc"', "rtsp:", '  listen: ""', "webrtc:", '  listen: ":8555"', "streams:"]; // WebRTC solo en la red de casa (tablet): pasa el vídeo de Ring tal cual, sin rehacerlo
   for (const [k, v] of Object.entries(streams)) y.push(`  ${k}:`, ...v.map((u) => `    - "${u}"`));
   if (!Object.keys(streams).length) y.push("  {}");
   fs.writeFileSync(file("go2rtc.yaml"), y.join("\n").replace("streams:\n  {}", "streams: {}") + "\n");
