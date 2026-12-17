@@ -169,14 +169,19 @@ body[data-tema="neon"] .acc,body[data-tema="neon"] .tiempo,body[data-tema="neon"
 .ener .ecab{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:clamp(14px,1.4vw,18px)}
 .ener .pp{font-size:clamp(12px,1.1vw,15px);color:var(--ink);font-weight:600;white-space:nowrap}
 .ener .pp i{font-style:normal;color:#0F1C24;border-radius:99px;padding:1px 8px;font-weight:800;margin-right:4px}
-.ener .erows{display:flex;flex-direction:column;gap:2px;flex:none;justify-content:space-evenly}
+.ener .erows{display:flex;flex-direction:column;gap:3px;flex:1 1 auto;min-height:0}
+.ener .erows .er{flex:1 1 0;min-height:0;border-radius:9px;padding:0 6px;margin:0 -6px}
+.ener .erows .er:not(.tot):nth-child(odd){background:rgba(255,255,255,.05)}
+.ener .erows .er.cero{opacity:.5}
+.ener .er .ev,.ener .er .em{font-size:.92em}.ener .eh span{white-space:nowrap}
+.ener .eh span{text-align:right}
 .ener .miniG{flex:1 1 auto;min-height:60px;display:flex;flex-direction:column;color:var(--muted)}.ener .miniG .gz{flex:1;min-height:0}
-.ener .eh,.ener .er{display:grid;grid-template-columns:18px minmax(0,1fr) auto auto auto;column-gap:7px;align-items:center}
+.ener .eh,.ener .er{display:grid;grid-template-columns:17px minmax(0,1fr) 3.7em 2.5em 3em;column-gap:4px;align-items:center}
 .ener .er{padding:3px 0}
 .ener .en{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ener .eh{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em;text-align:right;border-bottom:1px solid var(--line);padding-bottom:3px}
 .ener .er{font-size:clamp(11.5px,1.05vw,14px)}
-.ener .er.tot{font-size:clamp(13px,1.2vw,16px);padding:6px 8px;margin:3px -8px 4px;border-radius:12px;background:rgba(96,165,250,.16);border:1px solid rgba(96,165,250,.45)}.ener .er.tot .en{font-weight:800}
+.ener .er.tot{font-size:clamp(13px,1.2vw,16px);flex:1.3 1 0!important;padding:0 8px!important;margin:3px -8px 4px!important;border-radius:12px;background:rgba(96,165,250,.16);border:1px solid rgba(96,165,250,.45)}.ener .er.tot .en{font-weight:800}
 .ener .ei{font-size:14px;text-align:center}
 .ener .ev,.ener .em{text-align:right;white-space:nowrap} .ener .ev b,.ener .em b{font-weight:800}
 .ener .ev small,.ener .em small{display:block;color:var(--muted);font-size:.8em}
@@ -870,15 +875,15 @@ function pintaEnergia() {
   // «Cuarto de calderas» se cambia por «Resto C. calderas» (lo que no mide nadie dentro); todos ordenados de más a menos gasto ahora
   const sec = e.secciones.filter((s) => !s.pendiente), cal = sec.find((s) => s.id === "calderas");
   const dentro = sec.filter((s) => s.dentro === "calderas"), suma = (k) => dentro.reduce((t, s) => t + (s[k] ?? 0), 0);
-  const nom = { casa: "Total casa", resto: "Resto casa" };
+  const nom = { casa: "Total casa", resto: "Resto casa", cocina: "Lavavajillas/horno" };
   let vis = sec.filter((s) => s.id !== "calderas").map((s) => ({ ...s, nombre: nom[s.id] || s.nombre }));
   if (cal) vis.push({ id: "restoCal", nombre: "Resto C. calderas", icono: "🔥", kw: cal.kw == null ? null : Math.max(0, cal.kw - suma("kw")), eurH: Math.max(0, (cal.eurH ?? 0) - suma("eurH")), mesEur: Math.max(0, (cal.mesEur ?? 0) - suma("mesEur")), mesKWh: Math.max(0, (cal.mesKWh ?? 0) - suma("mesKWh")) });
   const tot = vis.find((s) => s.id === "casa");
   vis = [tot, ...vis.filter((s) => s !== tot).sort((a, b) => (b.kw ?? -1) - (a.kw ?? -1))].filter(Boolean);
   const pot = (kw) => kw == null ? "—" : kw < 1 ? Math.round(kw * 1000) + " W" : n(kw) + " kW";
-  const fila = (s, i) => `<div class="er${i === 0 ? " tot" : ""}"><span class="ei">${s.icono}</span><span class="en">${esc(s.nombre.replace(/^· /, ""))}</span>
+  const fila = (s, i) => `<div class="er${i === 0 ? " tot" : ""}${i > 0 && s.kw != null && s.kw < 0.005 ? " cero" : ""}"><span class="ei">${s.icono}</span><span class="en">${esc(s.nombre.replace(/^· /, ""))}</span>
          <span class="ev">${s.kw == null ? "sin dato" : pot(s.kw)}</span><span class="ev"><b>${s.kw == null ? "" : n(s.eurH)}</b></span><span class="em"><b>${n(s.mesEur ?? 0)}</b></span></div>`;
-  $("#ener").innerHTML = cab + `<div class="erows"><div class="eh"><span></span><span></span><span>Ahora</span><span>€/h</span><span>€ mes</span></div>${vis.map(fila).join("")}</div>
+  $("#ener").innerHTML = cab + `<div class="erows"><div class="eh"><span></span><span></span><span>Ahora</span><span>€/h</span><span>Mes €</span></div>${vis.map(fila).join("")}</div>
     ${vis.length ? `<div class="epie">📈 Toca para ver la gráfica de 5 h · ${pico}</div>` : '<div class="epie">⏳ Se activará cuando instales los medidores Shelly</div>'}`;
 }
 async function leerEnergia() { try { EULT = await api("/api/energia"); pintaEnergia(); } catch {} }
