@@ -78,7 +78,7 @@ body{background:radial-gradient(90% 70% at 100% 0%,rgba(47,224,183,.10) 0%,rgba(
 .acc .cab span.ok{color:var(--accent)} .acc .cab span.alarma{color:var(--coral)} .acc .cab span.mal{color:var(--coral)}
 .btns{display:grid;grid-template-columns:repeat(2,minmax(96px,1fr));gap:8px;height:100%}
 #accs{display:flex;flex-direction:column;gap:clamp(6px,1vh,10px);flex:1 1 auto;min-height:0}
-#accs .acc{flex:1 1 0;min-height:0;margin:0!important;align-items:stretch;grid-template-columns:minmax(100px,1fr) minmax(0,1.6fr)}
+#accs .acc{flex:1 0 auto;min-height:0;margin:0!important;align-items:stretch;grid-template-columns:minmax(100px,1fr) minmax(0,1.6fr)}
 #accs .btns{grid-template-columns:1fr 1fr} #accs .btn{padding-left:4px;padding-right:4px;overflow:hidden;text-overflow:ellipsis}
 #accs .acc .cab{justify-content:center}
 #accs .btn{min-height:clamp(52px,8vh,96px);font-size:clamp(15px,1.6vw,24px);border-radius:16px}
@@ -186,7 +186,10 @@ body[data-tema="neon"] .acc,body[data-tema="neon"] .tiempo,body[data-tema="neon"
 #recBtn{background:var(--accent,#2FE0B7);color:#0F1C24;border-color:transparent;position:relative}
 #recBtn::after{content:"";position:absolute;inset:-4px;border-radius:16px;border:2px solid var(--accent,#2FE0B7);animation:latido 2.2s ease-out infinite;pointer-events:none}
 @keyframes latido{0%{opacity:.8;transform:scale(1)}80%,100%{opacity:0;transform:scale(1.25)}}
-#recs{display:flex;flex-direction:column;gap:6px;margin:0 0 8px}
+#recs{display:flex;flex-direction:column;gap:6px;margin:0 0 8px;flex:0 1 auto;min-height:0;overflow:hidden}
+#recs .rp.cp{min-height:30px!important;padding:2px 10px!important;font-size:14px}#recs .rp.cp i{width:22px;height:22px}#recs .rp.cp small{font-size:12px}
+#recs .rmas{font-size:13px;font-weight:700;color:var(--muted);padding:2px 10px;cursor:pointer}
+#accs,#apar,#tira{flex-shrink:0}
 #recs .rp{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:7px 10px;font-size:15px}
 #recs .rd{font-size:12px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin:2px 2px 0}
 #recs .rd.hoy{color:var(--accent,#2FE0B7)}
@@ -495,7 +498,7 @@ setTimeout(leerClima, 2000); setInterval(leerClima, 60000);
 function pintaEscena() { const b = $("#escBtn"); if (!b) return; const dia = P.alarma?.modoMc === "casa";
   b.dataset.escena = dia ? "dia" : "noche"; b.textContent = dia ? "☀️" : "🌙"; b.title = dia ? "Levantarse: quitar alarma + abrir el cerrojo" : "A dormir: alarma dentro + cerrar la puerta"; }
 function pintar() {
-  pintaEscena();
+  pintaEscena(); setTimeout(ajustaRecs, 0);
   const accs = [...P.disp.filter((d) => d.tipo === "cerradura"), ...P.disp.filter((d) => d.tipo === "portal")];
   $("#accs").innerHTML = accs.map((d) => {
     const s = d.estado || {};
@@ -900,15 +903,33 @@ function pintaVispera(v) {
   o.onclick = async (e) => { const b = e.target.closest("[data-visto]"); if (!b) return; b.disabled = true; try { await api(`/api/recordatorios/${b.dataset.visto}/visto`, { method: "POST" }); } catch { b.disabled = false; return toast("No se pudo guardar. Prueba otra vez"); } leerRecordatorios(); };
   document.body.appendChild(o);
 }
+// los avisos ocupan solo el hueco que queda: puerta, portal, alarma y lo de abajo siempre se ven enteros.
+// Si no caben todos, se quitan los últimos y sale «+N más» (tocándolo se abre la lista completa)
+function htmlRecs(n, compacto) {
+  let h = "", diaAnt = null;
+  for (const a of RECS.slice(0, n)) {
+    const cuando = a.hora ? a.hora : a.franja ? esc(a.franja) : "";
+    if (!compacto && a.dia !== diaAnt) { h += `<div class="rd${a.estado === "hoy" ? " hoy" : ""}">${esc(a.dia)}</div>`; diaAnt = a.dia; }
+    h += `<div class="rp${a.estado === "hoy" ? " hoy" : ""}${compacto ? " cp" : ""}" data-rec="${esc(a.id)}"><i>${avatarDe(a.quien)}</i><div><b>${esc(a.texto)}</b></div><small>${compacto ? esc(a.dia) + (cuando ? " · " + cuando : "") : cuando}</small></div>`;
+  }
+  if (RECS.length > n) h += `<div class="rmas" data-rmas>+${RECS.length - n} ${RECS.length - n === 1 ? "aviso más" : "avisos más"}</div>`;
+  return h;
+}
+function ajustaRecs() {
+  const el = $("#recs"); if (!el) return;
+  el.style.flex = ""; el.style.height = "";
+  let n = Math.min(RECS.length, 8); el.innerHTML = htmlRecs(n);
+  if (el.scrollHeight <= el.clientHeight + 1) return; // caben todos
+  const alto = el.clientHeight; el.style.flex = "none"; el.style.height = alto + "px"; // el hueco que queda, fijo mientras se recorta
+  // si no caben, versión compacta (sin títulos de día, filas más bajas) y fuera los últimos
+  el.innerHTML = htmlRecs(n, true);
+  while (n > 0 && el.scrollHeight > alto + 1) { n--; el.innerHTML = htmlRecs(n, true); }
+}
+window.addEventListener("resize", () => ajustaRecs());
 async function leerRecordatorios() {
   try { const r = await api("/api/recordatorios"); RECS = r.visibles || []; RTODOS = r.todos || []; pintaVispera(r.vispera || []); } catch { return; }
   // por días, el más próximo arriba; como mucho 5 filas para no empujar los botones
-  const MAX = 5, ver = RECS.slice(0, MAX); let h = "", diaAnt = null;
-  for (const a of ver) {
-    if (a.dia !== diaAnt) { h += `<div class="rd${a.estado === "hoy" ? " hoy" : ""}">${esc(a.dia)}</div>`; diaAnt = a.dia; }
-    h += `<div class="rp${a.estado === "hoy" ? " hoy" : ""}" data-rec="${esc(a.id)}"><i>${avatarDe(a.quien)}</i><div><b>${esc(a.texto)}</b></div><small>${a.hora ? a.hora : a.franja ? esc(a.franja) : ""}</small></div>`;
-  }
-  $("#recs").innerHTML = h;
+  ajustaRecs();
   // tira con hoy y los seis días siguientes: punto donde hay algo
   const n = new Date(); let t = "";
   for (let i = 0; i < 7; i++) { const f = fDe(new Date(n.getFullYear(), n.getMonth(), n.getDate() + i)); t += `<button data-cdia="${f.join("-")}" class="${i ? "" : "hoy "}${conPunto(f) ? "pt" : ""}"><small>${["D", "L", "M", "X", "J", "V", "S"][(n.getDay() + i) % 7]}</small>${f[2]}</button>`; }
@@ -919,6 +940,7 @@ $("#recs").addEventListener("click", (e) => {
   const f = e.target.closest("[data-rec]"); if (f) { CAL = { dia: null, mes: null }; recMenu(f.dataset.rec); }
 });
 // versión nueva de la pantalla: se recarga sola si nadie la está usando
+$("#recs").addEventListener("click", (e) => { if (!e.target.closest("[data-rmas]")) return; e.stopPropagation(); CAL = { dia: null, mes: fDe(new Date()).slice(0, 2) }; recCal(); });
 $("#tira").addEventListener("click", (e) => {
   const b = e.target.closest("button"); if (!b) return;
   const dia = b.dataset.cdia ? b.dataset.cdia.split("-").map(Number) : null;
