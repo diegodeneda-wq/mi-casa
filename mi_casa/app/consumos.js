@@ -152,9 +152,22 @@ export function arrancarConsumos({ app, ha, haToken, load, save, log, dispositiv
   }
 
   /* ---------- API ---------- */
+  // contador desde la última carga: segundos encendida (del historial) y si está encendida ahora
+  let contC = { t: 0, v: null };
+  async function contador() {
+    const ult = [...C.sacos].sort((a, b) => a.ts - b.ts).at(-1), d = estufa(); if (!ult || !d) return null;
+    if (Date.now() - contC.t < 30000 && contC.id === ult.id) return contC.v;
+    let seg = null; try { seg = Math.round((await minutosEntre(ult.ts)) * 60); } catch {}
+    if (seg == null) seg = Math.round(Math.max(0, C.minAcum - ult.min) * 60);
+    const ph = pellets().porHora; // € por hora: lo que salió de las cargas apuntadas (se va afinando); si aún no hay, 0,8 kg/h
+    const eurH = ph ? ph.sacos * C.precioSaco : 0.8 * C.precioSaco / (C.kgSaco || 15);
+    const s = estados.get(d.id), v = { seg, on: !!(s?.online && ENCENDIDA.has(s.fase)), desde: ult.ts, eurH };
+    contC = { t: Date.now(), id: ult.id, v }; return v;
+  }
   app.get("/api/consumos", async (req, res) => {
     let cs = []; try { cs = await coches(); } catch (e) { log("Consumos coches:", e.message); }
-    res.json({ estufa: estufa() ? pellets() : null, bombas: infoBombas(), coches: cs, precios: { saco: C.precioSaco, kgSaco: C.kgSaco, gasolina: C.precioGasolina, kWh: C.precioKWh ?? load("coche.json", {}).precioKWh ?? null } });
+    let ct = null; try { ct = await contador(); } catch {}
+    res.json({ estufa: estufa() ? { ...pellets(), contador: ct } : null, bombas: infoBombas(), coches: cs, precios: { saco: C.precioSaco, kgSaco: C.kgSaco, gasolina: C.precioGasolina, kWh: C.precioKWh ?? load("coche.json", {}).precioKWh ?? null } });
   });
   app.post("/api/consumos/saco", async (req, res) => {
     const f = req.body?.kg != null ? Number(req.body.kg) / (C.kgSaco || 15) : Number(req.body?.fraccion); if (!(f > 0 && f <= 5)) return res.status(400).json({ error: "Cantidad no válida" });

@@ -100,7 +100,7 @@ body{background:radial-gradient(90% 70% at 100% 0%,rgba(47,224,183,.10) 0%,rgba(
 .tog.on{background:var(--accent)} .tog.on::after{left:32px;background:#fff}
 .tiempo{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:10px 14px;flex:1 1 auto;min-height:0;display:flex;flex-direction:column;justify-content:space-between;gap:6px}
 .tiempo .hoy{display:flex;align-items:center;gap:clamp(10px,1.4vw,18px)}
-.ap small.cont{display:block;color:var(--muted);font-size:12px;margin-top:1px}
+.ap small.cont{display:block;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--muted);font-size:12px;margin-top:1px}
 .acc .bat{color:var(--muted);font-weight:600;margin-left:4px}.acc .bat.baja{color:#F87171}
 .tdcaja{background:#F7F9FC;color:#0F1C24;border-radius:22px;padding:18px 20px;width:min(760px,94vw);max-height:94vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.5)}
 .tdf{display:grid;grid-template-columns:120px 54px 1fr;align-items:center;gap:10px;padding:12px 6px;border-top:1px solid #E2E8F0;font-size:17px}
@@ -465,12 +465,23 @@ function posicion(d) {
 }
 const PEND = {}; // botones pulsados que aún esperan a que el aparato cambie
 let CARGAS = 0; // número de cargas de pellets apuntadas
-let CONT = null; // tiempo y coste desde la última carga de 10 kg
+let CONT = null; // contador desde la última carga de 10 kg: { seg, on, eurH, t }
 async function leerCargas() { try { const c = await api("/api/consumos"); const e = c?.estufa; const n = e?.cargas || 0;
-  const h = e?.desdeUltima?.horas, eurH = e?.porHora?.euros;
-  const nc = h != null ? { h, eur: eurH != null ? h * eurH : null } : null;
-  if (n !== CARGAS || JSON.stringify(nc) !== JSON.stringify(CONT)) { CARGAS = n; CONT = nc; pintar(); } } catch {} }
-setTimeout(leerCargas, 1500); setInterval(leerCargas, 300000);
+  const k = e?.contador; CONT = k ? { seg: k.seg, on: k.on, eurH: k.eurH, t: Date.now() } : null;
+  if (n !== CARGAS) { CARGAS = n; pintar(); } else pintaCont(); } catch {} }
+const ESTUFA_ON = ["START", "LOAD PELLET", "FLAME LIGHT", "WORK", "CLEANING FIRE-POT"];
+function contTxt() {
+  if (!CONT) return "";
+  const est = P.disp?.find((d) => d.marca === "ha" && d.tipo === "estufa")?.estado, on = est ? est.online !== false && ESTUFA_ON.includes(est.fase) : CONT.on;
+  const seg = Math.max(0, CONT.seg + (on ? (Date.now() - CONT.t) / 1000 : 0));
+  if (!on) { CONT.seg = seg; CONT.t = Date.now(); } // parado: el contador se queda quieto
+  const h = Math.floor(seg / 3600), m = Math.floor((seg % 3600) / 60), sg = Math.floor(seg % 60), p2 = (x) => String(x).padStart(2, "0");
+  const eur = (seg / 3600) * (CONT.eurH || 0);
+  return `${on ? "🔥" : "⏸"} ${h} h ${p2(m)} min ${p2(sg)} s · ${eur.toFixed(2).replace(".", ",")} €`;
+}
+function pintaCont() { const el = document.getElementById("contEst"); if (el) el.textContent = contTxt(); }
+setInterval(pintaCont, 1000);
+setTimeout(leerCargas, 1500); setInterval(leerCargas, 60000);
 // temperatura y humedad de casa (Shelly H&T) junto a la hora
 async function leerClima() {
   try { const c = await api("/api/casa/clima"); const n = (x) => x.toFixed(1).replace(".", ",");
@@ -508,7 +519,7 @@ function pintar() {
     const s = pe ? { ...s0, on: pe.on } : s0;
     const sub = s.online === false ? "Sin conexión" : pe ? (pe.on ? "⏳ Encendiendo… (tarda un poco)" : "⏳ Apagando…") : `${s.texto || "—"}${s.temperatura != null ? " · " + s.temperatura + " °C" : ""}`;
     const niv = s.nivel || 1;
-    const cont = CONT ? `<small class="cont" title="Desde la última carga de 10 kg">⏱ ${CONT.h.toFixed(1).replace(".", ",")} h${CONT.eur != null ? " · " + CONT.eur.toFixed(2).replace(".", ",") + " €" : ""}</small>` : "";
+    const cont = CONT ? `<small class="cont" id="contEst" title="Tiempo encendida y gasto desde la última carga de 10 kg">${contTxt()}</small>` : "";
     return `<div class="ap"><div><b>${esc(d.nombre)}</b><small style="${s.alarma ? "color:var(--coral)" : ""}">${esc(sub)}</small>${cont}</div>
       <div style="display:flex;align-items:center;gap:8px"><button class="ico" style="position:relative;overflow:visible;width:auto;height:40px;padding:0 12px;font-size:15px;white-space:nowrap" data-llenado title="Apuntar llenado de 10 kg">🪵 10 kg${CARGAS ? `<span style="position:absolute;top:-7px;right:-7px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:#F59E0B;color:#111;font-size:12px;font-weight:700;line-height:20px;text-align:center">${CARGAS}</span>` : ""}</button><button class="ico" style="width:40px;height:40px" data-act="nivel" data-valor="${Math.max(1, niv - 1)}" data-id="${esc(d.id)}" data-txt="Potencia ${Math.max(1, niv - 1)}">−</button><b style="min-width:18px;text-align:center" title="Potencia">${s.nivel ?? "–"}</b><button class="ico" style="width:40px;height:40px" data-act="nivel" data-valor="${Math.min(5, niv + 1)}" data-id="${esc(d.id)}" data-txt="Potencia ${Math.min(5, niv + 1)}">+</button>
       <button class="tog${s.on ? " on" : ""}${pe ? " pend" : ""}" data-act="${s.on ? "apagar" : "encender"}" data-id="${esc(d.id)}" data-txt="${s.on ? "Apagando la estufa…" : "Encendiendo la estufa…"}" aria-label="Encender o apagar"></button></div></div>`; }).join("");
