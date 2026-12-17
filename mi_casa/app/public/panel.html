@@ -576,7 +576,7 @@ setInterval(() => {
   if (v && v.videoWidth > 0) { $("#sin").style.display = "none"; forma(v.videoWidth, v.videoHeight); }
   if (t > ultimoT) { ultimoT = t; quieto = 0; return; }
   quieto += 10;
-  if ((ultimoT > 0 && quieto >= (llamando ? 10 : 20)) || (ultimoT === 0 && Date.now() - arranque > 60000)) { if (SEGUIDO && !pausado) directo(); else cortarDirecto(); }
+  if ((ultimoT > 0 && quieto >= (llamando ? 10 : 20)) || (ultimoT === 0 && Date.now() - arranque > 60000)) { try { fetch("/api/diag", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ src: "panel", fase: ultimoT ? "congelado" : "no-arranca", fr: t }) }); } catch {} if (SEGUIDO && !pausado) directo(); else cortarDirecto(); }
 }, 10000);
 
 /* ---------- llaman al timbre: aviso, sonido y pantalla a tope ---------- */
