@@ -716,6 +716,9 @@ const cocheMod = arrancarCoche({ app, ha, haToken: HA_TOKEN, load, save, log, ev
 arrancarLuz({ app, coche: cocheMod, dispositivos: () => dispositivos });
 arrancarEnergia({ app, load, save, log, fetchT, evento });
 arrancarAvisos({ app, load, save, log, evento });
+// huella de la pantalla de la tablet: si cambia con una versión nueva, la tablet se recarga sola
+const huellaPanel = (() => { try { return crypto.createHash("sha1").update(fs.readFileSync(path.join(__dirname, "public", "panel.html"))).digest("hex").slice(0, 12); } catch { return null; } })();
+app.get("/api/panel-version", (req, res) => res.json({ v: huellaPanel }));
 
 // consumos: pellets de la estufa y gasto de los coches
 arrancarConsumos({ app, ha, haToken: HA_TOKEN, load, save, log, dispositivos: () => dispositivos, estados });

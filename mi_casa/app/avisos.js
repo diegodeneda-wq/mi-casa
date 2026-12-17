@@ -108,12 +108,17 @@ export function entender(frase, ahora = Date.now(), { pasos = false } = {}) {
   const orig = original.replace(/\s+/g, " ");
   const idx = quitaTildes(orig.toLowerCase()).indexOf(que);
   if (que && idx >= 0) que = orig.slice(idx, idx + que.length);
+  else if (que) { // igual, pero respetando las comas y signos que se quitaron para entenderlo
+    const mm = quitaTildes(orig.toLowerCase()).match(new RegExp(que.split(" ").map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("[\\s¿?¡!.,;]+")));
+    if (mm && quitaTildes(orig).length === orig.length) que = orig.slice(mm.index, mm.index + mm[0].length);
+  }
   que = que ? que[0].toUpperCase() + que.slice(1) : "";
 
   if (pasos) {
+    let supuesta = false;
     if (!repite && !fecha && !nota && hora && !hora.aprox && !new RegExp(`\\b(${MESES.join("|")})\\b|\\d[/-]\\d`).test(t)) // "a las 5": hoy o, si ya pasó, mañana
-      fecha = aMs(hoy.y, hoy.m, hoy.d, hora.h, hora.mi) > ahora ? [hoy.y, hoy.m, hoy.d] : sumaDias(hoy.y, hoy.m, hoy.d, 1);
-    return { texto: que, entendido: !!que, fecha, hora: hora && !hora.aprox ? { h: hora.h, mi: hora.mi } : null, franja: hora?.aprox || null, repite, base: [hoy.y, hoy.m, hoy.d], nota,
+      { supuesta = true; fecha = aMs(hoy.y, hoy.m, hoy.d, hora.h, hora.mi) > ahora ? [hoy.y, hoy.m, hoy.d] : sumaDias(hoy.y, hoy.m, hoy.d, 1); }
+    return { supuesta, texto: que, entendido: !!que, fecha, hora: hora && !hora.aprox ? { h: hora.h, mi: hora.mi } : null, franja: hora?.aprox || null, repite, base: [hoy.y, hoy.m, hoy.d], nota,
       cada: repite ? resumen({ cuando: siguiente({ repite, h: 9, mi: 0, desde: ahora, base: [hoy.y, hoy.m, hoy.d] }) || ahora, todoElDia: true, repite }).split(" · ")[1] : null };
   }
 
@@ -223,7 +228,7 @@ export function arrancarAvisos({ app, load, save, log, evento }) {
   }
   setInterval(limpiar, 5 * 60000); limpiar();
 
-  const vista = (a) => ({ ...a, resumen: resumen(a), estado: estado(a), dia: dia(a), hora: a.todoElDia ? null : `${partes(a.cuando).h}:${String(partes(a.cuando).mi).padStart(2, "0")}` });
+  const vista = (a) => ({ ...a, fecha: [partes(a.cuando).y, partes(a.cuando).m, partes(a.cuando).d], resumen: resumen(a), estado: estado(a), dia: dia(a), hora: a.todoElDia ? null : `${partes(a.cuando).h}:${String(partes(a.cuando).mi).padStart(2, "0")}` });
 
   app.post("/api/recordatorios/entender", (req, res) => {
     if (req.body?.pasos) {
@@ -253,6 +258,15 @@ export function arrancarAvisos({ app, load, save, log, evento }) {
     res.json({ visibles: todos.filter((a) => a.estado && a.cuando < tope), vispera: todos.filter((a) => enVispera(a) && a.visto !== a.cuando), todos });
   });
   app.post("/api/recordatorios/:id/visto", (req, res) => { const a = lista.find((x) => x.id === req.params.id); if (a) { a.visto = a.cuando; guardar(); } res.json({ ok: true }); });
+  app.put("/api/recordatorios/:id", (req, res) => {
+    const a = lista.find((x) => x.id === req.params.id), b = req.body || {}; if (!a) return res.status(404).json({ error: "Ese aviso ya no existe" });
+    if (!b.texto) return res.status(400).json({ error: "Falta el texto" });
+    const e = deElegido(b); if (e.error) return res.status(400).json({ error: e.error });
+    Object.assign(a, e, { texto: String(b.texto).slice(0, 120), repite: b.repite || null, base: b.base || a.base || null });
+    if (enVispera(a)) a.visto = a.cuando; else delete a.visto;
+    guardar(); log(`Aviso cambiado: ${a.texto} (${resumen(a)})`);
+    res.json({ ok: true, aviso: vista(a) });
+  });
   app.delete("/api/recordatorios/:id", (req, res) => { lista = lista.filter((a) => a.id !== req.params.id); guardar(); res.json({ ok: true }); });
   return { lista: () => lista };
 }
