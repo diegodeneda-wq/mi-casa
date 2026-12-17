@@ -481,7 +481,7 @@ setInterval(() => {
   if (v && v.videoWidth > 0) { $("#sin").style.display = "none"; forma(v.videoWidth, v.videoHeight); }
   if (t > ultimoT) { ultimoT = t; quieto = 0; return; }
   quieto += 10;
-  if ((ultimoT > 0 && quieto >= 40) || (ultimoT === 0 && Date.now() - arranque > 60000)) { if (SEGUIDO && !pausado) directo(); else cortarDirecto(); }
+  if ((ultimoT > 0 && quieto >= (llamando ? 10 : 40)) || (ultimoT === 0 && Date.now() - arranque > 60000)) { if (SEGUIDO && !pausado) directo(); else cortarDirecto(); }
 }, 10000);
 
 /* ---------- llaman al timbre: aviso, sonido y pantalla a tope ---------- */
@@ -517,7 +517,8 @@ function llaman(ev) {
   try { if (F) { F.turnScreenOn(); F.bringToForeground(); } } catch {}
   brillo(true);
   sonar(3);
-  if (SEGUIDO && !ev?.prueba && !pausado) { const f = $("#cam iframe"); if (f) f.remove(); foto(); setTimeout(() => { if (!pausado) directo(); }, 12000); }
+  // el directo sigue tal cual (no se corta al llamar); si no había directo (privado o caído), se abre ya
+  if (SEGUIDO && !ev?.prueba && !pausado && !enDirecto()) { foto(); directo(); }
   clearTimeout(finLlamada); finLlamada = setTimeout(colgar, 3 * 60000);
   refrescar();
 }
