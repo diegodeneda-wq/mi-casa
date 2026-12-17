@@ -190,12 +190,16 @@ async function nukiLista(force) {
   const v = await getJson(`${NUKI}/smartlock`, { headers: nukiH() }, 8000);
   nukiCache = { t: Date.now(), v }; return v;
 }
+// la Nuki a veces se desconecta de su servidor un rato y vuelve sola: solo se marca "sin conexión" si dura 10 minutos
+const nukiCaida = new Map();
 async function nukiEstado(d) {
   const l = (await nukiLista()).find((x) => String(x.smartlockId) === String(d.nukiId));
   if (!l) return { online: false };
   const s = l.state || {};
+  const conectada = l.serverState === undefined || l.serverState === 0; // 4 = sin conexión
+  if (conectada) nukiCaida.delete(d.id); else if (!nukiCaida.has(d.id)) { nukiCaida.set(d.id, Date.now()); log(`Nuki: sin conexión con su servidor (estado ${l.serverState})`); }
   return {
-    online: l.serverState === undefined || l.serverState === 0, // 4 = sin conexión
+    online: conectada || Date.now() - nukiCaida.get(d.id) < 10 * 60000,
     cerrada: s.state === 1, texto: NUKI_ESTADOS[s.state] ?? "—",
     puerta: s.doorState === 2 ? "cerrada" : s.doorState === 3 ? "abierta" : null,
     bateria: s.batteryCharge ?? null, bateriaBaja: !!s.batteryCritical,
