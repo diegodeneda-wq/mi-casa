@@ -1,8 +1,7 @@
 // ================================================================
 // AVISOS (recordatorios): "avísame de llevar un paquete mañana a las 8"
-// - El día anterior desde las 18:00: en pequeño (tablet y móvil)
-// - El mismo día de 6:00 a 9:00: en grande en la tablet
-// - A las 9:00 desaparece (si se creó ese mismo día después de las 9, aguanta hasta su hora)
+// - En la lista de inicio salen los de hoy y los dos días siguientes
+// - El día anterior a las 18:00 la tablet lo dice en alto y lo enseña en grande hasta que se pulse «Vale»
 // - Repetidos: todos los días, todos los lunes, el día 5 de cada mes, cada 15 días
 // ================================================================
 
@@ -29,7 +28,8 @@ const NOMBRE_DIA = ["domingo", "lunes", "martes", "miércoles", "jueves", "viern
 const NOMBRE_MES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 
 /* ---------- entender la frase ---------- */
-export function entender(frase, ahora = Date.now()) {
+// paso a paso (tablet): no da error si falta o no se entiende el día; lo deja vacío para elegirlo en el calendario
+export function entender(frase, ahora = Date.now(), { pasos = false } = {}) {
   const original = String(frase || "").trim();
   let t = " " + quitaTildes(original.toLowerCase()).replace(/[¿?¡!,;]/g, " ").replace(/\.(?!\d)|(?<!\d)\./g, " ").replace(/\s+/g, " ") + " ";
   // números escritos con letra → cifras
@@ -38,6 +38,7 @@ export function entender(frase, ahora = Date.now()) {
   const hoy = partes(ahora);
   const quita = (re) => { t = t.replace(re, " "); };
   let fecha = null, hora = null, repite = null;
+  let nota = null;
   const mal = (error) => ({ entendido: false, error });
   // día suelto con mes (y año si lo dice): comprueba que existe y que no ha pasado
   const ponFecha = (d, mes, anio) => {
@@ -61,7 +62,7 @@ export function entender(frase, ahora = Date.now()) {
   // FECHA CON NÚMEROS: "8/1/2027", "08-01-27", "8.1.2027", "el 8/1" (antes que la hora, para no confundirlas)
   const DSEMANA = "(?:(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo) )?";
   if (!repite && ((m = t.match(new RegExp(`(?<![\\d/.-])(?:(?:para )?el )?${DSEMANA}(?:dia )?(\\d{1,2})([/.-])(\\d{1,2})\\2(\\d{4}|\\d{2})(?![\\d/])`))) || (m = t.match(new RegExp(`(?<![\\d/.-])(?:(?:para )?el )?${DSEMANA}(?:dia )?(\\d{1,2})(/)(\\d{1,2})(?![\\d/])`))))) {
-    const e = ponFecha(+m[1], +m[3], m[4] == null ? null : +m[4]); if (e) return mal(e);
+    const e = ponFecha(+m[1], +m[3], m[4] == null ? null : +m[4]); if (e) { if (!pasos) return mal(e); nota = e.split(". ")[0]; }
     quita(m[0]);
   }
 
@@ -88,7 +89,7 @@ export function entender(frase, ahora = Date.now()) {
     else if ((m = t.match(/\bhoy\b/))) { fecha = [hoy.y, hoy.m, hoy.d]; quita(m[0]); }
     else if ((m = t.match(/\bdentro de (\d{1,3}) (dias?|semanas?)\b/))) { fecha = sumaDias(hoy.y, hoy.m, hoy.d, +m[1] * (/semana/.test(m[2]) ? 7 : 1)); quita(m[0]); }
     else if ((m = t.match(new RegExp(`\\b(?:el )?${DSEMANA}(?:dia )?(\\d{1,2}) (?:de )?(${MESES.join("|")}|setiembre)(?: (?:de |del )?(20\\d{2}))?\\b`)))) {
-      const e = ponFecha(+m[1], MESES.indexOf(m[2] === "setiembre" ? "septiembre" : m[2]) + 1, m[3] ? +m[3] : null); if (e) return mal(e);
+      const e = ponFecha(+m[1], MESES.indexOf(m[2] === "setiembre" ? "septiembre" : m[2]) + 1, m[3] ? +m[3] : null); if (e) { if (!pasos) return mal(e); nota = e.split(". ")[0]; }
       quita(m[0]);
     } else if ((m = t.match(/\b(?:el )?(?:proximo |que viene )?(lunes|martes|miercoles|jueves|viernes|sabado|domingo)(?: que viene| proximo)?\b/))) {
       const obj = DIAS.indexOf(m[1]); let n = (obj - hoy.dow + 7) % 7; if (n === 0) n = 7;
@@ -108,6 +109,13 @@ export function entender(frase, ahora = Date.now()) {
   const idx = quitaTildes(orig.toLowerCase()).indexOf(que);
   if (que && idx >= 0) que = orig.slice(idx, idx + que.length);
   que = que ? que[0].toUpperCase() + que.slice(1) : "";
+
+  if (pasos) {
+    if (!repite && !fecha && !nota && hora && !hora.aprox && !new RegExp(`\\b(${MESES.join("|")})\\b|\\d[/-]\\d`).test(t)) // "a las 5": hoy o, si ya pasó, mañana
+      fecha = aMs(hoy.y, hoy.m, hoy.d, hora.h, hora.mi) > ahora ? [hoy.y, hoy.m, hoy.d] : sumaDias(hoy.y, hoy.m, hoy.d, 1);
+    return { texto: que, entendido: !!que, fecha, hora: hora && !hora.aprox ? { h: hora.h, mi: hora.mi } : null, franja: hora?.aprox || null, repite, base: [hoy.y, hoy.m, hoy.d], nota,
+      cada: repite ? resumen({ cuando: siguiente({ repite, h: 9, mi: 0, desde: ahora, base: [hoy.y, hoy.m, hoy.d] }) || ahora, todoElDia: true, repite }).split(" · ")[1] : null };
+  }
 
   // cuándo
   let cuando = null, todoElDia = !hora || !!hora?.aprox;
@@ -165,6 +173,31 @@ export function dia(a) {
   const n = NOMBRE_DIA[p.dow]; return `${n[0].toUpperCase() + n.slice(1)} ${p.d}${p.m !== hoy.m ? " de " + NOMBRE_MES[p.m - 1] : ""}`;
 }
 
+// lo elegido a mano en la tablet (día del calendario, hora o sin hora) → momento del aviso
+export function deElegido(b, ahora = Date.now()) {
+  const n = (v, a, z) => Number.isInteger(v) && v >= a && v <= z;
+  const hora = b.hora && n(b.hora.h, 0, 23) && n(b.hora.mi, 0, 59) ? b.hora : null;
+  const h = hora ? hora.h : { "por la tarde": 17, "por la noche": 21 }[b.franja] ?? 9, mi = hora ? hora.mi : 0;
+  const base = Array.isArray(b.base) && b.base.length === 3 ? b.base : null, p = partes(ahora);
+  let cuando;
+  if (b.repite) cuando = siguiente({ repite: b.repite, h, mi, desde: ahora, base: base || [p.y, p.m, p.d] });
+  else {
+    const f = b.fecha; if (!Array.isArray(f) || !f.every(Number.isInteger) || !n(f[1], 1, 12) || !n(f[2], 1, 31)) return { error: "Falta el día" };
+    cuando = aMs(f[0], f[1], f[2], h, mi);
+  }
+  const a = { cuando, todoElDia: !hora, franja: hora ? null : b.franja || null };
+  if (!cuando || ahora >= finDe(a)) return { error: "Ese día o esa hora ya han pasado" };
+  return a;
+}
+
+/* ---------- el día antes: la tablet lo dice en alto y lo enseña hasta que se pulse «Vale» ---------- */
+const HORA_VISPERA = 18;
+export function enVispera(a, ahora = Date.now()) {
+  if (a.repite?.tipo === "diario") return false; // los de todos los días no: sería a diario
+  const p = partes(a.cuando);
+  return ahora >= aMs(...sumaDias(p.y, p.m, p.d, -1), HORA_VISPERA, 0) && ahora < finDe(a);
+}
+
 // en pantalla salen hoy y los dos días siguientes; si es para más adelante, desde qué día se verá
 export function desdeCuando(cuando, ahora = Date.now()) {
   const h = partes(ahora), p = partes(cuando);
@@ -190,17 +223,38 @@ export function arrancarAvisos({ app, load, save, log, evento }) {
   }
   setInterval(limpiar, 5 * 60000); limpiar();
 
+  // la víspera a las 18:00, una sola vez por aviso
+  function avisarVispera() {
+    const ahora = Date.now(), h = partes(ahora).h; let cambio = false;
+    if (h < 9 || h >= 23) return;
+    for (const a of lista) if (a.dicho !== a.cuando && enVispera(a, ahora)) {
+      a.dicho = a.cuando; cambio = true;
+      if (a.visto === a.cuando) continue;
+      const frase = `${resumen(a).split(" · ")[0]}: ${a.texto}`;
+      log(`Aviso del día antes: ${frase}`);
+      evento?.({ tipo: "recordatorio", texto: `🔔 ${a.quien ? a.quien + ": " : ""}${frase}`, voz: `${a.quien ? a.quien + ", te recuerdo. " : "Os recuerdo. "}${frase}` });
+    }
+    if (cambio) guardar();
+  }
+  setInterval(avisarVispera, 60000); setTimeout(avisarVispera, 20000);
+
   const vista = (a) => ({ ...a, resumen: resumen(a), estado: estado(a), dia: dia(a), hora: a.todoElDia ? null : `${partes(a.cuando).h}:${String(partes(a.cuando).mi).padStart(2, "0")}` });
 
   app.post("/api/recordatorios/entender", (req, res) => {
+    if (req.body?.pasos) {
+      const r = entender(req.body.frase || "", Date.now(), { pasos: true });
+      return res.json(r.entendido ? { ok: true, ...r } : { ok: false, error: "No he entendido de qué te aviso. Por ejemplo: «cita del pasaporte»" });
+    }
     const r = entender(req.body?.frase || "");
     if (!r.entendido || !r.cuando) return res.json({ ok: false, error: r.error || "No he entendido qué tengo que recordarte. Prueba: «avísame de llevar un paquete mañana a las 8»" });
     res.json({ ok: true, propuesta: { ...r, lejos: desdeCuando(r.cuando), quien: String(req.body?.quien || "").slice(0, 30) || null } });
   });
   app.post("/api/recordatorios", (req, res) => {
-    const b = req.body || {};
+    let b = req.body || {};
+    if (b.elegido) { const e = deElegido(b); if (e.error) return res.status(400).json({ error: e.error }); b = { ...b, ...e }; }
     if (!b.texto || !Number.isFinite(+b.cuando)) return res.status(400).json({ error: "Falta el aviso" });
     const a = { id: Date.now().toString(36), texto: String(b.texto).slice(0, 120), cuando: +b.cuando, todoElDia: !!b.todoElDia, franja: b.franja || null, repite: b.repite || null, base: b.base || null, quien: b.quien ? String(b.quien).slice(0, 30) : null, creado: Date.now() };
+    if (enVispera(a)) a.dicho = a.visto = a.cuando; // recién puesto para hoy o mañana: ya lo sabe
     lista.push(a); guardar();
     log(`Aviso nuevo: ${a.texto} (${resumen(a)})`);
     evento?.({ tipo: "recordatorio", texto: `🔔 ${a.quien ? a.quien + ": " : ""}${a.texto} · ${resumen(a)}` });
@@ -211,8 +265,9 @@ export function arrancarAvisos({ app, load, save, log, evento }) {
     const todos = lista.map(vista).sort((x, y) => x.cuando - y.cuando);
     // en pantalla: hoy y los dos días siguientes
     const h = partes(Date.now()), tope = aMs(...sumaDias(h.y, h.m, h.d, 3), 0, 0);
-    res.json({ visibles: todos.filter((a) => a.estado && a.cuando < tope), todos });
+    res.json({ visibles: todos.filter((a) => a.estado && a.cuando < tope), vispera: todos.filter((a) => enVispera(a) && a.visto !== a.cuando), todos });
   });
+  app.post("/api/recordatorios/:id/visto", (req, res) => { const a = lista.find((x) => x.id === req.params.id); if (a) { a.visto = a.cuando; guardar(); } res.json({ ok: true }); });
   app.delete("/api/recordatorios/:id", (req, res) => { lista = lista.filter((a) => a.id !== req.params.id); guardar(); res.json({ ok: true }); });
   return { lista: () => lista };
 }

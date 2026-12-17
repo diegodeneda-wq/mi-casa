@@ -209,7 +209,24 @@ body[data-tema="neon"] .acc,body[data-tema="neon"] .tiempo,body[data-tema="neon"
 #recOv .bt{display:flex;gap:12px;justify-content:center;margin-top:18px}
 #recOv .bt button{font:inherit;font-size:20px;font-weight:800;padding:12px 22px;border-radius:16px;border:0;cursor:pointer}
 #recOv .ok{background:#16A34A;color:#fff}#recOv .no{background:#E5E9F0;color:#0F1C24}
-#recOv .res{font-size:26px;font-weight:800;margin:6px 0}#recOv .cuando{font-size:22px;color:#1E3A8A;font-weight:700}
+#recOv .pasos{font-size:14px;font-weight:800;color:#5B6B7A;letter-spacing:.04em;margin-bottom:6px}
+#recOv .reloj2{display:flex;justify-content:center;align-items:center;gap:10px;font-size:56px;font-weight:800}
+#recOv .reloj2 div{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:84px;line-height:1.1}
+#recOv .reloj2 button{font:inherit;font-size:24px;width:84px;height:52px;border-radius:14px;border:0;background:#DDE5EE;color:#0F1C24;cursor:pointer}
+#recOv .cmes{display:flex;justify-content:space-between;align-items:center;font-size:24px;font-weight:800;margin-bottom:6px}
+#recOv .cmes button{font:inherit;width:64px;height:48px;border-radius:14px;border:0;background:#DDE5EE;color:#0F1C24;cursor:pointer}#recOv .cmes button:disabled{opacity:.3}
+#recOv .cal{display:grid;grid-template-columns:repeat(7,1fr);gap:5px}
+#recOv .cal span{font-size:14px;font-weight:800;color:#5B6B7A}
+#recOv .cal button{font:inherit;font-size:20px;font-weight:700;height:clamp(38px,7.4vh,54px);border-radius:12px;border:2px solid transparent;background:#fff;color:#0F1C24;cursor:pointer}
+#recOv .cal button.hoy{border-color:#1E3A8A}#recOv .cal button.sel{background:#16A34A;color:#fff}#recOv .cal button:disabled{background:none;color:#8793A0;opacity:.6}
+#recOv .bt button:disabled{opacity:.4}
+#recOv.bajo .cj,#recOv .cj.junto{padding:14px 20px}#recOv .cj.junto h2{margin:0 0 6px;font-size:22px}#recOv .cj.junto .bt{margin-top:10px}#recOv .cj.junto .cuando{font-size:18px;min-height:1.4em;margin-top:6px}
+#visp{position:fixed;inset:0;z-index:65;background:rgba(5,12,20,.8);display:grid;place-items:center} body.llaman #visp{display:none}
+#visp .cj{background:#FFD65A;color:#0F1C24;border-radius:24px;padding:26px;width:min(720px,92vw);max-height:92vh;overflow:auto;text-align:center}
+#visp h2{margin:0 0 12px;font-size:26px}#visp .vf{display:flex;align-items:center;gap:16px;text-align:left;background:rgba(255,255,255,.55);border-radius:18px;padding:12px 16px;margin-bottom:10px}
+#visp .vf i{width:64px;height:64px;flex:none;display:block}#visp .vf b{display:block;font-size:28px;line-height:1.15}#visp .vf span{font-size:21px;font-weight:700}
+#visp .vf>div{flex:1;min-width:0;overflow-wrap:anywhere}#visp button{font:inherit;font-size:22px;font-weight:800;padding:12px 24px;border:0;border-radius:16px;background:#0F1C24;color:#fff;cursor:pointer}
+#recOv .res{overflow-wrap:anywhere;font-size:26px;font-weight:800;margin:6px 0}#recOv .cuando{font-size:22px;color:#1E3A8A;font-weight:700}
 </style>
 </head>
 <body>
@@ -784,8 +801,18 @@ function escucharUnaVez(onTexto, onFin) {
 }
 
 let RECS = [];
+// el día antes: en grande hasta que alguien pulse «Vale»
+let vispAnt = "";
+function pintaVispera(v) {
+  const clave = JSON.stringify(v.map((a) => [a.id, a.resumen])); if (clave === vispAnt) return; vispAnt = clave;
+  $("#visp")?.remove(); if (!v.length) return;
+  const o = document.createElement("div"); o.id = "visp";
+  o.innerHTML = `<div class="cj"><h2>🔔 No te olvides</h2>${v.map((a) => `<div class="vf"><i>${avatarDe(a.quien)}</i><div><b>${esc(a.texto)}</b><span>${esc(a.resumen)}</span></div><button data-visto="${esc(a.id)}">Vale</button></div>`).join("")}</div>`;
+  o.onclick = async (e) => { const b = e.target.closest("[data-visto]"); if (!b) return; b.disabled = true; try { await api(`/api/recordatorios/${b.dataset.visto}/visto`, { method: "POST" }); } catch { b.disabled = false; return toast("No se pudo guardar. Prueba otra vez"); } leerRecordatorios(); };
+  document.body.appendChild(o);
+}
 async function leerRecordatorios() {
-  try { RECS = (await api("/api/recordatorios")).visibles || []; } catch { return; }
+  try { const r = await api("/api/recordatorios"); RECS = r.visibles || []; pintaVispera(r.vispera || []); } catch { return; }
   // por días, el más próximo arriba; como mucho 5 filas para no empujar los botones
   const MAX = 5, ver = RECS.slice(0, MAX); let h = "", diaAnt = null;
   for (const a of ver) {
@@ -797,7 +824,7 @@ async function leerRecordatorios() {
 }
 leerRecordatorios(); setInterval(leerRecordatorios, 60000);
 
-let recQuien = null, recProp = null, recEsc = null;
+let recQuien = null, recEsc = null;
 function recCerrar() { try { recEsc?.stop(); } catch {} recEsc = null; $("#recOv")?.remove(); }
 function recPaso(html) {
   let o = $("#recOv"); if (!o) { o = document.createElement("div"); o.id = "recOv"; o.addEventListener("click", recClic); document.body.appendChild(o); }
@@ -806,50 +833,88 @@ function recPaso(html) {
 function recQuienEs() {
   recPaso(`<h2>🔔 ¿Quién eres?</h2><div class="quien"><button data-rq="Diego" title="Diego" aria-label="Diego"><i>${avatarDe("Diego")}</i></button><button data-rq="Alba" title="Alba" aria-label="Alba"><i>${avatarDe("Alba")}</i></button></div><div class="bt"><button class="no" data-rno>Cancelar</button></div>`);
 }
+// Paso a paso: 1 qué · 2 ¿es esto? · 3 hora (o sin hora) · 4 día en el calendario
+let REC = null; // { frase, texto, fecha:[a,m,d], hora:{h,mi}, franja, repite, base, cada, nota, mes:[a,m] }
+const MESN = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"], DSN = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
+const horaTxt = (h) => `${h.h}:${String(h.mi).padStart(2, "0")}`;
+const recNum = (n) => `<div class="pasos">PASO ${n} DE ${REC?.repite ? 3 : 4}</div>`;
 function recHabla() {
-  let micMal = false; try { micMal = localStorage.getItem("micMal") === "1"; } catch {}
+  // dentro de Fully la página no puede usar el micro: se dicta con el del teclado
+  let micMal = !!F || /; wv\)/.test(navigator.userAgent) || !window.isSecureContext; try { micMal = micMal || localStorage.getItem("micMal") === "1"; } catch {}
   const conMic = hayMicro() && !micMal;
-  recPaso(`<h2>¿De qué te aviso?</h2>
-    <input id="recTxt" placeholder="Escríbelo aquí (o usa el micro del teclado)" enterkeyhint="done" autocomplete="off" style="font-size:22px;padding:16px">
-    <p style="color:#555;margin:8px 0 0;font-size:15px">Ej.: «llevar un paquete mañana a las 8» · «todos los lunes sacar la basura»</p>
+  recPaso(`${recNum(1)}<h2>¿De qué te aviso?</h2>
+    <input id="recTxt" placeholder="Por ejemplo: cita del pasaporte" enterkeyhint="next" autocomplete="off" style="font-size:22px;padding:16px">
+    <p style="color:#4A5866;margin:8px 0 0;font-size:15px">${conMic ? "" : "Para dictarlo, usa el 🎤 del teclado. "}Si dices el día y la hora, los pongo yo.</p>
     <p id="recEstado" style="color:#B42318;margin:6px 0 0;min-height:1.2em"></p>
     <div class="bt"><button class="no" data-rno>Cancelar</button>${conMic ? `<button class="no" data-rmic>🎤 Hablar</button>` : ""}<button class="ok" data-rentender>Siguiente</button></div>`);
-  const i = $("#recTxt"); i.addEventListener("keydown", (e) => { if (e.key === "Enter") recEntender(i.value); });
+  const i = $("#recTxt"); i.value = REC?.frase || ""; i.addEventListener("keydown", (e) => { if (e.key === "Enter") recEntender(i.value); });
   setTimeout(() => i?.focus(), 150);
 }
 function recMic() {
   try { recEsc?.stop(); } catch {}
-  const st = () => $("#recEstado");
-  const mal = () => { try { localStorage.setItem("micMal", "1"); } catch {} const b = document.querySelector("[data-rmic]"); if (b) b.remove(); if (st()) st().textContent = "El micro no funciona en esta tablet: escríbelo o usa el micro del teclado"; $("#recTxt")?.focus(); };
-  recEsc = escucharUnaVez((t) => { const i = $("#recTxt"); if (i) i.value = t; recEntender(t); }, (err) => { if (err && !recProp) mal(); });
+  const st = () => $("#recEstado"); let oido = false;
+  const mal = () => { try { localStorage.setItem("micMal", "1"); } catch {} const b = document.querySelector("[data-rmic]"); if (b) b.remove(); if (st()) st().textContent = "El micro no funciona aquí: usa el 🎤 del teclado"; $("#recTxt")?.focus(); };
+  recEsc = escucharUnaVez((t) => { oido = true; const i = $("#recTxt"); if (i) i.value = t; recEntender(t); }, (err) => { if (err && !oido) mal(); });
   if (!recEsc) return mal();
   if (st()) st().textContent = "Te escucho…";
 }
 async function recEntender(frase) {
-  if (!String(frase || "").trim()) return;
-  const r = await api("/api/recordatorios/entender", { method: "POST", body: { frase, quien: recQuien } }).catch((e) => ({ ok: false, error: e.message }));
+  frase = String(frase || "").trim(); if (!frase) return;
+  const r = await api("/api/recordatorios/entender", { method: "POST", body: { frase, pasos: true } }).catch((e) => ({ ok: false, error: e.message }));
+  if (!$("#recOv")) return; // lo han cerrado mientras tanto
   if (!r.ok) { const e = $("#recEstado"); if (e) e.textContent = r.error; else toast(r.error, 5000); return; }
-  recProp = r.propuesta;
-  recPaso(`<h2>¿Lo guardo?</h2><div style="width:90px;height:90px;margin:0 auto 8px">${avatarDe(recQuien)}</div>
-    <div class="res">${esc(recProp.texto)}</div><div class="cuando">${esc(recProp.resumen)}</div>${recProp.lejos ? `<p style="color:#555;margin:8px 0 0;font-size:15px">Saldrá aquí desde el ${esc(recProp.lejos)}</p>` : ""}
-    <div class="bt"><button class="no" data-rotra>No, repetir</button><button class="ok" data-rguardar>Sí, guardar</button></div>`);
-  decir({ texto: `${recProp.texto}. ${recProp.resumen}. ¿Lo guardo?`, de: "alarma" });
+  REC = { ...r, frase }; recConfirma();
+}
+function recConfirma() {
+  recPaso(`${recNum(2)}<h2>¿Es esto?</h2><div style="width:90px;height:90px;margin:0 auto 8px">${avatarDe(recQuien)}</div>
+    <div class="res">${esc(REC.texto)}</div>${REC.cada ? `<div class="cuando">${esc(REC.cada)}</div>` : ""}
+    <div class="bt"><button class="no" data-rotra>No, cambiar</button><button class="ok" data-rpaso="hora">Sí</button></div>`);
+  decir({ texto: `${REC.texto}. ¿Es esto?`, de: "alarma" });
+}
+function recHora() {
+  const fin = REC.repite ? `<button class="ok" data-rguardar>Guardar</button>` : `<button class="ok" data-rpaso="dia">Siguiente</button>`;
+  if (!REC.hora) return recPaso(`${recNum(3)}<h2>¿A qué hora?</h2><div class="cuando">${REC.franja ? "Has dicho: " + esc(REC.franja) : "No me has dicho la hora"}</div>
+    <div class="bt"><button class="no" data-rpaso="confirma">Atrás</button><button class="no" data-rponhora>Poner hora</button>${REC.franja || REC.repite ? fin.replace(/>(Siguiente|Guardar)</, REC.franja ? ">Así vale<" : ">Guardar sin hora<") : `<button class="ok" data-rpaso="dia">Sin hora</button>`}</div>`);
+  const { h, mi } = REC.hora, col = (k, v, n) => `<div><button data-rh="${k}" aria-label="Más ${n}">▲</button>${v}<button data-rh="-${k}" aria-label="Menos ${n}">▼</button></div>`;
+  recPaso(`${recNum(3)}<h2>¿A qué hora?</h2><div class="reloj2">${col("60", h, "horas")}:${col("10", Math.floor(mi / 10), "decenas de minuto")}${col("1", mi % 10, "minutos")}</div>
+    <div class="bt"><button class="no" data-rpaso="confirma">Atrás</button><button class="no" data-rsinhora>Sin hora</button>${fin}</div>`);
+}
+function recDia() {
+  const n = new Date(), hoy = [n.getFullYear(), n.getMonth() + 1, n.getDate()], num = (f) => f[0] * 10000 + f[1] * 100 + f[2];
+  if (!REC.mes) REC.mes = (REC.fecha || hoy).slice(0, 2);
+  const [y, m] = REC.mes, hueco = (new Date(y, m - 1, 1).getDay() + 6) % 7, dias = new Date(y, m, 0).getDate(), f = REC.fecha;
+  let c = ["L", "M", "X", "J", "V", "S", "D"].map((d) => `<span>${d}</span>`).join("") + "<span></span>".repeat(hueco);
+  for (let d = 1; d <= dias; d++) { const k = num([y, m, d]); c += `<button data-rd="${d}" class="${k === num(hoy) ? "hoy " : ""}${f && k === num(f) ? "sel" : ""}" ${k < num(hoy) ? "disabled" : ""}>${d}</button>`; }
+  const cuando = f ? `${DSN[new Date(f[0], f[1] - 1, f[2]).getDay()]} ${f[2]} de ${MESN[f[1] - 1]}${f[0] !== hoy[0] ? " de " + f[0] : ""}${REC.hora ? " a las " + horaTxt(REC.hora) : REC.franja ? " " + REC.franja : ", sin hora"}` : REC.nota ? REC.nota + ": toca el día" : "Toca el día";
+  recPaso(`${recNum(4)}<h2>${esc(REC.texto)}</h2><div class="cmes"><button data-rm="-1" aria-label="Mes anterior" ${y * 12 + m <= hoy[0] * 12 + hoy[1] ? "disabled" : ""}>◀</button>${MESN[m - 1]} ${y}<button data-rm="1" aria-label="Mes siguiente">▶</button></div>
+    <div class="cal">${c}</div><div class="cuando">${esc(cuando)}</div>
+    <div class="bt"><button class="no" data-rpaso="hora">Atrás</button><button class="ok" data-rguardar ${f ? "" : "disabled"}>Guardar</button></div>`);
+  $("#recOv .cj").classList.add("junto");
 }
 async function recClic(e) {
-  const b = e.target.closest("button"); if (!b) { if (e.target.id === "recOv") recCerrar(); return; }
+  const b = e.target.closest("button"); if (!b) return; // tocar fuera no cierra: se perdería lo puesto
   const d = b.dataset;
   if (d.rno !== undefined) return recCerrar();
-  if (d.rq) { recQuien = d.rq; recProp = null; return recHabla(); }
+  if (d.rq) { recQuien = d.rq; REC = null; return recHabla(); }
   if (d.rmic !== undefined) return recMic();
   if (d.rentender !== undefined) return recEntender($("#recTxt")?.value);
-  if (d.rotra !== undefined) { recProp = null; return recHabla(); }
+  if (d.rotra !== undefined) return recHabla();
+  if (d.rpaso) { if (d.rpaso === "dia") REC.mes = null; return ({ confirma: recConfirma, hora: recHora, dia: recDia })[d.rpaso](); }
+  if (d.rponhora !== undefined) { REC.hora = { h: { "por la tarde": 17, "por la noche": 21 }[REC.franja] ?? 9, mi: 0 }; return recHora(); }
+  if (d.rsinhora !== undefined) { REC.hora = REC.franja = null; if (REC.repite) return recHora(); REC.mes = null; return recDia(); }
+  if (d.rh) { const t = (REC.hora.h * 60 + REC.hora.mi + +d.rh + 1440) % 1440; REC.hora = { h: Math.floor(t / 60), mi: t % 60 }; return recHora(); }
+  if (d.rm) { const t = REC.mes[0] * 12 + REC.mes[1] - 1 + +d.rm; REC.mes = [Math.floor(t / 12), t % 12 + 1]; return recDia(); }
+  if (d.rd) { REC.fecha = [...REC.mes, +d.rd]; return recDia(); }
   if (d.rguardar !== undefined) {
-    try { await api("/api/recordatorios", { method: "POST", body: { ...recProp, quien: recQuien } }); toast("🔔 Guardado: " + recProp.texto); decir({ texto: "Guardado", de: "alarma" }); }
-    catch (er) { toast("No se pudo guardar: " + er.message, 5000); }
+    b.disabled = true; const { texto, fecha, hora, franja, repite, base } = REC;
+    try {
+      const r = await api("/api/recordatorios", { method: "POST", body: { elegido: true, texto, fecha, hora, franja, repite, base, quien: recQuien } });
+      toast(`🔔 Guardado: ${texto} · ${r.aviso.resumen}`, 5000); decir({ texto: `Guardado. ${r.aviso.resumen}`, de: "alarma" });
+    } catch (er) { b.disabled = false; return toast("No se ha guardado: " + er.message, 5000); }
     recCerrar(); leerRecordatorios();
   }
 }
-$("#recBtn").onclick = () => { recQuien = null; recProp = null; recQuienEs(); };
+$("#recBtn").onclick = () => { recQuien = null; REC = null; recQuienEs(); };
 
 /* ---------- GRÁFICA: potencia (azul oscuro) y euros (rojo) minuto a minuto ---------- */
 function graficaSVG(m, alto = 230, op = {}) {
