@@ -102,7 +102,11 @@ body{background:radial-gradient(90% 70% at 100% 0%,rgba(47,224,183,.10) 0%,rgba(
 .tiempo .hoy{display:flex;align-items:center;gap:clamp(10px,1.4vw,18px)}
 .ap small.cont{display:block;color:var(--muted);font-size:12px;margin-top:1px}
 .acc .bat{color:var(--muted);font-weight:600;margin-left:4px}.acc .bat.baja{color:#F87171}
-.tll{display:block;font-size:clamp(12px,1.1vw,14px);color:var(--muted);margin-top:2px}.tll .llh{color:#60A5FA;font-weight:700}
+.tdcaja{background:#F7F9FC;color:#0F1C24;border-radius:22px;padding:18px 20px;width:min(760px,94vw);max-height:94vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+.tdf{display:grid;grid-template-columns:120px 54px 1fr;align-items:center;gap:10px;padding:12px 6px;border-top:1px solid #E2E8F0;font-size:17px}
+.tdf b{font-size:18px}.tdf i{font-style:normal;font-size:38px;text-align:center}.tdf small{display:block;color:#5B6B7A;font-size:15px;margin-top:3px}
+.dia,.tiempo .hoy{cursor:pointer}
+.tll{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(12px,1.1vw,14px);color:var(--muted);margin-top:2px}.tll .llh{color:#60A5FA;font-weight:700}
 .tiempo .tico{font-size:clamp(36px,4.2vw,56px);line-height:1}
 .tiempo .hoy b{font-family:var(--display);font-weight:800;font-size:clamp(30px,3.6vw,46px);line-height:1;letter-spacing:-.02em}
 .tiempo .hoy small{display:block;color:var(--muted);font-size:clamp(14px,1.5vw,17px);margin-top:6px}
@@ -361,6 +365,56 @@ function cuandoLlueve(horas) {
   const v = hs.find(LLUEVE);
   return v ? `☔ Lluvia desde <span class="llh">${hora(v)}</span>` : "☀️ Sin lluvia en 24 h";
 }
+// tipo de tiempo de cada hora, para contar cómo va cambiando el día
+const CAT = (h) => { const c = h.codigo;
+  if ([95, 96, 99].includes(c) || c === 82) return "tormenta";
+  if ([71, 73, 75, 77, 85, 86].includes(c)) return "nieve";
+  if (LLUEVE(h)) return "lluvia";
+  if ([45, 48].includes(c)) return "niebla";
+  return c <= 2 ? "sol" : "nubes"; };
+const CATX = { tormenta: ["⛈️", "Tormentas"], nieve: ["🌨️", "Nieve"], lluvia: ["☔", "Lluvia"], niebla: ["🌫️", "Niebla"], sol: ["☀️", "Sol"], nubes: ["☁️", "Nublado"] };
+const PESO = { tormenta: 5, nieve: 4, lluvia: 3, niebla: 2, nubes: 1, sol: 0 };
+// tramos seguidos del mismo tiempo (se ignoran cambios de solo 1 hora, salvo tormentas)
+function tramos(hs) {
+  const t = [];
+  for (const h of hs) { const c = CAT(h), u = t.at(-1); if (u && u.c === c) { u.fin = h; u.n++; } else t.push({ c, ini: h, fin: h, n: 1 }); }
+  for (let i = 1; i < t.length - 1; i++) if (t[i].n === 1 && t[i].c !== "tormenta" && t[i - 1].c === t[i + 1].c) { t[i - 1].fin = t[i + 1].fin; t[i - 1].n += 1 + t[i + 1].n; t.splice(i, 2); i--; }
+  return t;
+}
+const hTxt = (h, base) => { const d = new Date(h.hora); return (base && d.getDate() !== base.getDate() ? "mañana a las " : "las ") + d.getHours() + " h"; };
+// "☁️ Nublado hasta las 14 h · ☔ lluvia desde las 14 h · ⛈️ tormentas desde las 21 h"
+function resumenHoy(horas) {
+  const ini = new Date(); ini.setMinutes(0, 0, 0);
+  const hs = horas.filter((h) => { const t = new Date(h.hora).getTime(); return t >= ini.getTime() && t < ini.getTime() + 18 * 3600000; });
+  if (!hs.length) return "";
+  const t = tramos(hs);
+  if (t.length === 1) return `${CATX[t[0].c][0]} ${CATX[t[0].c][1]} todo el día`;
+  const partes = [`${CATX[t[0].c][0]} ${CATX[t[0].c][1]}`];
+  for (const x of t.slice(1, 3)) partes.push(`${CATX[x.c][0]} ${CATX[x.c][1].toLowerCase()} desde <span class="llh">${hTxt(x.ini, ini)}</span>`);
+  return partes.join(" · ");
+}
+// detalle de un día: mañana, tarde y noche
+let TDATA = null;
+function abrirDia(fecha) {
+  if (!TDATA) return;
+  const tramo = (a, b, sig) => TDATA.horas.filter((h) => { const d = new Date(h.hora), f = h.hora.slice(0, 10), hr = d.getHours(); return sig ? (f === fecha && hr >= a) || (f === sig && hr < b) : f === fecha && hr >= a && hr < b; });
+  const sig = (() => { const d = new Date(fecha + "T12:00"); d.setDate(d.getDate() + 1); return d.toISOString().slice(0, 10); })();
+  const fr = [["🌅 Mañana", tramo(7, 13)], ["🌇 Tarde", tramo(13, 20)], ["🌙 Noche", tramo(20, 7, sig)]];
+  const nombre = (() => { const n = new Date(fecha + "T12:00").toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" }); return n.charAt(0).toUpperCase() + n.slice(1); })();
+  const filas = fr.map(([t, hs]) => {
+    if (!hs.length) return `<div class="tdf"><b>${t}</b><span>Ya pasó</span></div>`;
+    const peor = hs.reduce((m, h) => (PESO[CAT(h)] > PESO[CAT(m)] ? h : m), hs[0]);
+    const temps = hs.map((h) => h.temp).filter((x) => x != null), ll = Math.max(...hs.map((h) => h.lluvia ?? 0)), mm = hs.reduce((a, h) => a + (h.mm || 0), 0);
+    const tr = tramos(hs), cambio = tr.length > 1 ? tr.slice(1, 3).map((x) => `${CATX[x.c][0]} ${CATX[x.c][1].toLowerCase()} desde las ${new Date(x.ini.hora).getHours()} h`).join(" · ") : `${CATX[tr[0].c][1]} todo el tramo`;
+    return `<div class="tdf"><b>${t}</b><i>${wmo(peor.codigo)[1]}</i><div><strong>${esc(wmo(peor.codigo)[2] || CATX[CAT(peor)][1])}</strong> · ${r0(Math.min(...temps))}°–${r0(Math.max(...temps))}°${ll >= 10 ? ` · 💧 ${r0(ll)} %` : ""}${mm >= 0.5 ? ` · ${mm.toFixed(1).replace(".", ",")} mm` : ""}<small>${cambio}</small></div></div>`;
+  }).join("");
+  let o = document.getElementById("diaOv"); if (o) o.remove();
+  o = document.createElement("div"); o.id = "diaOv";
+  o.style.cssText = "position:fixed;inset:0;z-index:60;background:rgba(5,12,20,.72);display:grid;place-items:center;padding:3vh 3vw";
+  o.innerHTML = `<div class="tdcaja"><div style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><b style="font-size:22px;flex:1">${esc(nombre)}</b><button data-dcerrar style="font-size:22px;border:0;background:#E5E9F0;border-radius:12px;width:44px;height:44px;cursor:pointer">✕</button></div>${filas}</div>`;
+  o.addEventListener("click", (e) => { if (e.target === o || e.target.closest("[data-dcerrar]")) o.remove(); });
+  document.body.appendChild(o); setTimeout(() => o.isConnected && o.remove(), 60000);
+}
 async function tiempo() {
   try {
     const t = await api(`/api/tiempo?u=${encodeURIComponent(P.ubic || "")}`);
@@ -368,13 +422,14 @@ async function tiempo() {
     $("#tiempo .tico").textContent = ico;
     $("#tTemp").textContent = `${r0(t.ahora?.temp)}°`;
     $("#tDesc").innerHTML = `${esc(txt)} · <em>${r0(hoy.max)}° / ${r0(hoy.min)}°</em>${hoy.lluvia != null ? ` · 💧 ${r0(hoy.lluvia)} %` : ""}${t.ahora?.viento != null ? ` · 💨 ${r0(t.ahora.viento)} km/h` : ""}`;
-    $("#tLluvia").innerHTML = cuandoLlueve(t.horas || []);
+    TDATA = t;
+    $("#tLluvia").innerHTML = resumenHoy(t.horas || []);
     const ya = Date.now() - 3600000;
     $("#tHoras").innerHTML = (t.horas || []).filter((h) => new Date(h.hora).getTime() >= ya).slice(0, 8).map((h, i) =>
       `<div class="hr${i === 0 ? " ahora" : ""}">${i === 0 ? "Ahora" : new Date(h.hora).getHours() + " h"}<i>${wmo(h.codigo)[1]}</i><b>${r0(h.temp)}°</b><span class="ll">${h.lluvia >= 10 ? "💧" + r0(h.lluvia) + "%" : ""}</span></div>`).join("");
     $("#tDias").innerHTML = (t.dias || []).slice(1, 6).map((d) => {
       const n = new Date(d.fecha + "T12:00").toLocaleDateString("es-ES", { weekday: "short" }).replace(".", "");
-      return `<div class="dia">${esc(n.charAt(0).toUpperCase() + n.slice(1))}<i>${wmo(d.codigo)[1]}</i><b>${r0(d.max)}°</b> ${r0(d.min)}°${d.lluvia ? `<span class="ll">💧${r0(d.lluvia)}%</span>` : ""}</div>`;
+      return `<div class="dia" data-dia="${esc(d.fecha)}">${esc(n.charAt(0).toUpperCase() + n.slice(1))}<i>${wmo(d.codigo)[1]}</i><b>${r0(d.max)}°</b> ${r0(d.min)}°${d.lluvia ? `<span class="ll">💧${r0(d.lluvia)}%</span>` : ""}</div>`;
     }).join("");
   } catch (e) { if (e.message !== "PIN") $("#tDesc").textContent = "Sin datos del tiempo ahora"; }
   try {
@@ -1136,6 +1191,8 @@ document.addEventListener("pointerdown", () => {
 
 /* ---------- botones ---------- */
 document.addEventListener("click", async (ev) => {
+  const dd = ev.target.closest("[data-dia]"); if (dd) { abrirDia(dd.dataset.dia); return; }
+  if (ev.target.closest(".tiempo .hoy") && TDATA?.dias?.[0]) { abrirDia(TDATA.dias[0].fecha); return; }
   const ll = ev.target.closest("[data-llenado]");
   if (ll) { if (!confirm("¿Apuntar un llenado de 10 kg de pellets?")) return; ll.classList.add("wait"); try { await api("/api/consumos/saco", { method: "POST", body: { kg: 10 } }); toast("Apuntado: llenado de 10 kg 🪵"); leerCargas(); } catch (e) { toast("No se pudo: " + e.message, 4000); } finally { ll.classList.remove("wait"); } return; }
   const es = ev.target.closest("[data-escena]");
