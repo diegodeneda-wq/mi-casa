@@ -102,10 +102,12 @@ body{background:radial-gradient(90% 70% at 100% 0%,rgba(47,224,183,.10) 0%,rgba(
 .tiempo .hoy{display:flex;align-items:center;gap:clamp(10px,1.4vw,18px)}
 .ap small.cont{display:block;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--muted);font-size:12px;margin-top:1px}
 .acc .bat{color:var(--muted);font-weight:600;margin-left:4px}.acc .bat.baja{color:#F87171}
+.tiempo .tex{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 14px;font-size:clamp(12px,1.1vw,14px);color:var(--muted);padding:2px 0 4px;width:100%}.tiempo .tex span{white-space:nowrap}
+.tdx{background:#E8F1FA;border-radius:14px;padding:10px 14px;margin:0 0 6px;font-size:17px;line-height:1.5}.tdx small{color:#5B6B7A;font-size:13px}
 .tdcaja{background:#F7F9FC;color:#0F1C24;border-radius:22px;padding:18px 20px;width:min(760px,94vw);max-height:94vh;overflow:auto;box-shadow:0 20px 60px rgba(0,0,0,.5)}
 .tdf{display:grid;grid-template-columns:120px 54px 1fr;align-items:center;gap:10px;padding:12px 6px;border-top:1px solid #E2E8F0;font-size:17px}
-.tdf b{font-size:18px}.tdf i{font-style:normal;font-size:38px;text-align:center}.tdf small{display:block;color:#5B6B7A;font-size:15px;margin-top:3px}
-.dia,.tiempo .hoy{cursor:pointer}
+.tdf b{font-size:18px}.tdf>span{grid-column:2/4;color:#5B6B7A}.tdf i{font-style:normal;font-size:38px;text-align:center}.tdf small{display:block;color:#5B6B7A;font-size:15px;margin-top:3px}
+.dia,.tiempo .hoy,#tCar{cursor:pointer}
 .tll{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:clamp(12px,1.1vw,14px);color:var(--muted);margin-top:2px}.tll .llh{color:#60A5FA;font-weight:700}
 .tiempo .tico{font-size:clamp(36px,4.2vw,56px);line-height:1}
 .tiempo .hoy b{font-family:var(--display);font-weight:800;font-size:clamp(30px,3.6vw,46px);line-height:1;letter-spacing:-.02em}
@@ -271,7 +273,7 @@ body.apretado #accs .btn{min-height:44px!important;font-size:clamp(14px,1.4vw,20
     <div id="recsG"></div>
   </div>
     <div class="fila"><div class="tiempo ener" id="ener"></div>
-    <div class="tiempo" id="tiempo"><div class="arriba"><div class="hoy"><span class="tico">⛅</span><div><b id="tTemp">--°</b><small id="tDesc">Cargando el tiempo…</small><small id="tLluvia" class="tll"></small></div></div><div class="dias" id="tDias"></div></div><div class="horas" id="tHoras"></div><div class="otro" id="tCar"></div></div></div>
+    <div class="tiempo" id="tiempo"><div class="arriba"><div class="hoy"><span class="tico">⛅</span><div><b id="tTemp">--°</b><small id="tDesc">Cargando el tiempo…</small><small id="tLluvia" class="tll"></small></div></div><div class="tex" id="tExtra"></div><div class="dias" id="tDias"></div></div><div class="horas" id="tHoras"></div><div class="otro" id="tCar"></div></div></div>
   </div>
   <div class="lado">
     <div class="reloj">
@@ -404,11 +406,22 @@ function resumenHoy(horas) {
   for (const x of t.slice(1, 3)) partes.push(`${CATX[x.c][0]} ${CATX[x.c][1].toLowerCase()} desde <span class="llh">${hTxt(x.ini, ini)}</span>`);
   return partes.join(" · ");
 }
+// viento: dirección y cómo es
+const DIRV = (g) => g == null ? "" : ["N", "NE", "E", "SE", "S", "SO", "O", "NO"][Math.round(((g % 360) + 360) % 360 / 45) % 8];
+const VIENTOX = (kmh) => kmh == null ? "" : kmh < 12 ? "flojo" : kmh < 30 ? "moderado" : kmh < 50 ? "fuerte" : "muy fuerte";
+const hm = (iso) => iso ? iso.slice(11, 16).replace(/^0/, "") : "–";
+function lineaExtra(t) {
+  const d = t.dias?.[0] || {}, m = (t.mareas?.mareas || []).filter((x) => x.hora.slice(0, 10) === d.fecha);
+  const al = m.filter((x) => x.tipo === "alta").map((x) => hm(x.hora)).join(" y "), ba = m.filter((x) => x.tipo === "baja").map((x) => hm(x.hora)).join(" y ");
+  return { viento: d.viento != null ? `💨 Viento ${VIENTOX(Math.max(d.viento, (d.rachas || 0) * 0.7))} del ${DIRV(d.dirViento)} · hasta ${r0(d.viento)} km/h, rachas ${r0(d.rachas)}` : "",
+    sol: d.sale ? `🌅 ${hm(d.sale)} · 🌇 ${hm(d.pone)}` : "", marea: m.length ? `🌊 Pleamar ${al || "–"} · Bajamar ${ba || "–"}` : "" };
+}
+let TCAR = null;
 // detalle de un día: mañana, tarde y noche
 let TDATA = null;
-function abrirDia(fecha) {
-  if (!TDATA) return;
-  const tramo = (a, b, sig) => TDATA.horas.filter((h) => { const d = new Date(h.hora), f = h.hora.slice(0, 10), hr = d.getHours(); return sig ? (f === fecha && hr >= a) || (f === sig && hr < b) : f === fecha && hr >= a && hr < b; });
+function abrirDia(fecha, D = TDATA, lugar = "") {
+  if (!D) return;
+  const tramo = (a, b, sig) => D.horas.filter((h) => { const d = new Date(h.hora), f = h.hora.slice(0, 10), hr = d.getHours(); return sig ? (f === fecha && hr >= a) || (f === sig && hr < b) : f === fecha && hr >= a && hr < b; });
   const sig = (() => { const d = new Date(fecha + "T12:00"); d.setDate(d.getDate() + 1); return d.toISOString().slice(0, 10); })();
   const fr = [["🌅 Mañana", tramo(7, 13)], ["🌇 Tarde", tramo(13, 20)], ["🌙 Noche", tramo(20, 7, sig)]];
   const nombre = (() => { const n = new Date(fecha + "T12:00").toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long" }); return n.charAt(0).toUpperCase() + n.slice(1); })();
@@ -417,12 +430,15 @@ function abrirDia(fecha) {
     const peor = hs.reduce((m, h) => (PESO[CAT(h)] > PESO[CAT(m)] ? h : m), hs[0]);
     const temps = hs.map((h) => h.temp).filter((x) => x != null), ll = Math.max(...hs.map((h) => h.lluvia ?? 0)), mm = hs.reduce((a, h) => a + (h.mm || 0), 0);
     const tr = tramos(hs), cambio = tr.length > 1 ? tr.slice(1, 3).map((x) => `${CATX[x.c][0]} ${CATX[x.c][1].toLowerCase()} desde las ${new Date(x.ini.hora).getHours()} h`).join(" · ") : `${CATX[tr[0].c][1]} todo el tramo`;
-    return `<div class="tdf"><b>${t}</b><i>${wmo(peor.codigo)[1]}</i><div><strong>${esc(wmo(peor.codigo)[2] || CATX[CAT(peor)][1])}</strong> · ${r0(Math.min(...temps))}°–${r0(Math.max(...temps))}°${ll >= 10 ? ` · 💧 ${r0(ll)} %` : ""}${mm >= 0.5 ? ` · ${mm.toFixed(1).replace(".", ",")} mm` : ""}<small>${cambio}</small></div></div>`;
+    const vmax = Math.max(...hs.map((h) => h.viento ?? 0)), rmax = Math.max(...hs.map((h) => h.rachas ?? 0));
+    return `<div class="tdf"><b>${t}</b><i>${wmo(peor.codigo)[1]}</i><div><strong>${esc(wmo(peor.codigo)[2] || CATX[CAT(peor)][1])}</strong> · ${r0(Math.min(...temps))}°–${r0(Math.max(...temps))}°${ll >= 10 ? ` · 💧 ${r0(ll)} %` : ""}${mm >= 0.5 ? ` · ${mm.toFixed(1).replace(".", ",")} mm` : ""}${vmax ? ` · 💨 ${r0(vmax)} km/h${rmax > vmax + 10 ? ` (rachas ${r0(rmax)})` : ""}` : ""}<small>${cambio}</small></div></div>`;
   }).join("");
   let o = document.getElementById("diaOv"); if (o) o.remove();
   o = document.createElement("div"); o.id = "diaOv";
   o.style.cssText = "position:fixed;inset:0;z-index:60;background:rgba(5,12,20,.72);display:grid;place-items:center;padding:3vh 3vw";
-  o.innerHTML = `<div class="tdcaja"><div style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><b style="font-size:22px;flex:1">${esc(nombre)}</b><button data-dcerrar style="font-size:22px;border:0;background:#E5E9F0;border-radius:12px;width:44px;height:44px;cursor:pointer">✕</button></div>${filas}</div>`;
+  const hoyD = D.dias?.[0]?.fecha === fecha, ex = hoyD ? lineaExtra(D) : null;
+  const cab2 = ex ? `<div class="tdx">${[ex.viento, ex.sol, ex.marea].filter(Boolean).map((x) => `<div>${esc(x)}</div>`).join("")}${ex.marea ? '<small>Mareas aproximadas (±30 min), del modelo del mar.</small>' : ""}</div>` : (() => { const dd = D.dias?.find((x) => x.fecha === fecha); return dd?.sale ? `<div class="tdx"><div>${esc(`🌅 ${hm(dd.sale)} · 🌇 ${hm(dd.pone)}${dd.viento != null ? ` · 💨 hasta ${r0(dd.viento)} km/h del ${DIRV(dd.dirViento)}` : ""}`)}</div></div>` : ""; })();
+  o.innerHTML = `<div class="tdcaja"><div style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><b style="font-size:22px;flex:1">${esc((lugar ? lugar + " · " : "") + nombre)}</b><button data-dcerrar style="font-size:22px;border:0;background:#E5E9F0;border-radius:12px;width:44px;height:44px;cursor:pointer">✕</button></div>${cab2}${filas}</div>`;
   o.addEventListener("click", (e) => { if (e.target === o || e.target.closest("[data-dcerrar]")) o.remove(); });
   document.body.appendChild(o); setTimeout(() => o.isConnected && o.remove(), 60000);
 }
@@ -432,9 +448,10 @@ async function tiempo() {
     const hoy = t.dias?.[0] || {}, [, ico, txt] = wmo(t.ahora?.codigo ?? hoy.codigo);
     $("#tiempo .tico").textContent = ico;
     $("#tTemp").textContent = `${r0(t.ahora?.temp)}°`;
-    $("#tDesc").innerHTML = `${esc(txt)} · <em>${r0(hoy.max)}° / ${r0(hoy.min)}°</em>${hoy.lluvia != null ? ` · 💧 ${r0(hoy.lluvia)} %` : ""}${t.ahora?.viento != null ? ` · 💨 ${r0(t.ahora.viento)} km/h` : ""}`;
+    $("#tDesc").innerHTML = `${esc(txt)} · <em>${r0(hoy.max)}° / ${r0(hoy.min)}°</em>${hoy.lluvia != null ? ` · 💧 ${r0(hoy.lluvia)} %` : ""}${t.ahora?.viento != null ? ` · 💨 ${r0(t.ahora.viento)} km/h ${DIRV(t.ahora.dirViento)}` : ""}`;
     TDATA = t;
     $("#tLluvia").innerHTML = resumenHoy(t.horas || []);
+    { const ex = lineaExtra(t); $("#tExtra").innerHTML = [ex.sol, ex.marea].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join(""); }
     const ya = Date.now() - 3600000;
     $("#tHoras").innerHTML = (t.horas || []).filter((h) => new Date(h.hora).getTime() >= ya).slice(0, 8).map((h, i) =>
       `<div class="hr${i === 0 ? " ahora" : ""}">${i === 0 ? "Ahora" : new Date(h.hora).getHours() + " h"}<i>${wmo(h.codigo)[1]}</i><b>${r0(h.temp)}°</b><span class="ll">${h.lluvia >= 10 ? "💧" + r0(h.lluvia) + "%" : ""}</span></div>`).join("");
@@ -445,7 +462,8 @@ async function tiempo() {
   } catch (e) { if (e.message !== "PIN") $("#tDesc").textContent = "Sin datos del tiempo ahora"; }
   try {
     const c = await api("/api/tiempo?sitio=carino"), h = c.dias?.[0] || {}, [, ico, txt] = wmo(c.ahora?.codigo ?? h.codigo);
-    $("#tCar").innerHTML = `<span>Cariño</span><i>${ico}</i><b>${r0(c.ahora?.temp)}°</b><span>${esc(txt)} · ${r0(h.max)}° / ${r0(h.min)}°${h.lluvia ? ` · 💧 ${r0(h.lluvia)} %` : ""}</span>`;
+    TCAR = c; const exc = lineaExtra(c), pa = (c.mareas?.mareas || []).find((x) => x.tipo === "alta" && Date.parse(x.hora + ":00Z") > Date.parse(new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString()));
+    $("#tCar").innerHTML = `<span>Cariño</span><i>${ico}</i><b>${r0(c.ahora?.temp)}°</b><span>${esc(txt)} · ${r0(h.max)}° / ${r0(h.min)}°${h.lluvia ? ` · 💧 ${r0(h.lluvia)} %` : ""}${c.ahora?.viento != null ? ` · 💨 ${r0(c.ahora.viento)} ${DIRV(c.ahora.dirViento)}` : ""}${pa ? ` · 🌊 pleamar ${hm(pa.hora)}` : ""}</span>`;
   } catch { $("#tCar").textContent = ""; }
 }
 
@@ -1243,6 +1261,7 @@ document.addEventListener("pointerdown", () => {
 document.addEventListener("click", async (ev) => {
   const dd = ev.target.closest("[data-dia]"); if (dd) { abrirDia(dd.dataset.dia); return; }
   if (ev.target.closest(".tiempo .hoy") && TDATA?.dias?.[0]) { abrirDia(TDATA.dias[0].fecha); return; }
+  if (ev.target.closest("#tCar") && TCAR?.dias?.[0]) { abrirDia(TCAR.dias[0].fecha, TCAR, "Cariño"); return; }
   const ll = ev.target.closest("[data-llenado]");
   if (ll) { if (!confirm("¿Apuntar un llenado de 10 kg de pellets?")) return; ll.classList.add("wait"); try { await api("/api/consumos/saco", { method: "POST", body: { kg: 10 } }); toast("Apuntado: llenado de 10 kg 🪵"); leerCargas(); } catch (e) { toast("No se pudo: " + e.message, 4000); } finally { ll.classList.remove("wait"); } return; }
   const es = ev.target.closest("[data-escena]");

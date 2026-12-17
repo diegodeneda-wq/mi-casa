@@ -596,23 +596,45 @@ async function obtenerTiempo(lat, lon) {
   const k = `${lat},${lon}`, c = tiempoCache[k];
   if (c && Date.now() - c.t < 20 * 60000) return c.d;
   try {
-    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code,precipitation_probability,precipitation&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=Europe%2FMadrid&forecast_days=6`;
+    const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=temperature_2m,weather_code,wind_speed_10m,wind_direction_10m&hourly=temperature_2m,weather_code,precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant&timezone=Europe%2FMadrid&forecast_days=6`;
     const r = await fetchT(url, {}, 10000);
     if (!r.ok) throw new Error(`HTTP ${r.status}`);
     const j = await r.json();
     const d = {
-      ahora: { temp: j.current?.temperature_2m, codigo: j.current?.weather_code, viento: j.current?.wind_speed_10m },
-      dias: (j.daily?.time || []).map((f, i) => ({ fecha: f, codigo: j.daily.weather_code?.[i], max: j.daily.temperature_2m_max?.[i], min: j.daily.temperature_2m_min?.[i], lluvia: j.daily.precipitation_probability_max?.[i] })),
-      horas: (j.hourly?.time || []).map((h, i) => ({ hora: h, temp: j.hourly.temperature_2m?.[i], codigo: j.hourly.weather_code?.[i], lluvia: j.hourly.precipitation_probability?.[i], mm: j.hourly.precipitation?.[i] })),
+      ahora: { temp: j.current?.temperature_2m, codigo: j.current?.weather_code, viento: j.current?.wind_speed_10m, dirViento: j.current?.wind_direction_10m },
+      dias: (j.daily?.time || []).map((f, i) => ({ fecha: f, codigo: j.daily.weather_code?.[i], max: j.daily.temperature_2m_max?.[i], min: j.daily.temperature_2m_min?.[i], lluvia: j.daily.precipitation_probability_max?.[i], sale: j.daily.sunrise?.[i], pone: j.daily.sunset?.[i], viento: j.daily.wind_speed_10m_max?.[i], rachas: j.daily.wind_gusts_10m_max?.[i], dirViento: j.daily.wind_direction_10m_dominant?.[i] })),
+      horas: (j.hourly?.time || []).map((h, i) => ({ hora: h, temp: j.hourly.temperature_2m?.[i], codigo: j.hourly.weather_code?.[i], lluvia: j.hourly.precipitation_probability?.[i], mm: j.hourly.precipitation?.[i], viento: j.hourly.wind_speed_10m?.[i], rachas: j.hourly.wind_gusts_10m?.[i] })),
     };
     tiempoCache[k] = { t: Date.now(), d };
     return d;
   } catch (e) { if (c) return c.d; throw e; }
 }
+// MAREAS de hoy (aprox.): nivel del mar por horas del modelo marino de Open-Meteo; pleamar/bajamar = máximos/mínimos (afinados entre horas)
+// casa: playa del Vilar (Ferrol) · Cariño: playa de Fornos — el modelo coge el punto de mar más cercano
+const MAREA_PUNTO = { casa: [43.458, -8.292], carino: [43.745, -7.862] };
+const mareaCache = {};
+async function mareas(sitio) {
+  const p = MAREA_PUNTO[sitio]; if (!p) return null;
+  const c = mareaCache[sitio]; if (c && Date.now() - c.t < 3 * 3600000) return c.d;
+  const r = await fetchT(`https://marine-api.open-meteo.com/v1/marine?latitude=${p[0]}&longitude=${p[1]}&hourly=sea_level_height_msl&timezone=Europe%2FMadrid&forecast_days=2`, {}, 10000);
+  if (!r.ok) throw new Error(`HTTP ${r.status}`);
+  const j = await r.json(), t = j.hourly?.time || [], v = j.hourly?.sea_level_height_msl || [], out = [];
+  for (let i = 1; i < v.length - 1; i++) {
+    if (v[i] == null || v[i - 1] == null || v[i + 1] == null) continue;
+    const alta = v[i] >= v[i - 1] && v[i] > v[i + 1], baja = v[i] <= v[i - 1] && v[i] < v[i + 1];
+    if (!alta && !baja) continue;
+    const den = v[i - 1] - 2 * v[i] + v[i + 1], dx = den ? (v[i - 1] - v[i + 1]) / (2 * den) : 0; // parábola por los 3 puntos
+    const ts = Date.parse(t[i] + ":00Z") + Math.max(-0.5, Math.min(0.5, dx)) * 3600000; // la hora viene en hora de Madrid
+    out.push({ tipo: alta ? "alta" : "baja", hora: new Date(ts).toISOString().slice(0, 16), alt: +(v[i] - den * dx * dx / 4).toFixed(2) });
+  }
+  const d = { hoy: t[0]?.slice(0, 10), mareas: out };
+  mareaCache[sitio] = { t: Date.now(), d }; return d;
+}
 app.get("/api/tiempo", async (req, res) => {
   const u = ubicaciones.find((x) => x.id === req.query.u) || ubicaciones[0];
   const [lat, lon] = SITIOS[req.query.sitio] || (u?.lat != null ? [u.lat, u.lon] : SITIOS[u?.id] || SITIOS.casa);
-  try { res.json(await obtenerTiempo(lat, lon)); }
+  const sitio = req.query.sitio || (u?.id === "carino" ? "carino" : "casa");
+  try { const d = await obtenerTiempo(lat, lon); let m = null; try { m = await mareas(sitio); } catch (e) { log("Mareas:", e.message); } res.json({ ...d, mareas: m }); }
   catch (e) { log("Tiempo:", e.message); res.status(502).json({ error: "No hay datos del tiempo ahora" }); }
 });
 
