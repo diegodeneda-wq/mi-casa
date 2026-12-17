@@ -187,7 +187,8 @@ body[data-tema="neon"] .acc,body[data-tema="neon"] .tiempo,body[data-tema="neon"
 #recBtn::after{content:"";position:absolute;inset:-4px;border-radius:16px;border:2px solid var(--accent,#2FE0B7);animation:latido 2.2s ease-out infinite;pointer-events:none}
 @keyframes latido{0%{opacity:.8;transform:scale(1)}80%,100%{opacity:0;transform:scale(1.25)}}
 #recs{display:flex;flex-direction:column;gap:6px;margin:0 0 8px;flex:0 1 auto;min-height:0;overflow:hidden}
-#recs .rp.cp{min-height:30px!important;padding:2px 10px!important;font-size:14px}#recs .rp.cp i{width:22px;height:22px}#recs .rp.cp small{font-size:12px}
+#recs .rp.cp{min-height:0!important;padding:calc(3px*var(--rz,1)) 10px!important;font-size:calc(14px*var(--rz,1));gap:calc(8px*var(--rz,1))}#recs .rp.cp i{width:calc(22px*var(--rz,1));height:calc(22px*var(--rz,1))}#recs .rp.cp small{font-size:calc(12px*var(--rz,1))}#recs:has(.cp){gap:calc(4px*var(--rz,1))!important}
+body.apretado #accs .btn{min-height:44px!important;font-size:clamp(14px,1.4vw,20px)}body.apretado #accs .acc{padding-top:4px;padding-bottom:4px}
 #recs .rmas{font-size:13px;font-weight:700;color:var(--muted);padding:2px 10px;cursor:pointer}
 #accs,#apar,#tira{flex-shrink:0}
 #recs .rp{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:7px 10px;font-size:15px}
@@ -917,13 +918,15 @@ function htmlRecs(n, compacto) {
 }
 function ajustaRecs() {
   const el = $("#recs"); if (!el) return;
-  el.style.flex = ""; el.style.height = "";
-  let n = Math.min(RECS.length, 8); el.innerHTML = htmlRecs(n);
+  el.style.flex = ""; el.style.height = ""; el.style.removeProperty("--rz"); document.body.classList.remove("apretado");
+  let n = RECS.length; el.innerHTML = htmlRecs(n);
   if (el.scrollHeight <= el.clientHeight + 1) return; // caben todos
-  const alto = el.clientHeight; el.style.flex = "none"; el.style.height = alto + "px"; // el hueco que queda, fijo mientras se recorta
-  // si no caben, versión compacta (sin títulos de día, filas más bajas) y fuera los últimos
-  el.innerHTML = htmlRecs(n, true);
-  while (n > 0 && el.scrollHeight > alto + 1) { n--; el.innerHTML = htmlRecs(n, true); }
+  // no caben: botones de puerta/portal/alarma un poco más bajos (siguen enteros) y avisos compactos con letra más pequeña
+  document.body.classList.add("apretado"); el.innerHTML = htmlRecs(n, true);
+  const alto = el.clientHeight; el.style.flex = "none"; el.style.height = alto + "px";
+  let z = 1; el.style.setProperty("--rz", z);
+  while (z > 0.72 && el.scrollHeight > alto + 1) { z -= 0.04; el.style.setProperty("--rz", z.toFixed(2)); }
+  while (n > 0 && el.scrollHeight > alto + 1) { n--; el.innerHTML = htmlRecs(n, true); } // solo si son muchísimos
 }
 window.addEventListener("resize", () => ajustaRecs());
 async function leerRecordatorios() {
