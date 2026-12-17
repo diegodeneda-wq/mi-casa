@@ -831,7 +831,7 @@ async function recEntender(frase) {
   if (!r.ok) { const e = $("#recEstado"); if (e) e.textContent = r.error; else toast(r.error, 5000); return; }
   recProp = r.propuesta;
   recPaso(`<h2>¿Lo guardo?</h2><div style="width:90px;height:90px;margin:0 auto 8px">${avatarDe(recQuien)}</div>
-    <div class="res">${esc(recProp.texto)}</div><div class="cuando">${esc(recProp.resumen)}</div>
+    <div class="res">${esc(recProp.texto)}</div><div class="cuando">${esc(recProp.resumen)}</div>${recProp.lejos ? `<p style="color:#555;margin:8px 0 0;font-size:15px">Saldrá aquí desde el ${esc(recProp.lejos)}</p>` : ""}
     <div class="bt"><button class="no" data-rotra>No, repetir</button><button class="ok" data-rguardar>Sí, guardar</button></div>`);
   decir({ texto: `${recProp.texto}. ${recProp.resumen}. ¿Lo guardo?`, de: "alarma" });
 }

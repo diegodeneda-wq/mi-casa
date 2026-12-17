@@ -31,12 +31,23 @@ const NOMBRE_MES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "juli
 /* ---------- entender la frase ---------- */
 export function entender(frase, ahora = Date.now()) {
   const original = String(frase || "").trim();
-  let t = " " + quitaTildes(original.toLowerCase()).replace(/[¿?¡!.,;]/g, " ").replace(/\s+/g, " ") + " ";
+  let t = " " + quitaTildes(original.toLowerCase()).replace(/[¿?¡!,;]/g, " ").replace(/\.(?!\d)|(?<!\d)\./g, " ").replace(/\s+/g, " ") + " ";
   // números escritos con letra → cifras
   t = t.replace(/\b(una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|once|doce|trece|catorce|quince|veinte|treinta)\b/g, (w) => String(NUM[w]));
+  t = t.replace(/\b([23]0) y ([1-9])\b/g, (_, a, b) => String(+a + +b)); // "treinta y seis" → 36
   const hoy = partes(ahora);
   const quita = (re) => { t = t.replace(re, " "); };
   let fecha = null, hora = null, repite = null;
+  const mal = (error) => ({ entendido: false, error });
+  // día suelto con mes (y año si lo dice): comprueba que existe y que no ha pasado
+  const ponFecha = (d, mes, anio) => {
+    let y = anio == null ? hoy.y : anio < 100 ? 2000 + anio : anio;
+    if (anio == null && (mes < hoy.m || (mes === hoy.m && d < hoy.d))) y++;
+    const f = new Date(Date.UTC(y, mes - 1, d));
+    if (mes < 1 || mes > 12 || f.getUTCMonth() !== mes - 1 || f.getUTCDate() !== d) return "Esa fecha no existe. Escríbela así: «8 de enero» o «8/1/2027»";
+    if (Date.UTC(y, mes - 1, d) < Date.UTC(hoy.y, hoy.m - 1, hoy.d)) return "Esa fecha ya ha pasado. Revisa el día, el mes y el año";
+    fecha = [y, mes, d]; return null;
+  };
 
   // REPETIDOS
   let m;
@@ -47,8 +58,15 @@ export function entender(frase, ahora = Date.now()) {
   else if ((m = t.match(/\bcada (\d{1,2}) semanas\b/))) { repite = { tipo: "cadaN", n: 7 * +m[1] }; quita(m[0]); }
   else if ((m = t.match(/\bcada semana\b/))) { repite = { tipo: "semanal", dia: null }; quita(m[0]); }
 
+  // FECHA CON NÚMEROS: "8/1/2027", "08-01-27", "8.1.2027", "el 8/1" (antes que la hora, para no confundirlas)
+  const DSEMANA = "(?:(?:lunes|martes|miercoles|jueves|viernes|sabado|domingo) )?";
+  if (!repite && ((m = t.match(new RegExp(`(?<![\\d/.-])(?:(?:para )?el )?${DSEMANA}(?:dia )?(\\d{1,2})([/.-])(\\d{1,2})\\2(\\d{4}|\\d{2})(?![\\d/])`))) || (m = t.match(new RegExp(`(?<![\\d/.-])(?:(?:para )?el )?${DSEMANA}(?:dia )?(\\d{1,2})(/)(\\d{1,2})(?![\\d/])`))))) {
+    const e = ponFecha(+m[1], +m[3], m[4] == null ? null : +m[4]); if (e) return mal(e);
+    quita(m[0]);
+  }
+
   // HORA
-  if ((m = t.match(/\ba (?:las|la) (\d{1,2})(?:[:.h](\d{2}))?(?: ?h(?:oras)?)?(?: (y media|y cuarto|menos cuarto))?(?: (de la manana|por la manana|de la tarde|por la tarde|de la noche|por la noche|del mediodia|de la madrugada))?\b/))) {
+  if ((m = t.match(/\ba (?:las|la) (\d{1,2})(?:(?:[:.h]| y )(\d{2}))?(?: ?h(?:oras)?)?(?: (y media|y cuarto|menos cuarto))?(?: (de la manana|por la manana|de la tarde|por la tarde|de la noche|por la noche|del mediodia|de la madrugada))?\b/))) {
     let h = +m[1], mi = m[2] ? +m[2] : 0;
     if (m[3] === "y media") mi = 30; else if (m[3] === "y cuarto") mi = 15; else if (m[3] === "menos cuarto") { h -= 1; mi = 45; }
     const p = m[4] || "";
@@ -64,15 +82,14 @@ export function entender(frase, ahora = Date.now()) {
   else if ((m = t.match(/\b(por la noche|esta noche)\b/))) { hora = { h: 21, mi: 0, aprox: "por la noche" }; quita(m[0]); }
 
   // FECHA (si no es repetido)
-  if (!repite) {
+  if (!repite && !fecha) {
     if ((m = t.match(/\bpasado manana\b/))) { fecha = sumaDias(hoy.y, hoy.m, hoy.d, 2); quita(m[0]); }
     else if ((m = t.match(/\bmanana\b/))) { fecha = sumaDias(hoy.y, hoy.m, hoy.d, 1); quita(m[0]); }
     else if ((m = t.match(/\bhoy\b/))) { fecha = [hoy.y, hoy.m, hoy.d]; quita(m[0]); }
     else if ((m = t.match(/\bdentro de (\d{1,3}) (dias?|semanas?)\b/))) { fecha = sumaDias(hoy.y, hoy.m, hoy.d, +m[1] * (/semana/.test(m[2]) ? 7 : 1)); quita(m[0]); }
-    else if ((m = t.match(/\b(?:el )?(?:dia )?(\d{1,2}) de (enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre)\b/))) {
-      const mes = MESES.indexOf(m[2]) + 1, dia = +m[1]; let y = hoy.y;
-      if (mes < hoy.m || (mes === hoy.m && dia < hoy.d)) y++;
-      fecha = [y, mes, dia]; quita(m[0]);
+    else if ((m = t.match(new RegExp(`\\b(?:el )?${DSEMANA}(?:dia )?(\\d{1,2}) (?:de )?(${MESES.join("|")}|setiembre)(?: (?:de |del )?(20\\d{2}))?\\b`)))) {
+      const e = ponFecha(+m[1], MESES.indexOf(m[2] === "setiembre" ? "septiembre" : m[2]) + 1, m[3] ? +m[3] : null); if (e) return mal(e);
+      quita(m[0]);
     } else if ((m = t.match(/\b(?:el )?(?:proximo |que viene )?(lunes|martes|miercoles|jueves|viernes|sabado|domingo)(?: que viene| proximo)?\b/))) {
       const obj = DIAS.indexOf(m[1]); let n = (obj - hoy.dow + 7) % 7; if (n === 0) n = 7;
       fecha = sumaDias(hoy.y, hoy.m, hoy.d, n); quita(m[0]);
@@ -85,7 +102,7 @@ export function entender(frase, ahora = Date.now()) {
 
   // lo que hay que hacer: lo que queda
   let que = t.replace(/^\s*(oye |vale )?(avisame|recuerdame|avisa|recuerda|apunta|apuntame|pon|ponme)( un aviso| un recordatorio)?( de| que| para| a)?\s+/, " ")
-    .replace(/^\s*(de|que|para)\s+/, " ").replace(/^\s*(tengo que|tengo|hay que)\s+/, " ").replace(/\s+(de|que|el|a las?|para)\s*$/, " ").replace(/\s+/g, " ").trim();
+    .replace(/^\s*(del|de|que|para)\s+/, " ").replace(/^\s*(tengo que|tengo|hay que)\s+/, " ").replace(/\s+(de|que|el|a las?|para)\s*$/, " ").replace(/\s+/g, " ").trim();
   // recuperar tildes y mayúsculas del texto original cuando se pueda
   const orig = original.replace(/\s+/g, " ");
   const idx = quitaTildes(orig.toLowerCase()).indexOf(que);
@@ -96,9 +113,11 @@ export function entender(frase, ahora = Date.now()) {
   let cuando = null, todoElDia = !hora || !!hora?.aprox;
   if (repite) cuando = siguiente({ repite, h: hora?.h ?? 9, mi: hora?.mi ?? 0, desde: ahora, base: [hoy.y, hoy.m, hoy.d] });
   else {
-    if (!fecha) { // sin fecha: hoy si la hora no ha pasado; si no, mañana
+    // sin día ni hora (o con algo que parece una fecha pero no se entiende): mejor preguntar que ponerlo mañana por su cuenta
+    if (!fecha && que && (!hora || new RegExp(`\\b(${MESES.join("|")})\\b|\\d[/-]\\d`).test(t))) return mal("No he entendido qué día. Escríbelo así: «mañana», «el lunes», «8 de enero» o «8/1/2027»");
+    if (!fecha) { // solo con hora: hoy si la hora no ha pasado; si no, mañana
       fecha = [hoy.y, hoy.m, hoy.d];
-      if (!hora || aMs(...fecha, hora.h, hora.mi) <= ahora) fecha = sumaDias(hoy.y, hoy.m, hoy.d, 1);
+      if (aMs(...fecha, hora.h, hora.mi) <= ahora) fecha = sumaDias(hoy.y, hoy.m, hoy.d, 1);
     }
     cuando = aMs(...fecha, hora?.h ?? 9, hora?.mi ?? 0);
   }
@@ -125,7 +144,7 @@ function siguiente({ repite, h, mi, desde, base }) {
 export function resumen(a) {
   const p = partes(a.cuando), hoy = partes(Date.now());
   const manana = sumaDias(hoy.y, hoy.m, hoy.d, 1);
-  const dia = p.y === hoy.y && p.m === hoy.m && p.d === hoy.d ? "Hoy" : p.y === manana[0] && p.m === manana[1] && p.d === manana[2] ? "Mañana" : `${NOMBRE_DIA[p.dow][0].toUpperCase() + NOMBRE_DIA[p.dow].slice(1)} ${p.d} de ${NOMBRE_MES[p.m - 1]}`;
+  const dia = p.y === hoy.y && p.m === hoy.m && p.d === hoy.d ? "Hoy" : p.y === manana[0] && p.m === manana[1] && p.d === manana[2] ? "Mañana" : `${NOMBRE_DIA[p.dow][0].toUpperCase() + NOMBRE_DIA[p.dow].slice(1)} ${p.d} de ${NOMBRE_MES[p.m - 1]}${p.y !== hoy.y ? " de " + p.y : ""}`;
   const hora = a.franja ? " " + a.franja : a.todoElDia ? "" : ` a las ${p.h}:${String(p.mi).padStart(2, "0")}`;
   const rep = !a.repite ? "" : a.repite.tipo === "diario" ? " · todos los días" : a.repite.tipo === "semanal" ? ` · todos los ${NOMBRE_DIA[a.repite.dia ?? p.dow]}${/s$/.test(NOMBRE_DIA[a.repite.dia ?? p.dow]) ? "" : "s"}` : a.repite.tipo === "mensual" ? ` · el día ${a.repite.dia} de cada mes` : ` · cada ${a.repite.n} días`;
   return `${dia}${hora}${rep}`;
@@ -144,6 +163,13 @@ export function dia(a) {
   if (p.y === hoy.y && p.m === hoy.m && p.d === hoy.d) return "Hoy";
   if (p.y === m[0] && p.m === m[1] && p.d === m[2]) return "Mañana";
   const n = NOMBRE_DIA[p.dow]; return `${n[0].toUpperCase() + n.slice(1)} ${p.d}${p.m !== hoy.m ? " de " + NOMBRE_MES[p.m - 1] : ""}`;
+}
+
+// en pantalla salen hoy y los dos días siguientes; si es para más adelante, desde qué día se verá
+export function desdeCuando(cuando, ahora = Date.now()) {
+  const h = partes(ahora), p = partes(cuando);
+  if (cuando < aMs(...sumaDias(h.y, h.m, h.d, 3), 0, 0)) return null;
+  const [, m, d] = sumaDias(p.y, p.m, p.d, -2); return `${d} de ${NOMBRE_MES[m - 1]}`;
 }
 
 export function arrancarAvisos({ app, load, save, log, evento }) {
@@ -168,8 +194,8 @@ export function arrancarAvisos({ app, load, save, log, evento }) {
 
   app.post("/api/recordatorios/entender", (req, res) => {
     const r = entender(req.body?.frase || "");
-    if (!r.entendido || !r.cuando) return res.json({ ok: false, error: "No he entendido qué tengo que recordarte. Prueba: «avísame de llevar un paquete mañana a las 8»" });
-    res.json({ ok: true, propuesta: { ...r, quien: String(req.body?.quien || "").slice(0, 30) || null } });
+    if (!r.entendido || !r.cuando) return res.json({ ok: false, error: r.error || "No he entendido qué tengo que recordarte. Prueba: «avísame de llevar un paquete mañana a las 8»" });
+    res.json({ ok: true, propuesta: { ...r, lejos: desdeCuando(r.cuando), quien: String(req.body?.quien || "").slice(0, 30) || null } });
   });
   app.post("/api/recordatorios", (req, res) => {
     const b = req.body || {};

@@ -633,7 +633,7 @@ function tarjetaRecs() {
 let recProp = null, recEsc = null;
 function hojaRec(msg) {
   abrir(`<h2>🔔 ¿De qué te aviso?</h2>
-    <p class="note">Ej.: «avísame de llevar un paquete mañana a las 8» · «todos los lunes sacar la basura»</p>
+    <p class="note">Ej.: «avísame de llevar un paquete mañana a las 8» · «dentista el 8/1/2027 a las 9:30» · «todos los lunes sacar la basura»</p>
     <div class="inl"><input id="recTxt" placeholder="Escribe o usa el micro del teclado" enterkeyhint="done" autocomplete="off">${hayMicro() ? `<button class="btn ghost mic" data-recmic style="flex:none;min-width:0">🎤</button>` : ""}</div>
     <p class="note" id="recMsg" style="color:var(--coral)">${esc(msg || "")}</p>
     <div class="btns"><button class="btn ghost" data-close>Cancelar</button><button class="btn" data-recent>Siguiente</button></div>`);
@@ -645,7 +645,7 @@ async function recEntender(frase) {
   if (!r.ok) { const m = $("#recMsg"); if (m) m.textContent = r.error; return; }
   recProp = r.propuesta;
   abrir(`<h2>¿Lo guardo?</h2><div style="display:flex;align-items:center;gap:12px;margin:8px 0 14px"><i style="width:56px;height:56px;flex:none;display:block">${avatarDe(S.persona)}</i><div><b style="font-size:20px">${esc(recProp.texto)}</b><div style="color:var(--accent,#2FE0B7);font-weight:700;margin-top:2px">${esc(recProp.resumen)}</div></div></div>
-    <p class="note">Saldrá en la lista de avisos de la tablet y del móvil hasta que pase.</p>
+    <p class="note">${recProp.lejos ? `Saldrá en la pantalla de inicio desde el ${esc(recProp.lejos)}. Hasta entonces lo tienes en el botón «Editar» de Avisos.` : "Saldrá en la lista de avisos de la tablet y del móvil hasta que pase."}</p>
     <div class="btns"><button class="btn ghost" data-recotra>No, repetir</button><button class="btn" data-recguardar>Sí, guardar</button></div>`);
 }
 function hojaRecTodos() {
