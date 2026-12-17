@@ -389,12 +389,17 @@ async function estufaEstado(d) {
   // las estufas dan alarmas pasajeras al arrancar: solo cuenta si dura 5 minutos seguidos
   const m = estufaMemo.get(d.id) || {}; estufaMemo.set(d.id, m);
   if (cruda !== m.cruda) { m.cruda = cruda; m.desde = Date.now(); }
-  const alarma = cruda && Date.now() - m.desde >= 5 * 60000 ? cruda : null;
-  if (alarma && m.avisada !== alarma) { m.avisada = alarma; evento({ tipo: "estufa", disp: d.id, ubic: d.ubicacion, texto: `⚠️ La estufa tiene la alarma ${alarma}`, voz: `Atención. La estufa tiene la alarma ${alarma.replace(/\s+/g, " ").split("").join(" ")}. Revísala, por favor.` }); }
+  // "AL b" sale en cada apagado normal (mientras limpia): no es una avería
+  const normal = cruda && /^AL\s*b$/i.test(cruda) && ["CLEANING FINAL", "OFF", "CLEANING FIRE-POT"].includes(fase);
+  const alarma = cruda && !normal && Date.now() - m.desde >= 5 * 60000 ? cruda : null;
+  const sinPellets = !!alarma && /^AL\s*6$/i.test(alarma); // AL 6 = se quedó sin pellets (visto el 17-12-2026)
+  if (alarma && m.avisada !== alarma) { m.avisada = alarma; evento(sinPellets
+    ? { tipo: "estufa", disp: d.id, ubic: d.ubicacion, texto: "🪵 La estufa se ha quedado sin pellets", voz: "La estufa se ha quedado sin pellets." }
+    : { tipo: "estufa", disp: d.id, ubic: d.ubicacion, texto: `⚠️ La estufa tiene la alarma ${alarma}`, voz: `Atención. La estufa tiene la alarma ${alarma.replace(/\s+/g, " ").split("").join(" ")}. Revísala, por favor.` }); }
   if (!cruda) m.avisada = null;
   if (fase === "WORK" && m.fase && m.fase !== "WORK" && ["START", "LOAD PELLET", "FLAME LIGHT"].includes(m.fase)) evento({ tipo: "estufa", disp: d.id, ubic: d.ubicacion, texto: "🔥 La estufa ya está encendida" });
   m.fase = fase;
-  return { online: true, on: cl.state === "heat", fase, texto: alarma ? `Alarma ${alarma}` : ESTUFA_TXT[fase] || (cl.state === "heat" ? "Encendida" : "Apagada"), temperatura: num(aire), humos: num(humo), nivel: num(niv), alarma };
+  return { online: true, on: cl.state === "heat", fase, texto: sinPellets ? "Sin pellets" : alarma ? `Alarma ${alarma}` : ESTUFA_TXT[fase] || (cl.state === "heat" ? "Encendida" : "Apagada"), temperatura: num(aire), humos: num(humo), nivel: num(niv), alarma };
 }
 async function estufaAccion(d, a, v) {
   const b = d.haBase;

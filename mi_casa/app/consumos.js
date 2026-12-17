@@ -25,31 +25,45 @@ export function arrancarConsumos({ app, ha, haToken, load, save, log, dispositiv
   if (!C.odoProv) { C.odoProv = {}; for (const b of Object.keys(C.odoMes || {})) for (const m of Object.keys(C.odoMes[b])) C.odoProv[`${b}|${m}`] = 1; }
   const estufa = () => dispositivos().find((d) => d.marca === "ha" && d.tipo === "estufa");
 
-  /* ---------- contar el tiempo que la estufa está encendida (cada minuto) ---------- */
-  setInterval(() => {
-    const d = estufa(); if (!d) return;
-    const s = estados.get(d.id);
-    if (s?.online && ENCENDIDA.has(s.fase)) {
-      C.minAcum += 1;
-      const dia = hoyTxt(); C.dias[dia] = (C.dias[dia] || 0) + 1;
-      if (s.nivel) C.porNivel[s.nivel] = (C.porNivel[s.nivel] || 0) + 1;
-      if (C.minAcum % 5 === 0) guardar();
-    }
-  }, 60000);
-
-  // minutos encendida desde una hora del pasado, sacados del historial de Home Assistant
-  async function minutosDesde(ts) {
+  /* ---------- tiempo que la estufa está encendida: sacado del historial de Home Assistant ----------
+     (antes se sumaba minuto a minuto lo que veía Mi Casa y se perdían ratos; el historial no se pierde) */
+  async function minutosEntre(desde, hasta = Date.now()) {
     const d = estufa(); if (!d || !haToken) return 0;
-    const ini = new Date(ts).toISOString();
-    const h = await ha(`/history/period/${encodeURIComponent(ini)}?end_time=${encodeURIComponent(new Date().toISOString())}&filter_entity_id=sensor.${d.haBase}_status&minimal_response&no_attributes`);
+    const h = await ha(`/history/period/${encodeURIComponent(new Date(desde).toISOString())}?end_time=${encodeURIComponent(new Date(hasta).toISOString())}&filter_entity_id=sensor.${d.haBase}_status&minimal_response&no_attributes`);
     const lista = h?.[0] || [];
     let min = 0;
     for (let i = 0; i < lista.length; i++) {
-      const a = Math.max(Date.parse(lista[i].last_changed), ts), b = i + 1 < lista.length ? Date.parse(lista[i + 1].last_changed) : Date.now();
+      const a = Math.max(Date.parse(lista[i].last_changed), desde), b = Math.min(i + 1 < lista.length ? Date.parse(lista[i + 1].last_changed) : hasta, hasta);
       if (ENCENDIDA.has(lista[i].state) && b > a) min += (b - a) / 60000;
     }
-    return Math.round(min);
+    return min;
   }
+  const minutosDesde = async (ts) => Math.round(await minutosEntre(ts));
+  // una vez: rehacer las horas entre cargas recientes con el historial (lo que el contador viejo se saltó)
+  setTimeout(async () => {
+    if (C.horasHA) return;
+    try {
+      const s = [...C.sacos].sort((a, b) => a.ts - b.ts), lim = Date.now() - 9 * 86400000;
+      for (let i = 1; i < s.length; i++) if (s[i - 1].ts > lim) s[i].min = Math.round(s[i - 1].min + await minutosEntre(s[i - 1].ts, s[i].ts));
+      const ult = s.at(-1);
+      if (ult && ult.ts > lim) C.minAcum = Math.round(ult.min + await minutosEntre(ult.ts));
+      C.sync = Date.now(); C.horasHA = 1; guardar(); log("Consumos: horas de la estufa rehechas con el historial");
+    } catch (e) { log("Consumos historial:", e.message); }
+  }, 15000);
+  // cada 5 minutos: sumar lo encendido desde la última vez, según el historial
+  setInterval(async () => {
+    const d = estufa(); if (!d) return;
+    if (!C.sync) { C.sync = Date.now(); return; }
+    const ahora = Date.now();
+    try {
+      const m = await minutosEntre(C.sync, ahora); C.sync = ahora; C.resto = (C.resto || 0) + m;
+      const ent = Math.floor(C.resto); if (!ent) return guardar();
+      C.resto -= ent; C.minAcum += ent;
+      const dia = hoyTxt(); C.dias[dia] = (C.dias[dia] || 0) + ent;
+      const s = estados.get(d.id); if (s?.nivel) C.porNivel[s.nivel] = (C.porNivel[s.nivel] || 0) + ent;
+      guardar();
+    } catch (e) { /* sin Home Assistant ahora: se suma en la siguiente vuelta */ }
+  }, 5 * 60000);
 
   /* ---------- bombas de la piscina: lo que gastan, minuto a minuto con el precio de cada hora ---------- */
   C.bombas = C.bombas || { dias: {} };

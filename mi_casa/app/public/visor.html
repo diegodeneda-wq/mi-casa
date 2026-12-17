@@ -77,7 +77,7 @@ try {
 } catch {}
 diag("inicio");
 arrancar(primero);
-vigilar(20000, () => {
+vigilar(MODO.includes("webrtc") ? 35000 : 20000, () => {
   diag("falla1"); msg.textContent = "Probando otro formato…";
   arrancar(primero === H265 ? H264 : H265);
   vigilar(15000, () => { diag("falla2"); msg.textContent = "Esta cámara no da imagen ahora mismo"; });
