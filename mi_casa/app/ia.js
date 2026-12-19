@@ -6,10 +6,10 @@ import express from "express";
 
 const API = "https://generativelanguage.googleapis.com/v1beta";
 
-export function arrancarIA({ app, opts, log, contexto, vozHA }) {
+export function arrancarIA({ app, opts, log, contexto, vozHA, load, save }) {
   const clave = () => String(opts.gemini_key || "").trim();
   const charlas = new Map(); // sesión → { t, msgs:[{role,parts}] }
-  let modelo = null;
+  let modelo = load ? load("ia_modelo.json", {}).modelo || null : null;
 
   async function gemini(ruta, body, ms = 45000) {
     const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), ms);
@@ -29,7 +29,7 @@ export function arrancarIA({ app, opts, log, contexto, vozHA }) {
     const todos = (j.models || []).filter((m) => (m.supportedGenerationMethods || []).includes("generateContent")).map((m) => m.name.replace(/^models\//, ""))
       .filter((n) => /gemini/.test(n) && /flash/.test(n) && !/tts|image|live|audio|embedding|thinking/.test(n));
     const ver = (n) => parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/) || [])[1] || 0);
-    const pref = (n) => (/preview|exp/.test(n) ? 1 : 0) + (/lite/.test(n) ? 2 : 0);
+    const pref = (n) => (/preview|exp/.test(n) ? 2 : 0) + (/lite/.test(n) ? 0 : 1); // los "lite" contestan mucho antes: para hablar van mejor
     todos.sort((a, b) => pref(a) - pref(b) || ver(b) - ver(a) || a.length - b.length);
     lista = todos.length ? todos : ["gemini-flash-latest"]; listaT = Date.now();
     return lista;
@@ -38,7 +38,7 @@ export function arrancarIA({ app, opts, log, contexto, vozHA }) {
     const c = await candidatos(), orden = modelo ? [modelo, ...c.filter((x) => x !== modelo)] : c;
     let ultimo;
     for (const m of orden.slice(0, 3)) {
-      try { const t0 = Date.now(); let j; try { j = await gemini(`/models/${m}:generateContent`, body, 40000); } catch (e) { if (e.status === 400 && /thinking/i.test(e.message)) { delete body.generationConfig.thinkingConfig; j = await gemini(`/models/${m}:generateContent`, body, 40000); } else throw e; } log(`IA: ${m} contestó en ${((Date.now() - t0) / 1000).toFixed(1)} s`); if (modelo !== m) log("IA: modelo", m); modelo = m; return j; }
+      try { const t0 = Date.now(); let j; try { j = await gemini(`/models/${m}:generateContent`, body, 20000); } catch (e) { if (e.status === 400 && /thinking/i.test(e.message)) { delete body.generationConfig.thinkingConfig; j = await gemini(`/models/${m}:generateContent`, body, 20000); } else throw e; } log(`IA: ${m} contestó en ${((Date.now() - t0) / 1000).toFixed(1)} s`); if (modelo !== m) { log("IA: modelo", m); try { save?.("ia_modelo.json", { modelo: m }); } catch {} } modelo = m; return j; }
       catch (e) { ultimo = e; log(`IA: ${m} falló (${e.status || e.name}): ${String(e.message).slice(0, 120)}`); const sigue = e.name === "AbortError" || e.status === 404 || e.status >= 500 || (e.status === 429 && /limit: ?0\b|free_tier/i.test(e.message)) || (e.status === 400 && !/API key/i.test(e.message));
         if (!sigue) throw e; if (modelo === m) modelo = null; }
     }
