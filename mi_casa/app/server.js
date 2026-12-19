@@ -15,6 +15,7 @@ import { arrancarLuz } from "./luz.js";
 import { arrancarEnergia } from "./energia.js";
 import { arrancarAvisos } from "./avisos.js";
 import { arrancarConsumos } from "./consumos.js";
+import { arrancarSurf } from "./surf.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA = process.env.DATA_DIR || "/data";
@@ -760,6 +761,7 @@ app.get("/api/panel-version", (req, res) => res.json({ v: huellaPanel }));
 
 // consumos: pellets de la estufa y gasto de los coches
 arrancarConsumos({ app, ha, haToken: HA_TOKEN, load, save, log, dispositivos: () => dispositivos, estados });
+arrancarSurf({ app, load, save, log });
 
 // avisos al instante (timbre): la tablet se queda escuchando aquí
 app.get("/api/en-vivo", (req, res) => {

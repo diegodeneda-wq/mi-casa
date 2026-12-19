@@ -363,6 +363,7 @@ function vInicio() {
   ${tarjetaAlarma()}
   ${tarjetaRecs()}
   ${tarjetaCoche()}
+  ${tarjetaSurf()}
   <h3 class="sec">Dispositivos</h3>
   <div class="cats">${ds.map((d) => { const e = textoEstado(d); const off = d.estado && (d.estado.online === false || ("on" in d.estado && !d.estado.on));
     return `<button class="cat${off ? " off" : ""}" data-d="${esc(d.id)}">${e.c === "mal" ? '<i class="badge mal"></i>' : ""}${icono(d.tipo)}<span class="cl">${esc(d.nombre)}</span><span class="cs ${e.c || ""}">${esc(e.t)}</span></button>`; }).join("")}</div>
@@ -526,6 +527,27 @@ function tarjetaAlarma() {
 }
 
 /* ---------- COCHE ---------- */
+// 🏄 SURF: apuntar cómo están las olas en una playa y consejos cuando se repiten días parecidos
+const SURFV = { buenas: ["👍", "Buenas"], regulares: ["👌", "Regulares"], malas: ["👎", "Malas"] };
+const diaTxt = (f) => { const hoy = new Date().toLocaleDateString("sv-SE"), man = new Date(Date.now() + 864e5).toLocaleDateString("sv-SE"); return f === hoy ? "Hoy" : f === man ? "Mañana" : new Date(f + "T12:00").toLocaleDateString("es-ES", { weekday: "long" }); };
+function tarjetaSurf() {
+  const s = S.surf; if (!s) return "";
+  const c = s.consejos || [], n = s.cuenta || {};
+  const lineas = c.slice(0, 3).map((x) => `<div style="margin:4px 0"><b>${esc(diaTxt(x.dia))} ${x.desde}–${x.hasta} h · ${esc(x.playa)}</b><small class="note" style="display:block">${x.parecido === "muy parecido" ? "Muy parecido" : "Parecido"} a un día que te gustó · olas ${x.ola ?? "?"} m, ${x.periodo ?? "?"} s, viento ${x.viento ?? "?"} km/h</small></div>`).join("");
+  const txt = lineas || `<p class="note" style="margin:4px 0">${n.buenas ? "Ningún día parecido a los que te gustaron en los próximos 3 días." : "Cuando veas olas en una playa, apúntalo y aprendo qué días te gustan."}</p>`;
+  return `<h3 class="sec">🏄 Surf</h3><div class="card" style="padding:12px 14px">${txt}<div style="display:flex;gap:8px;margin-top:8px"><button class="btn" data-surf style="flex:1">🏄 Apuntar olas ahora</button><button class="btn ghost" data-surfver style="flex:none">Historial</button></div></div>`;
+}
+function hojaSurf() {
+  const s = S.surf || { playas: [] }, sel = S.surfPlaya || ls("mc_surf_playa") || "";
+  abrir(`<h2>🏄 ¿Cómo están las olas?</h2><p class="note">Elige la playa donde estás y cómo están. Guardo cómo está el mar ahora para aprender qué días te gustan.</p>
+  <div class="chips" style="gap:8px;margin:10px 0">${s.playas.map((p) => `<button data-surfp="${esc(p.id)}" style="font-size:16px;padding:10px 14px;${p.id === sel ? "background:#1E3A8A;color:#fff;border-color:#1E3A8A" : ""}">${esc(p.nombre)}</button>`).join("")}</div>
+  <input id="surfNota" placeholder="Nota (opcional): p. ej. derechas buenas en el pico norte" style="width:100%;margin:4px 0 12px">
+  <div style="display:flex;gap:8px">${Object.entries(SURFV).map(([k, [e, t]]) => `<button class="btn${k === "buenas" ? "" : " ghost"}" data-surfv="${k}" style="flex:1;font-size:17px">${e} ${t}</button>`).join("")}</div>`);
+}
+function hojaSurfVer() {
+  const r = S.surf?.registros || [];
+  abrir(`<h2>🏄 Tus apuntes de olas</h2>${r.length ? `<div class="card">${r.map((x) => `<div class="row"><span class="t"><b>${SURFV[x.valor]?.[0] || ""} ${esc(x.playaNombre)} · ${new Date(x.fecha).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</b><small>${x.mar ? `Olas ${x.mar.fondo ?? x.mar.ola ?? "?"} m · ${x.mar.perFondo ?? x.mar.periodo ?? "?"} s · viento ${x.mar.viento ?? "?"} km/h · marea ${x.mar.marea == null ? "?" : x.mar.marea > 0.66 ? "alta" : x.mar.marea < 0.33 ? "baja" : "media"}${x.mar.sube == null ? "" : x.mar.sube ? " subiendo" : " bajando"}` : "Sin datos del mar"}${x.nota ? " · " + esc(x.nota) : ""}</small></span><button class="btn danger" style="flex:none;min-width:0;padding:8px 10px" data-surfdel="${esc(x.id)}">🗑</button></div>`).join("")}</div>` : '<div class="card"><div class="nada">Aún no hay apuntes.</div></div>'}`);
+}
 function tarjetaCoche() {
   const c = S.coche; if (!c) return "";
   if (!c.conectado) return `<h3 class="sec">Coche</h3><button class="coche" data-coche><span style="font-size:30px">🚐</span><span class="gr"><b style="font-size:17px">Conecta tu Mercedes</b><small>Para ver batería, viajes y cuánto necesitas para cada sitio</small></span></button>`;
@@ -857,6 +879,14 @@ document.addEventListener("click", async (ev) => {
   const t = ev.target.closest("button,a"); if (!t) return;
   const ds = t.dataset;
   if (ds.u) { S.ubic = ds.u; ls("mc_ubic", S.ubic); pintar(); return; }
+  if ("surf" in ds) { hojaSurf(); return; }
+  if ("surfver" in ds) { hojaSurfVer(); return; }
+  if (ds.surfp) { S.surfPlaya = ds.surfp; ls("mc_surf_playa", ds.surfp); hojaSurf(); return; }
+  if (ds.surfv) { const playa = S.surfPlaya || ls("mc_surf_playa"); if (!playa) { toast("Elige primero la playa"); return; }
+    const nota = $("#surfNota")?.value || ""; t.disabled = true; toast("⏳ Guardando y mirando el mar…");
+    try { await api("/api/surf/registro", { method: "POST", body: { playa, valor: ds.surfv, nota, quien: S.persona } }); toast("✅ Apuntado. Iré aprendiendo qué días te gustan"); cerrarHoja(); S.surf = await api("/api/surf"); pintar(); }
+    catch (e) { toast("❌ " + e.message); t.disabled = false; } return; }
+  if (ds.surfdel) { if (!confirm(ds.conf || "¿Borrar?")) return; try { await api("/api/surf/registro/" + encodeURIComponent(ds.surfdel), { method: "DELETE" }); S.surf = await api("/api/surf"); hojaSurfVer(); } catch (e) { toast("❌ " + e.message); } return; }
   if (ds.tab) { S.tab = ds.tab; pintar(); $("#main").scrollTop = 0; return; }
   if (ds.tabgo) { S.tab = ds.tabgo; pintar(); return; }
   if (ds.avf) { S.avFiltro = ds.avf; pintar(); return; }
@@ -992,6 +1022,7 @@ async function refrescar() {
     if (!S.demo && S.tab === "energia" && Date.now() - S.consumosT > 60000) { S.consumosT = Date.now(); api("/api/energia").then((e) => { S.energia = e; if (S.tab === "energia" && !$("#scrim").classList.contains("open")) pintar(); }).catch(() => {}); api("/api/consumos").then((c) => { S.consumos = c; if (S.tab === "energia" && !$("#scrim").classList.contains("open")) pintar(); }).catch(() => {}); }
     if (!S.demo && Date.now() - S.alarmaT > 30000) { S.alarmaT = Date.now(); api(`/api/alarma?u=${encodeURIComponent(S.ubic || "")}`).then((a) => { const nuevo = !S.alarma; S.alarma = a; if (nuevo && S.tab === "inicio" && !$("#scrim").classList.contains("open")) pintar(); }).catch(() => {}); }
     if (!S.demo && Date.now() - (S.recsT || 0) > 60000) { S.recsT = Date.now(); api("/api/recordatorios").then((r) => { const antes = JSON.stringify(S.recs?.visibles || []); S.recs = r; if (S.tab === "inicio" && !$("#scrim").classList.contains("open") && JSON.stringify(r.visibles) !== antes) pintar(); }).catch(() => {}); }
+    if (!S.demo && Date.now() - (S.surfT || 0) > 600000) { S.surfT = Date.now(); api("/api/surf").then((x) => { const nuevo = !S.surf; S.surf = x; if (nuevo && S.tab === "inicio" && !$("#scrim").classList.contains("open")) pintar(); }).catch(() => {}); }
     if (!S.demo && Date.now() - S.cocheT > 60000) { S.cocheT = Date.now(); api("/api/coche").then((c) => { const nuevo = !S.coche; S.coche = c; if ($("#sheet [data-hojacoche]")) hojaCoche(true); else if (nuevo && S.tab === "inicio" && !$("#scrim").classList.contains("open")) pintar(); }).catch(() => {}); }
     if (!$("#scrim").classList.contains("open") || S.tab !== "camaras") pintarParcial();
   } catch (e) { /* sin conexión momentánea */ }

@@ -420,6 +420,17 @@ function lineaExtra(t) {
     sol: d.sale ? `🌅 ${hm(d.sale)} · 🌇 ${hm(d.pone)}` : "", marea: m.length ? `🌊 Pleamar ${al || "–"} · Bajamar ${ba || "–"}` : "" };
 }
 let TCAR = null;
+// línea pequeña bajo el tiempo: sol, mareas y, si hay, el consejo de surf de hoy o mañana
+let SURF = [];
+async function leerSurf() { try { SURF = (await api("/api/surf")).consejos || []; pintaExtra(); } catch {} }
+setTimeout(leerSurf, 4000); setInterval(leerSurf, 30 * 60000);
+function pintaExtra() {
+  const el = document.getElementById("tExtra"); if (!el || !TDATA) return;
+  const ex = lineaExtra(TDATA), hoy = TDATA.dias?.[0]?.fecha, man = TDATA.dias?.[1]?.fecha;
+  const s = SURF.find((x) => x.dia === hoy || x.dia === man);
+  const surf = s ? `🏄 ${s.dia === hoy ? "Hoy" : "Mañana"} ${s.desde}–${s.hasta} h buen día en ${s.playa}` : "";
+  el.innerHTML = [ex.sol, ex.marea, surf].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("");
+}
 // detalle de un día: mañana, tarde y noche
 let TDATA = null;
 function abrirDia(fecha, D = TDATA, lugar = "") {
@@ -454,7 +465,7 @@ async function tiempo() {
     $("#tDesc").innerHTML = `${esc(txt)} · <em>${r0(hoy.max)}° / ${r0(hoy.min)}°</em>${hoy.lluvia != null ? ` · 💧 ${r0(hoy.lluvia)} %` : ""}${t.ahora?.viento != null ? ` · 💨 ${r0(t.ahora.viento)} km/h ${DIRV(t.ahora.dirViento)}` : ""}`;
     TDATA = t;
     $("#tLluvia").innerHTML = resumenHoy(t.horas || []);
-    { const ex = lineaExtra(t); $("#tExtra").innerHTML = [ex.sol, ex.marea].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join(""); }
+    pintaExtra();
     const ya = Date.now() - 3600000;
     $("#tHoras").innerHTML = (t.horas || []).filter((h) => new Date(h.hora).getTime() >= ya).slice(0, 8).map((h, i) =>
       `<div class="hr${i === 0 ? " ahora" : ""}">${i === 0 ? "Ahora" : new Date(h.hora).getHours() + " h"}<i>${wmo(h.codigo)[1]}</i><b>${r0(h.temp)}°</b><span class="ll">${h.lluvia >= 10 ? "💧" + r0(h.lluvia) + "%" : ""}</span></div>`).join("");
