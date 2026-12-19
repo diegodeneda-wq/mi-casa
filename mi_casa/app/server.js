@@ -486,7 +486,7 @@ async function leerEstado(d) {
     return s;
   } catch (e) {
     const s = { online: false, error: e.message }; estados.set(d.id, { ...s, t: Date.now() });
-    if (d.marca === "shelly" && d.conexion !== "nube" && (shellyFallos[d.id] = (shellyFallos[d.id] || 0) + 1) === 3) shellyRebuscar(d).catch(() => {});
+    if (d.marca === "shelly" && d.conexion !== "nube" && (shellyFallos[d.id] = (shellyFallos[d.id] || 0) + 1) % 20 === 3) shellyRebuscar(d).catch(() => {});
     return s;
   }
 }

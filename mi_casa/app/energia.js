@@ -66,7 +66,7 @@ export function arrancarEnergia({ app, load, save, log, fetchT, evento }) {
       try {
         ahora[s.id] = await leerShelly(f); fallos[f.ip] = 0;
         if (!f.id) { f.id = await idShelly(f.ip).catch(() => null); if (f.id) { for (const g of Object.values(cfg.fuentes)) if (g.ip === f.ip) g.id = f.id; save("energia_cfg.json", cfg); } }
-      } catch (e) { ahora[s.id] = null; fallos[f.ip] = (fallos[f.ip] || 0) + 1; if (fallos[f.ip] === 5) rebuscar(f).catch(() => {}); }
+      } catch (e) { ahora[s.id] = null; fallos[f.ip] = (fallos[f.ip] || 0) + 1; if (fallos[f.ip] % 10 === 5) rebuscar(f).catch(() => {}); } // a los 5 fallos y luego cada 10 (si otro medidor estaba buscando, vuelve a probar)
     }
     // resto = casa − secciones de primer nivel (aerotermia y cargador ya van dentro de calderas)
     if (ahora.casa != null) ahora.resto = Math.max(0, ahora.casa - SECCIONES.filter((s) => !s.dentro && s.id !== "casa" && s.id !== "resto").reduce((t, s) => t + (ahora[s.id] ?? 0), 0));
