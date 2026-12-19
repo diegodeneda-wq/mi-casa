@@ -37,8 +37,8 @@ export function arrancarIA({ app, opts, log, contexto, vozHA }) {
   async function generar(body) {
     const c = await candidatos(), orden = modelo ? [modelo, ...c.filter((x) => x !== modelo)] : c;
     let ultimo;
-    for (const m of orden.slice(0, 4)) {
-      try { const j = await gemini(`/models/${m}:generateContent`, body, 25000); if (modelo !== m) log("IA: modelo", m); modelo = m; return j; }
+    for (const m of orden.slice(0, 3)) {
+      try { const t0 = Date.now(); let j; try { j = await gemini(`/models/${m}:generateContent`, body, 40000); } catch (e) { if (e.status === 400 && /thinking/i.test(e.message)) { delete body.generationConfig.thinkingConfig; j = await gemini(`/models/${m}:generateContent`, body, 40000); } else throw e; } log(`IA: ${m} contestó en ${((Date.now() - t0) / 1000).toFixed(1)} s`); if (modelo !== m) log("IA: modelo", m); modelo = m; return j; }
       catch (e) { ultimo = e; log(`IA: ${m} falló (${e.status || e.name}): ${String(e.message).slice(0, 120)}`); const sigue = e.name === "AbortError" || e.status === 404 || e.status >= 500 || (e.status === 429 && /limit: ?0\b|free_tier/i.test(e.message)) || (e.status === 400 && !/API key/i.test(e.message));
         if (!sigue) throw e; if (modelo === m) modelo = null; }
     }
@@ -59,7 +59,7 @@ Si no sabes algo o no está en los datos, dilo claro; no te lo inventes. No pued
 Lo que pasa ahora en la casa (datos reales del panel):
 ${ctx}`;
     const body = { systemInstruction: { parts: [{ text: sistema }] }, contents: [...ch.msgs.slice(-12), { role: "user", parts: parteUsuario }],
-      generationConfig: { temperature: 0.7, responseMimeType: "application/json",
+      generationConfig: { temperature: 0.7, thinkingConfig: { thinkingLevel: "low" }, responseMimeType: "application/json",
         responseSchema: { type: "OBJECT", properties: { oido: { type: "STRING", description: "lo que dijo o escribió Diego, tal cual" }, respuesta: { type: "STRING" } }, required: ["oido", "respuesta"] } } };
     try {
       const j = await generar(body);
