@@ -13,7 +13,7 @@ const PLAYAS_BASE = [
   { id: "esmelle", nombre: "Esmelle", lat: 43.537, lon: -8.288 },
   { id: "ponzos", nombre: "Ponzos", lat: 43.556, lon: -8.255 },
   { id: "frouxeira", nombre: "A Frouxeira", lat: 43.61, lon: -8.155 },
-  { id: "campelo", nombre: "Campelo", lat: 43.624, lon: -8.125 },
+  { id: "vilar", nombre: "O Vilar (Ferrol)", lat: 43.542, lon: -8.301 },
   { id: "pantin", nombre: "Pantín", lat: 43.64, lon: -8.108 },
   { id: "vilarrube", nombre: "Vilarrube", lat: 43.645, lon: -8.08 },
   { id: "fornos", nombre: "Fornos (Cariño)", lat: 43.745, lon: -7.862 },
