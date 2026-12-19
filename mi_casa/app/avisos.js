@@ -141,13 +141,14 @@ export function entender(frase, ahora = Date.now(), { pasos = false } = {}) {
 // siguiente vez que toca un aviso repetido (a partir de "desde")
 function siguiente({ repite, h, mi, desde, base }) {
   const p = partes(desde);
-  for (let n = 0; n < 400; n++) {
+  for (let n = 0; n < 370; n++) {
     const [y, m, d] = sumaDias(p.y, p.m, p.d, n), t = aMs(y, m, d, h, mi);
     const dow = partes(aMs(y, m, d, 12)).dow;
     let vale = false;
     if (repite.tipo === "diario") vale = true;
     else if (repite.tipo === "semanal") vale = repite.dia == null ? dow === partes(aMs(...base, 12)).dow : dow === repite.dia;
     else if (repite.tipo === "mensual") vale = d === repite.dia;
+    else if (repite.tipo === "anual") { const bis = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0; vale = m === repite.mes && (d === repite.dia || (!bis && repite.mes === 2 && repite.dia === 29 && d === 28)); }
     else if (repite.tipo === "cadaN") { const dif = Math.round((Date.UTC(y, m - 1, d) - Date.UTC(...[base[0], base[1] - 1, base[2]])) / 86400000); vale = dif >= 0 && dif % repite.n === 0; }
     if (vale && t > desde - 3 * 3600000) return t; // incluye el de hoy hasta que se oculte
   }
@@ -159,7 +160,7 @@ export function resumen(a) {
   const manana = sumaDias(hoy.y, hoy.m, hoy.d, 1);
   const dia = p.y === hoy.y && p.m === hoy.m && p.d === hoy.d ? "Hoy" : p.y === manana[0] && p.m === manana[1] && p.d === manana[2] ? "Mañana" : `${NOMBRE_DIA[p.dow][0].toUpperCase() + NOMBRE_DIA[p.dow].slice(1)} ${p.d} de ${NOMBRE_MES[p.m - 1]}${p.y !== hoy.y ? " de " + p.y : ""}`;
   const hora = a.franja ? " " + a.franja : a.todoElDia ? "" : ` a las ${p.h}:${String(p.mi).padStart(2, "0")}`;
-  const rep = !a.repite ? "" : a.repite.tipo === "diario" ? " · todos los días" : a.repite.tipo === "semanal" ? ` · todos los ${NOMBRE_DIA[a.repite.dia ?? p.dow]}${/s$/.test(NOMBRE_DIA[a.repite.dia ?? p.dow]) ? "" : "s"}` : a.repite.tipo === "mensual" ? ` · el día ${a.repite.dia} de cada mes` : ` · cada ${a.repite.n} días`;
+  const rep = !a.repite ? "" : a.repite.tipo === "diario" ? " · todos los días" : a.repite.tipo === "semanal" ? ` · todos los ${NOMBRE_DIA[a.repite.dia ?? p.dow]}${/s$/.test(NOMBRE_DIA[a.repite.dia ?? p.dow]) ? "" : "s"}` : a.repite.tipo === "mensual" ? ` · el día ${a.repite.dia} de cada mes` : a.repite.tipo === "anual" ? " · todos los años" : ` · cada ${a.repite.n} días`;
   return `${dia}${hora}${rep}`;
 }
 
