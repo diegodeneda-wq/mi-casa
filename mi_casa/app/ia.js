@@ -37,15 +37,16 @@ export function arrancarIA({ app, opts, log, contexto, vozHA }) {
   async function generar(body) {
     const c = await candidatos(), orden = modelo ? [modelo, ...c.filter((x) => x !== modelo)] : c;
     let ultimo;
-    for (const m of orden.slice(0, 6)) {
-      try { const j = await gemini(`/models/${m}:generateContent`, body); if (modelo !== m) log("IA: modelo", m); modelo = m; return j; }
-      catch (e) { ultimo = e; const sigue = e.status === 404 || e.status >= 500 || (e.status === 429 && /limit: ?0\b|free_tier/i.test(e.message)) || (e.status === 400 && !/API key/i.test(e.message));
+    for (const m of orden.slice(0, 4)) {
+      try { const j = await gemini(`/models/${m}:generateContent`, body, 25000); if (modelo !== m) log("IA: modelo", m); modelo = m; return j; }
+      catch (e) { ultimo = e; log(`IA: ${m} falló (${e.status || e.name}): ${String(e.message).slice(0, 120)}`); const sigue = e.name === "AbortError" || e.status === 404 || e.status >= 500 || (e.status === 429 && /limit: ?0\b|free_tier/i.test(e.message)) || (e.status === 400 && !/API key/i.test(e.message));
         if (!sigue) throw e; if (modelo === m) modelo = null; }
     }
     throw ultimo;
   }
 
   app.get("/api/ia/estado", (_q, res) => res.json({ listo: !!clave() }));
+  app.get("/api/ia/modelos", async (_q, res) => { try { res.json({ usando: modelo, candidatos: await candidatos() }); } catch (e) { res.status(502).json({ error: e.message }); } });
 
   async function responder(sid, parteUsuario, esAudio, res) {
     if (!clave()) return res.status(400).json({ error: "Falta la clave gratuita de Google Gemini en la configuración de Mi Casa (gemini_key)." });
