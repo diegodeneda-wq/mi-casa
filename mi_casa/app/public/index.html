@@ -528,7 +528,7 @@ function tarjetaAlarma() {
 
 /* ---------- COCHE ---------- */
 // 🏄 SURF: apuntar cómo están las olas en una playa y consejos cuando se repiten días parecidos
-const SURFV = { buenas: ["👍", "Buenas"], regulares: ["👌", "Regulares"], malas: ["👎", "Malas"] };
+const SURFV = { buenas: ["👍", "Me gustan"], malas: ["👎", "No me gustan"], regulares: ["👌", "Regulares"] }; // los apuntes viejos "regulares" se siguen viendo
 const diaTxt = (f) => { const hoy = new Date().toLocaleDateString("sv-SE"), man = new Date(Date.now() + 864e5).toLocaleDateString("sv-SE"); return f === hoy ? "Hoy" : f === man ? "Mañana" : new Date(f + "T12:00").toLocaleDateString("es-ES", { weekday: "long" }); };
 function tarjetaSurf() {
   const s = S.surf; if (!s) return "";
@@ -539,10 +539,11 @@ function tarjetaSurf() {
 }
 function hojaSurf() {
   const s = S.surf || { playas: [] }, sel = S.surfPlaya || ls("mc_surf_playa") || "";
-  abrir(`<h2>🏄 ¿Cómo están las olas?</h2><p class="note">Elige la playa donde estás y cómo están. Guardo cómo está el mar ahora para aprender qué días te gustan.</p>
+  abrir(`<h2>🏄 ¿Te gustan las olas hoy?</h2><p class="note">Elige la playa donde estás y dime si te gustan o no. Guardo cómo está el mar ahora para aprender qué días te gustan.</p>
   <div class="chips" style="gap:8px;margin:10px 0">${s.playas.map((p) => `<button data-surfp="${esc(p.id)}" style="font-size:16px;padding:10px 14px;${p.id === sel ? "background:#1E3A8A;color:#fff;border-color:#1E3A8A" : ""}">${esc(p.nombre)}</button>`).join("")}</div>
   <input id="surfNota" placeholder="Nota (opcional): p. ej. derechas buenas en el pico norte" style="width:100%;margin:4px 0 12px">
-  <div style="display:flex;gap:8px">${Object.entries(SURFV).map(([k, [e, t]]) => `<button class="btn${k === "buenas" ? "" : " ghost"}" data-surfv="${k}" style="flex:1;font-size:17px">${e} ${t}</button>`).join("")}</div>`);
+  <div style="display:flex;gap:8px">${["buenas", "malas"].map((k) => `<button class="btn${k === "buenas" ? "" : " ghost"}" data-surfv="${k}" style="flex:1;font-size:18px;padding:14px 8px">${SURFV[k][0]} ${SURFV[k][1]}</button>`).join("")}</div>
+  <p class="note" style="margin-top:10px">Apunta los dos: los días que te gustan y los que no. Así aprendo qué olas buscas y cuáles no.</p>`);
 }
 function hojaSurfVer() {
   const r = S.surf?.registros || [];
