@@ -346,11 +346,12 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
   let tramosG = load("gasolina_tramos.json", {}); // { base: [{fin, km, l100}] }
   const ultG = {};
   const numS = (e) => { const n = parseFloat(e?.state); return Number.isFinite(n) ? n : null; };
+  const probadoG = new Set();
   async function rellenaHistoria(b) {
-    if (tramosG[b]?.length) return;
+    if (tramosG[b]?.length || probadoG.has(b)) return; probadoG.add(b);
     try {
       const desde = new Date(Date.now() - 10 * 864e5).toISOString();
-      const h = await ha(`/history/period/${desde}?filter_entity_id=sensor.${b}_distance_start,sensor.${b}_liquid_consumption_start&minimal_response&no_attributes`);
+      const h = await ha(`/history/period/${desde}?end_time=${encodeURIComponent(new Date().toISOString())}&filter_entity_id=sensor.${b}_distance_start,sensor.${b}_liquid_consumption_start&minimal_response&no_attributes`);
       const d = (h.find((x) => x[0]?.entity_id === `sensor.${b}_distance_start`) || []).map((x) => ({ t: Date.parse(x.last_changed), v: numS(x) })).filter((x) => x.v != null);
       const c = (h.find((x) => x[0]?.entity_id === `sensor.${b}_liquid_consumption_start`) || []).map((x) => ({ t: Date.parse(x.last_changed), v: numS(x) })).filter((x) => x.v != null);
       const media = (t) => { let m = null; for (const x of c) { if (x.t <= t + 60000) m = x.v; else break; } return m; };
