@@ -525,12 +525,12 @@ const PEND = {}; // botones pulsados que aún esperan a que el aparato cambie
 let CARGAS = 0; // número de cargas de pellets apuntadas
 let CONT = null; // contador desde la última carga de 10 kg: { seg, on, eurH, t }
 async function leerCargas() { try { const c = await api("/api/consumos"); const e = c?.estufa; const n = e?.cargas || 0;
-  const k = e?.contador; CONT = k ? { seg: k.seg, on: k.on, eurH: k.eurH, t: Date.now() } : null;
+  const k = e?.contador; CONT = k ? { seg: k.seg, on: k.on, eurH: k.eurH, t: Date.now(), leido: Date.now() } : null;
   if (n !== CARGAS) { CARGAS = n; pintar(); } else pintaCont(); } catch {} }
 const ESTUFA_ON = ["START", "LOAD PELLET", "FLAME LIGHT", "WORK", "CLEANING FIRE-POT"];
 function contTxt() {
   if (!CONT) return "";
-  const est = P.disp?.find((d) => d.marca === "ha" && d.tipo === "estufa")?.estado, on = est ? est.online !== false && ESTUFA_ON.includes(est.fase) : CONT.on;
+  const est = P.disp?.find((d) => d.marca === "ha" && d.tipo === "estufa")?.estado, on = Date.now() - (CONT.leido || 0) > 150000 ? false : est ? est.online !== false && ESTUFA_ON.includes(est.fase) : CONT.on; // sin datos frescos (corte de luz, sin red) no cuenta
   const seg = Math.max(0, CONT.seg + (on ? (Date.now() - CONT.t) / 1000 : 0));
   if (!on) { CONT.seg = seg; CONT.t = Date.now(); } // parado: el contador se queda quieto
   const h = Math.floor(seg / 3600), m = Math.floor((seg % 3600) / 60), sg = Math.floor(seg % 60), p2 = (x) => String(x).padStart(2, "0");
