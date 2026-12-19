@@ -382,11 +382,18 @@ async function ha(ruta, body) {
 }
 const ESTUFA_TXT = { OFF: "Apagada", "STAND-BY": "En espera", START: "Arrancando", "LOAD PELLET": "Cargando pellet", "FLAME LIGHT": "Encendiendo", WORK: "Encendida", "CLEANING FIRE-POT": "Limpiando el brasero", "CLEANING FINAL": "Apagándose" };
 const estufaMemo = new Map();
+const estufaRecarga = {};
 async function estufaEstado(d) {
   const b = d.haBase; // p. ej. "estufa_pellets_sansa"
   const leer = (id) => ha(`/states/${id}`).catch(() => null);
   const [cl, st, aire, humo, niv, al] = await Promise.all([leer(`climate.${b}`), leer(`sensor.${b}_status`), leer(`sensor.${b}_air_temperature`), leer(`sensor.${b}_smoke_temperature`), leer(`number.${b}_power`), leer(`sensor.${b}_alarm`)]);
-  if (!cl || cl.state === "unavailable") return { online: false };
+  if (!cl || cl.state === "unavailable") {
+    // tras un corte de luz la integración de la estufa a veces no se recupera sola: se recarga (como mucho cada 30 min)
+    const m = estufaRecarga[d.id] ??= { desde: Date.now(), ult: 0 };
+    if (Date.now() - m.desde > 10 * 60000 && Date.now() - m.ult > 30 * 60000) { m.ult = Date.now(); log("Estufa: sin conexión hace rato, recargo su integración"); ha("/services/homeassistant/reload_config_entry", { entity_id: `climate.${b}` }).catch((e) => log("Estufa recarga:", e.message)); }
+    return { online: false };
+  }
+  delete estufaRecarga[d.id];
   const fase = st?.state || "";
   const num = (x) => (x && !isNaN(parseFloat(x.state)) ? parseFloat(x.state) : null);
   const cruda = al && al.state && al.state !== "0" && al.state !== "unknown" ? al.state : null;

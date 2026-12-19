@@ -172,18 +172,21 @@ body[data-tema="neon"] .acc,body[data-tema="neon"] .tiempo,body[data-tema="neon"
 .ener .pp{font-size:clamp(12px,1.1vw,15px);color:var(--ink);font-weight:600;white-space:nowrap}
 .ener .pp i{font-style:normal;color:#0F1C24;border-radius:99px;padding:1px 8px;font-weight:800;margin-right:4px}
 .ener .erows{display:flex;flex-direction:column;gap:3px;flex:1 1 auto;min-height:0}
-.ener .erows .er{flex:1 1 0;min-height:0;border-radius:9px;padding:0 6px;margin:0 -6px}
-.ener .erows .er:not(.tot):nth-child(odd){background:rgba(255,255,255,.05)}
-.ener .erows .er.cero{opacity:.5}
+.ener .erows .er{flex:1 1 0;min-height:0;padding:0 2px;border-bottom:1px solid var(--borde-tabla)}
+.ener .erows .er:last-child{border-bottom:0}
+.ener .eh,.ener .er{--borde-tabla:rgba(148,163,184,.45)}
+.ener .er .ev,.ener .er .em,.ener .eh span:nth-child(n+3){border-left:1px solid var(--borde-tabla);padding:0 4px 0 3px;align-self:stretch;display:flex;align-items:center;justify-content:flex-end}
+.ener .eh{border-bottom:2px solid var(--borde-tabla);padding-bottom:3px}
+.ener .er.cero .ev,.ener .er.cero .em{color:var(--muted)}
 .ener .er .ev,.ener .er .em{font-size:.92em}.ener .eh span{white-space:nowrap}
 .ener .eh span{text-align:right}
 .ener .miniG{flex:1 1 auto;min-height:60px;display:flex;flex-direction:column;color:var(--muted)}.ener .miniG .gz{flex:1;min-height:0}
-.ener .eh,.ener .er{display:grid;grid-template-columns:17px minmax(0,1fr) 3.7em 2.5em 3em;column-gap:4px;align-items:center}
+.ener .eh,.ener .er{display:grid;grid-template-columns:17px minmax(0,1fr) 3.9em 2.9em 3.2em;column-gap:0;align-items:center}
 .ener .er{padding:3px 0}
-.ener .en{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ener .en{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:5px}
 .ener .eh{color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.06em;text-align:right;border-bottom:1px solid var(--line);padding-bottom:3px}
 .ener .er{font-size:clamp(11.5px,1.05vw,14px)}
-.ener .er.tot{font-size:clamp(13px,1.2vw,16px);flex:1.3 1 0!important;padding:0 8px!important;margin:3px -8px 4px!important;border-radius:12px;background:rgba(96,165,250,.16);border:1px solid rgba(96,165,250,.45)}.ener .er.tot .en{font-weight:800}
+.ener .er.tot{font-size:clamp(13px,1.2vw,16px);flex:1.3 1 0!important;padding:0 8px!important;margin:3px -8px 4px!important;border-radius:12px;background:rgba(37,99,235,.28);border:2px solid #3B82F6}.ener .er.tot .en{font-weight:800}
 .ener .ei{font-size:14px;text-align:center}
 .ener .ev,.ener .em{text-align:right;white-space:nowrap} .ener .ev b,.ener .em b{font-weight:800}
 .ener .ev small,.ener .em small{display:block;color:var(--muted);font-size:.8em}
@@ -901,7 +904,7 @@ function pintaEnergia() {
   const pot = (kw) => kw == null ? "—" : kw < 1 ? Math.round(kw * 1000) + " W" : n(kw) + " kW";
   const fila = (s, i) => `<div class="er${i === 0 ? " tot" : ""}${i > 0 && s.kw != null && s.kw < 0.005 ? " cero" : ""}"><span class="ei">${s.icono}</span><span class="en">${esc(s.nombre.replace(/^· /, ""))}</span>
          <span class="ev">${s.kw == null ? "sin dato" : pot(s.kw)}</span><span class="ev"><b>${s.kw == null ? "" : n(s.eurH)}</b></span><span class="em"><b>${n(s.mesEur ?? 0)}</b></span></div>`;
-  $("#ener").innerHTML = cab + `<div class="erows"><div class="eh"><span></span><span></span><span>Ahora</span><span>€/h</span><span>Mes €</span></div>${vis.map(fila).join("")}</div>
+  $("#ener").innerHTML = cab + `<div class="erows"><div class="eh"><span></span><span></span><span>Ahora</span><span>€/h</span><span>Mes</span></div>${vis.map(fila).join("")}</div>
     ${vis.length ? `<div class="epie">📈 Toca para ver la gráfica de 5 h · ${pico}</div>` : '<div class="epie">⏳ Se activará cuando instales los medidores Shelly</div>'}`;
 }
 async function leerEnergia() { try { EULT = await api("/api/energia"); pintaEnergia(); } catch {} }
