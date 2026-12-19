@@ -77,6 +77,8 @@ try {
 } catch {}
 diag("inicio");
 arrancar(primero);
+// si al final llega imagen, se quita cualquier aviso que quedara encima
+setInterval(() => { if (hayImagen() && msg.textContent) msg.textContent = ""; }, 1000);
 vigilar(MODO.includes("webrtc") ? 35000 : 20000, () => {
   diag("falla1"); msg.textContent = "Probando otro formato…";
   arrancar(primero === H265 ? H264 : H265);
