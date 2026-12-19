@@ -52,7 +52,7 @@ export function arrancarEnergia({ app, load, save, log, fetchT, evento }) {
       for (let i = 0; i < ips.length; i += 64) {
         const lote = await Promise.all(ips.slice(i, i + 64).map((ip) => idShelly(ip).then((id) => (id === f.id ? ip : null)).catch(() => null)));
         const hallada = lote.find(Boolean);
-        if (hallada) { const vieja = f.ip; for (const g of Object.values(cfg.fuentes)) if (g.ip === vieja) g.ip = hallada; save("energia_cfg.json", cfg); log(`Energía: el medidor cambió de IP ${vieja} → ${hallada}`); return; }
+        if (hallada) { const vieja = f.ip; for (const g of Object.values(cfg.fuentes)) if (g.id ? g.id === f.id : g.ip === vieja) g.ip = hallada; save("energia_cfg.json", cfg); log(`Energía: el medidor cambió de IP ${vieja} → ${hallada}`); return; }
       }
       log("Energía: no encuentro el medidor en la red");
     } finally { buscando = false; }
