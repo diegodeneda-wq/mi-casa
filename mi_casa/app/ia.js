@@ -39,7 +39,7 @@ export function arrancarIA({ app, opts, log, contexto, vozHA }) {
     let ultimo;
     for (const m of orden.slice(0, 6)) {
       try { const j = await gemini(`/models/${m}:generateContent`, body); if (modelo !== m) log("IA: modelo", m); modelo = m; return j; }
-      catch (e) { ultimo = e; const sigue = e.status === 404 || (e.status === 429 && /limit: ?0\b|free_tier/i.test(e.message)) || (e.status === 400 && !/API key/i.test(e.message));
+      catch (e) { ultimo = e; const sigue = e.status === 404 || e.status >= 500 || (e.status === 429 && /limit: ?0\b|free_tier/i.test(e.message)) || (e.status === 400 && !/API key/i.test(e.message));
         if (!sigue) throw e; if (modelo === m) modelo = null; }
     }
     throw ultimo;
@@ -84,6 +84,7 @@ ${ctx}`;
   function aviso(e) {
     if (e?.status === 400 && /API key/i.test(e.message)) return "La clave de Gemini no es válida. Revísala en la configuración de Mi Casa.";
     if (e?.status === 403) return "Google no deja usar esa clave. Revisa que la creaste en aistudio.google.com.";
+    if (e?.status >= 500) return "Los servidores gratis de Google están saturados ahora mismo. Prueba en un rato.";
     if (e?.status === 429) return "Hemos llegado al límite gratis de Google por ahora. Espera un minuto (o hasta mañana si es el límite del día).";
     return "No pude hablar con la IA ahora (" + (e?.message || "error") + ")";
   }
