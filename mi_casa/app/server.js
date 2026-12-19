@@ -793,9 +793,11 @@ const cocheMod = arrancarCoche({ app, ha, haToken: HA_TOKEN, load, save, log, ev
 arrancarLuz({ app, coche: cocheMod, dispositivos: () => dispositivos });
 arrancarFacturas({ app, load, save, log });
 arrancarEnergia({ app, load, save, log, fetchT, evento });
-arrancarIpFija({ app, log, fetchT, cambiarIP: (vieja, nueva) => {
-  let c = false; for (const d of dispositivos) if (d.ip === vieja) { d.ip = nueva; c = true; }
-  if (c) save("dispositivos.json", dispositivos); shellyGen.delete(vieja); globalThis.energiaCambiarIP?.(vieja, nueva);
+app.get("/api/shelly/config", (req, res) => res.json({ dispositivos: dispositivos.filter((d) => d.marca === "shelly").map((d) => ({ nombre: d.nombre, tipo: d.tipo, ip: d.ip, mac: d.mac || null, conexion: d.conexion || null })), energia: globalThis.energiaFuentes?.() }));
+arrancarIpFija({ app, log, fetchT, cambiarIP: (vieja, nueva, mac, id) => {
+  let c = false;
+  for (const d of dispositivos) if (d.marca === "shelly" && d.conexion !== "nube" && (d.mac ? d.mac === mac : d.ip === vieja)) { d.ip = nueva; d.mac = mac; c = true; }
+  if (c) save("dispositivos.json", dispositivos); shellyGen.clear(); globalThis.energiaCambiarIP?.(vieja, nueva, id);
 } });
 arrancarAvisos({ app, load, save, log, evento });
 // huella de la pantalla de la tablet: si cambia con una versión nueva, la tablet se recarga sola

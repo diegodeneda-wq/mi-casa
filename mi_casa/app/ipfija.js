@@ -47,7 +47,7 @@ export function arrancarIpFija({ app, log, fetchT, cambiarIP }) {
         let ok = false;
         for (let k = 0; k < 20 && !ok; k++) { await espera(3000); try { const j = await json(`http://${p.nueva}/shelly`, 2000); ok = String(j.mac || "").toLowerCase() === mac; } catch {} }
         if (!ok) throw new Error("no responde en la IP nueva");
-        cambiarIP(p.ip, p.nueva); r.ok = true; log(`IP fija: Shelly ${mac} ${p.ip} → ${p.nueva}`);
+        cambiarIP(p.ip, p.nueva, mac, info.id); r.ok = true; log(`IP fija: Shelly ${mac} ${p.ip} → ${p.nueva}`);
       } catch (e) { r.error = e.message; log(`IP fija: ${p.ip} → ${p.nueva} falló: ${e.message}`); }
       hecho.push(r);
     }
