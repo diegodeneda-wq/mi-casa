@@ -829,7 +829,7 @@ app.post("/api/escena", async (req, res) => {
 const cocheMod = arrancarCoche({ app, ha, haToken: HA_TOKEN, load, save, log, evento, fetchT, obtenerTiempo, casaPorDefecto: SITIOS.casa });
 arrancarLuz({ app, coche: cocheMod, dispositivos: () => dispositivos });
 arrancarFacturas({ app, load, save, log });
-arrancarPiscina({ app, ha, log });
+arrancarPiscina({ app, ha, log, load, save });
 arrancarIA({ app, opts, log, contexto: contextoCasa, vozHA: vozMp3, load, save });
 arrancarEnergia({ app, load, save, log, fetchT, evento });
 // diagnóstico: ¿llega la hora por NTP desde casa? (para el reloj de Home Assistant)

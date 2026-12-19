@@ -1339,7 +1339,9 @@ function piscinaTxt() {
   const ph = v(PISC.ph, 1), phMal = PISC.ph?.valor != null && (PISC.ph.valor < 7.0 || PISC.ph.valor > 7.6);
   const sal = PISC.sal?.valor == null ? null : (/ppm|mg/i.test(PISC.sal.unidad) ? Math.round(PISC.sal.valor) + " ppm" : v(PISC.sal, 1) + " " + (PISC.sal.unidad || "g/L"));
   const t = [v(PISC.temp, 1) ? `🌡️ ${v(PISC.temp, 1)} °C` : "", ph ? (phMal ? `<em>pH ${ph}</em>` : `pH ${ph}`) : "", sal ? `🧂 ${sal}` : ""].filter(Boolean).join(" · ");
-  return t ? `<small class="pisc">${t}</small>` : "";
+  if (!t) return `<small class="pisc" style="opacity:.7">🏊 El clorador mide cuando la bomba está en marcha</small>`;
+  const f = [PISC.temp, PISC.ph, PISC.sal].find((x) => x?.viejo && x.fecha);
+  return `<small class="pisc"${PISC.midiendo ? "" : ' style="opacity:.7"'}>${t}${!PISC.midiendo && f ? ` · <span style="opacity:.8">medido ${new Date(f.fecha).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>` : ""}</small>`;
 }
 
 /* ---------- radar de lluvia (RainViewer, últimas 2 h, cada 10 min) sobre mapa oscuro ---------- */
