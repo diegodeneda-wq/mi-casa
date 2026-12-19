@@ -12,6 +12,7 @@ import { interpretar, hecho, esSi } from "./voz.js";
 import { arrancarHomeKit, estadoHomeKit } from "./homekit.js";
 import { arrancarCoche } from "./coche.js";
 import { arrancarLuz } from "./luz.js";
+import { arrancarFacturas } from "./facturas.js";
 import { arrancarEnergia } from "./energia.js";
 import { arrancarAvisos } from "./avisos.js";
 import { arrancarConsumos } from "./consumos.js";
@@ -789,6 +790,7 @@ app.post("/api/escena", async (req, res) => {
 // el coche (Mercedes eCitan por la conexión MercedesME 2020 de Home Assistant)
 const cocheMod = arrancarCoche({ app, ha, haToken: HA_TOKEN, load, save, log, evento, fetchT, obtenerTiempo, casaPorDefecto: SITIOS.casa });
 arrancarLuz({ app, coche: cocheMod, dispositivos: () => dispositivos });
+arrancarFacturas({ app, load, save, log });
 arrancarEnergia({ app, load, save, log, fetchT, evento });
 arrancarAvisos({ app, load, save, log, evento });
 // huella de la pantalla de la tablet: si cambia con una versión nueva, la tablet se recarga sola

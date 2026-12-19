@@ -1,7 +1,8 @@
 // Precio de la luz al momento (tarifa 2.0TD de 3 periodos) y € por hora de lo que se está midiendo
 // Precios de la factura de Octopus (nov 2026) con impuesto eléctrico (5,11 %) e IVA (21 %) ya sumados
 const IMP = 1.0511 * 1.21;
-const PRECIOS_FACTURA = { punta: 0.184, llano: 0.098, valle: 0.079 }; // €/kWh sin impuestos
+const PRECIOS_FACTURA = { punta: 0.184, llano: 0.098, valle: 0.079 }; // €/kWh sin impuestos (se actualizan con la última factura guardada)
+export function ponPrecios(p) { for (const k of ["punta", "llano", "valle"]) if (+p?.[k] > 0) PRECIOS_FACTURA[k] = +p[k]; }
 const FESTIVOS = ["01-01", "01-06", "05-01", "08-15", "10-12", "11-01", "12-06", "12-08", "12-25"]; // nacionales fijos (valle todo el día)
 const NOMBRE = { punta: "Punta", llano: "Llano", valle: "Valle" }, COLOR = { punta: "#F4876A", llano: "#FFD65A", valle: "#2FE0B7" };
 
