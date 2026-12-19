@@ -102,6 +102,41 @@ async function shellyDetect(ip) {
 }
 const esPersiana = (d) => d.tipo === "persiana";
 
+// ARRANQUE TRAS UN CORTE DE LUZ: cada Shelly con relé tiene que volver solo como debe, sin que nadie toque nada.
+//  - congelador y lavadora: SIEMPRE encendidos al volver la luz ("on")
+//  - bombas de la piscina y otros enchufes: como estaban antes del corte ("restore_last")
+//  - portal (y persianas): APAGADO ("off"), para que un corte nunca abra el portal
+// Se revisa al arrancar y cada 6 h (por si se resetea alguno o cambia de IP); solo se cambia lo que no esté bien.
+const ARRANQUE_IPS = () => {
+  const out = new Map(), e = load("energia_cfg.json", { fuentes: {} }).fuentes || {};
+  for (const [id, f] of Object.entries(e)) if (f?.ip && ["congelador", "lavadora", "piscina"].includes(id)) out.set(f.ip, { nombre: id, quiero: id === "piscina" ? "restore_last" : "on", canal: f.canal || 0 });
+  for (const d of dispositivos) if (d.marca === "shelly" && d.ip) out.set(d.ip, { nombre: d.nombre, quiero: d.tipo === "portal" || esPersiana(d) ? "off" : d.tipo === "depuradora" ? "restore_last" : (out.get(d.ip)?.quiero || "restore_last"), canal: Number(d.canal || 0), tipo: d.tipo });
+  return out;
+};
+const arranqueEstado = {};
+async function asegurarArranque() {
+  for (const [ip, q] of ARRANQUE_IPS()) {
+    try {
+      const g = await shellyDetect(ip);
+      if (q.tipo === "persiana") { arranqueEstado[ip] = { ...q, ip, ahora: "persiana (no aplica)" }; continue; }
+      if (g >= 2) {
+        const c = await getJson(`http://${ip}/rpc/Switch.GetConfig?id=${q.canal}`, {}, 4000);
+        let ahora = c.initial_state;
+        if (ahora !== q.quiero) { await getJson(`http://${ip}/rpc/Switch.SetConfig?id=${q.canal}&config=${encodeURIComponent(JSON.stringify({ initial_state: q.quiero }))}`, {}, 4000); log(`Arranque tras corte: ${q.nombre} (${ip}) ${ahora} → ${q.quiero}`); ahora = q.quiero; }
+        arranqueEstado[ip] = { ...q, ip, ahora };
+      } else {
+        const gen1 = { on: "on", off: "off", restore_last: "last" }[q.quiero];
+        const c = await getJson(`http://${ip}/settings/relay/${q.canal}`, {}, 4000);
+        let ahora = c.default_state;
+        if (ahora !== gen1) { await getJson(`http://${ip}/settings/relay/${q.canal}?default_state=${gen1}`, {}, 4000); log(`Arranque tras corte: ${q.nombre} (${ip}) ${ahora} → ${gen1}`); ahora = gen1; }
+        arranqueEstado[ip] = { ...q, ip, ahora };
+      }
+    } catch (e) { arranqueEstado[ip] = { ...q, ip, error: e.message }; }
+  }
+}
+setTimeout(() => asegurarArranque().catch(() => {}), 90000);
+setInterval(() => asegurarArranque().catch(() => {}), 6 * 3600000);
+
 async function shellyLocalEstado(d) {
   const c = Number(d.canal || 0), g = await shellyDetect(d.ip);
   if (g === 2) {
@@ -638,6 +673,7 @@ async function mareas(sitio) {
   const d = { hoy: t[0]?.slice(0, 10), mareas: out };
   mareaCache[sitio] = { t: Date.now(), d }; return d;
 }
+app.get("/api/arranque", async (req, res) => { if (req.query.revisar) await asegurarArranque().catch(() => {}); res.json(Object.values(arranqueEstado)); });
 app.get("/api/tiempo", async (req, res) => {
   const u = ubicaciones.find((x) => x.id === req.query.u) || ubicaciones[0];
   const [lat, lon] = SITIOS[req.query.sitio] || (u?.lat != null ? [u.lat, u.lon] : SITIOS[u?.id] || SITIOS.casa);
