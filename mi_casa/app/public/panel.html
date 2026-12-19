@@ -1333,15 +1333,19 @@ setInterval(miniGrafica, 5000);
 let PISC = null;
 async function leerPiscina() { try { PISC = await api("/api/piscina"); } catch { PISC = null; } }
 leerPiscina(); setInterval(leerPiscina, 120000);
+// colores: verde = bien, naranja = en el límite, rojo = fuera. Rangos de referencia habituales (ajustables aquí)
+const PISC_RANGOS = { ph: { ok: [7.2, 7.6], aviso: [7.0, 7.8] }, sal: { ok: [4.0, 6.0], aviso: [3.5, 6.5] }, orp: { ok: [650, 750], aviso: [600, 800] } };
+function piscColor(k, v) { const r = PISC_RANGOS[k]; if (!r || v == null) return "";
+  return v >= r.ok[0] && v <= r.ok[1] ? "#34D399" : v >= r.aviso[0] && v <= r.aviso[1] ? "#FB923C" : "#F87171"; }
 function piscinaTxt() {
   if (!PISC?.instalado) return "";
   const v = (x, d) => x?.valor == null ? null : x.valor.toFixed(d).replace(".", ",");
-  const ph = v(PISC.ph, 1), phMal = PISC.ph?.valor != null && (PISC.ph.valor < 7.0 || PISC.ph.valor > 7.6);
+  const pinta = (k, x, txt) => `<b style="color:${piscColor(k, k === "sal" && /ppm|mg/i.test(x.unidad || "") ? x.valor / 1000 : x.valor) || "inherit"};font-weight:800">${txt}</b>`;
   const sal = PISC.sal?.valor == null ? null : (/ppm|mg/i.test(PISC.sal.unidad) ? Math.round(PISC.sal.valor) + " ppm" : v(PISC.sal, 1) + " " + (PISC.sal.unidad || "g/L"));
-  const t = [v(PISC.temp, 1) ? `🌡️ ${v(PISC.temp, 1)} °C` : "", ph ? (phMal ? `<em>pH ${ph}</em>` : `pH ${ph}`) : "", sal ? `🧂 ${sal}` : ""].filter(Boolean).join(" · ");
+  const t = [v(PISC.temp, 1) ? `🌡️ ${v(PISC.temp, 1)} °C` : "", v(PISC.ph, 1) ? "pH " + pinta("ph", PISC.ph, v(PISC.ph, 1)) : "", sal ? "🧂 " + pinta("sal", PISC.sal, sal) : "", v(PISC.orp, 0) ? "ORP " + pinta("orp", PISC.orp, v(PISC.orp, 0) + " mV") : ""].filter(Boolean).join(" · ");
   if (!t) return `<small class="pisc" style="opacity:.7">🏊 El clorador mide cuando la bomba está en marcha</small>`;
   const f = [PISC.temp, PISC.ph, PISC.sal].find((x) => x?.viejo && x.fecha);
-  return `<small class="pisc"${PISC.midiendo ? "" : ' style="opacity:.7"'}>${t}${!PISC.midiendo && f ? ` · <span style="opacity:.8">medido ${new Date(f.fecha).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>` : ""}</small>`;
+  return `<small class="pisc" style="color:var(--ink)">${t}${!PISC.midiendo && f ? ` · <span style="opacity:.6">medido ${new Date(f.fecha).toLocaleString("es-ES", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>` : ""}</small>`;
 }
 
 /* ---------- radar de lluvia (RainViewer, últimas 2 h, cada 10 min) sobre mapa oscuro ---------- */
