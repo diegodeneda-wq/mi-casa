@@ -26,6 +26,7 @@ export function arrancarIA({ app, opts, log, contexto, vozHA, load, save, audios
   const hablar = async (t) => { try { return await vozNatural(t); } catch (e) { log("IA voz natural:", e.message); return vozHA(t); } };
   const clave = () => String(opts.gemini_key || "").trim();
   const charlas = new Map(); // sesión → { t, msgs:[{role,parts}] }
+  let buscaCon = null; // modelo con el que funciona la búsqueda de Google
   let modelo = load ? load("ia_modelo.json", {}).modelo || null : null;
 
   async function gemini(ruta, body, ms = 45000) {
@@ -83,9 +84,17 @@ ${ctx}`;
     const base = { systemInstruction: { parts: [{ text: sistema }] }, contents: [...ch.msgs.slice(-12), { role: "user", parts: parteUsuario }],
       generationConfig: { temperature: 0.6, thinkingConfig: { thinkingLevel: "low" } } };
     try {
-      let j;
-      try { j = await generar({ ...base, tools: [{ google_search: {} }] }); }
-      catch (e) { if (e.status === 401 || e.status === 403) throw e; log("IA: sin búsqueda de Google:", String(e.message).slice(0, 100)); j = await generar(base); }
+      // con búsqueda de Google: se prueba en cada modelo (el nivel gratis no la da en todos); si ninguno, sin búsqueda pero avisando
+      let j = null;
+      const cands = await candidatos(), orden = buscaCon ? [buscaCon, ...cands.filter((x) => x !== buscaCon)] : cands;
+      for (const m of orden.slice(0, 6)) {
+        try { j = await gemini(`/models/${m}:generateContent`, { ...base, tools: [{ google_search: {} }] }, 20000); if (buscaCon !== m) log("IA: busca en Google con", m); buscaCon = m; break; }
+        catch (e) { if (e.status === 401) throw e; log(`IA: ${m} sin búsqueda (${e.status || e.name})`); if (buscaCon === m) buscaCon = null; }
+      }
+      if (!j) {
+        const sinBusq = { ...base, systemInstruction: { parts: [{ text: sistema + "\nAHORA NO PUEDES BUSCAR EN INTERNET. Si te preguntan algo actual o local (farmacia de guardia, horarios, noticias, precios, resultados), di claramente que ahora no puedes consultarlo; NUNCA inventes nombres, direcciones ni horarios." }] } };
+        j = await generar(sinBusq);
+      }
       const txt = (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
       let oido = "", resp = txt;
       const m = txt.match(/OIDO:\s*([\s\S]*?)\s*RESPUESTA:\s*([\s\S]*)/i);
