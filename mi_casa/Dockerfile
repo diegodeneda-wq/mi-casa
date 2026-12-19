@@ -7,7 +7,7 @@ ARG BUILD_ARCH
 ARG GO2RTC_VERSION=v1.9.14
 
 # Node.js para el servidor y go2rtc para el vídeo en directo de las Reolink
-RUN apk add --no-cache nodejs npm
+RUN apk add --no-cache nodejs npm openssl
 COPY --from=go2rtc /usr/local/bin/go2rtc /usr/local/bin/go2rtc
 
 WORKDIR /app

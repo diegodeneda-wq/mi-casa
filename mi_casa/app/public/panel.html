@@ -298,6 +298,19 @@ body.apretado #accs .btn{min-height:44px!important;font-size:clamp(14px,1.4vw,20
 .rbar{display:flex;align-items:center;gap:10px;margin-top:10px}
 .rbar input{flex:1;accent-color:#38BDF8}
 .rleg{display:flex;height:8px;border-radius:4px;overflow:hidden;margin:6px 0 2px}
+
+#iaOv .icaja{background:#0B1220;color:#E6EDF6;border:1px solid #1E2A3D;border-radius:22px;width:min(820px,94vw);height:min(86vh,760px);display:flex;flex-direction:column;padding:16px 18px;box-shadow:0 20px 60px rgba(0,0,0,.6)}
+#iaMsgs{flex:1;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:6px 2px}
+#iaMsgs .yo,#iaMsgs .ia{max-width:82%;padding:10px 14px;border-radius:16px;font-size:18px;line-height:1.35}
+#iaMsgs .yo{align-self:flex-end;background:#2563EB;border-bottom-right-radius:4px}
+#iaMsgs .ia{align-self:flex-start;background:#162238;border-bottom-left-radius:4px}
+#iaMsgs .ia.err{background:#3B1420;color:#FECDD3}
+.iabar{display:flex;gap:10px;align-items:center;margin-top:10px}
+.iabar input{flex:1;font:inherit;font-size:18px;padding:12px 14px;border-radius:14px;border:1px solid #2A3A55;background:#111A2B;color:#fff}
+#iaMic{width:78px;height:78px;border-radius:50%;border:0;font-size:34px;cursor:pointer;background:linear-gradient(135deg,#8B5CF6,#2563EB);color:#fff;box-shadow:0 0 0 0 rgba(139,92,246,.6)}
+#iaMic.rec{background:linear-gradient(135deg,#F43F5E,#F97316);animation:iaPulso 1.2s infinite}
+@keyframes iaPulso{0%{box-shadow:0 0 0 0 rgba(244,63,94,.6)}100%{box-shadow:0 0 0 22px rgba(244,63,94,0)}}
+#iaEstado{font-size:14px;color:#7C8BA5;min-height:18px;margin-top:6px;text-align:center}
 </style>
 </head>
 <body>
@@ -318,7 +331,7 @@ body.apretado #accs .btn{min-height:44px!important;font-size:clamp(14px,1.4vw,20
     <div class="reloj">
       <div class="r1"><b id="hora">--:--</b><b id="ctemp" class="cl"></b><b id="chum" class="cl"></b></div>
       <div class="r2"><div><small id="fecha"></small><small id="luz" class="luz"></small></div>
-      <div class="ir"><button class="ico" id="escBtn" data-escena="noche" title="A dormir: alarma dentro + cerrar la puerta">🌙</button><button class="ico" id="recBtn" title="¿De qué te aviso?">🔔</button><button class="ico" id="voz" title="Voz: activar o silenciar">🔊</button><button class="ico" id="temaBtn" title="Cambiar el fondo">🎨</button><button class="ico" id="menu" title="Menú completo">☰</button></div></div>
+      <div class="ir"><button class="ico" id="escBtn" data-escena="noche" title="A dormir: alarma dentro + cerrar la puerta">🌙</button><button class="ico" id="recBtn" title="¿De qué te aviso?">🔔</button><button class="ico" id="iaBtn" title="Hablar con la IA">✨</button><button class="ico" id="voz" title="Voz: activar o silenciar">🔊</button><button class="ico" id="temaBtn" title="Cambiar el fondo">🎨</button><button class="ico" id="menu" title="Menú completo">☰</button></div></div>
     </div>
     <div id="recs"></div>
     <div id="tira"></div>
@@ -1384,6 +1397,60 @@ async function abrirRadar() {
     setTimeout(() => document.getElementById("radarOv") && (clearInterval(radarTimer), document.getElementById("radarOv").remove()), 5 * 60000); // se cierra solo a los 5 min
   } catch (e) { const m = document.getElementById("rMapa"); if (m) m.innerHTML = `<p style="padding:20px">No pude cargar el radar: ${esc(e.message)}</p>`; }
 }
+
+/* ---------- asistente de IA (OpenAI): pulsas el micro, hablas, y te contesta en voz alta ---------- */
+const IA = { sesion: Math.random().toString(36).slice(2), rec: null, trozos: [], audio: null, ocupado: false, cierre: null };
+function iaMsg(t, quien, err) { const m = document.getElementById("iaMsgs"); if (!m) return; const d = document.createElement("div"); d.className = quien + (err ? " err" : ""); d.textContent = t; m.appendChild(d); m.scrollTop = m.scrollHeight; }
+const iaEst = (t) => { const e = document.getElementById("iaEstado"); if (e) e.textContent = t; };
+function iaVida() { clearTimeout(IA.cierre); IA.cierre = setTimeout(() => iaCerrar(), 5 * 60000); } // se cierra sola a los 5 min sin uso
+function iaCerrar() { try { IA.rec?.state === "recording" && IA.rec.stop(); } catch {} try { IA.audio?.pause(); } catch {} document.getElementById("iaOv")?.remove(); clearTimeout(IA.cierre); }
+async function abrirIA() {
+  iaCerrar();
+  const o = document.createElement("div"); o.id = "iaOv";
+  o.style.cssText = "position:fixed;inset:0;z-index:70;background:rgba(3,7,14,.82);display:grid;place-items:center;padding:2vh 2vw";
+  o.innerHTML = `<div class="icaja"><div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><b style="font-size:22px;flex:1">✨ Pregúntame lo que quieras</b><button data-icerrar style="font-size:20px;border:0;background:#1E2A3D;color:#fff;border-radius:12px;width:44px;height:44px;cursor:pointer">✕</button></div>
+    <div id="iaMsgs"></div>
+    <div class="iabar"><input id="iaTxt" placeholder="Escribe aquí… o pulsa el micro y habla" autocomplete="off"><button id="iaMic" title="Hablar">🎙️</button></div>
+    <div id="iaEstado"></div></div>`;
+  o.addEventListener("click", (e) => { if (e.target === o || e.target.closest("[data-icerrar]")) iaCerrar(); });
+  document.body.appendChild(o); iaVida();
+  document.getElementById("iaTxt").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.value.trim()) { const t = e.target.value.trim(); e.target.value = ""; iaPreguntar(t); } });
+  document.getElementById("iaMic").onclick = iaMicro;
+  try { const s = await api("/api/ia/estado"); if (!s.listo) { iaMsg("Todavía no tengo la clave de OpenAI. Pégala en Home Assistant → Ajustes → Complementos → Mi Casa → Configuración → openai_key, y guarda.", "ia", true); return; } } catch {}
+  iaMsg("Hola, Diego. Pulsa el micro, habla, y vuelve a pulsarlo cuando acabes. También puedes escribir.", "ia");
+}
+async function iaMicro() {
+  iaVida();
+  if (IA.rec?.state === "recording") { IA.rec.stop(); return; }
+  try { IA.audio?.pause(); } catch {}
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { iaMsg(window.isSecureContext ? "Esta tablet no deja usar el micrófono aquí. Revisa el permiso de micrófono de Fully Kiosk." : "El navegador no deja usar el micrófono en esta dirección (no es https). De momento escribe la pregunta; lo arreglo para que el micro funcione.", "ia", true); return; }
+  let st; try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  catch (e) { iaMsg("No me dejan usar el micrófono (" + e.name + "). Hay que dar permiso de micrófono a Fully Kiosk.", "ia", true); return; }
+  const tipo = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported?.(t)) || "";
+  IA.trozos = []; IA.rec = new MediaRecorder(st, tipo ? { mimeType: tipo } : undefined);
+  IA.rec.ondataavailable = (e) => e.data.size && IA.trozos.push(e.data);
+  IA.rec.onstop = async () => {
+    st.getTracks().forEach((t) => t.stop()); document.getElementById("iaMic")?.classList.remove("rec"); clearTimeout(IA.tope);
+    const b = new Blob(IA.trozos, { type: IA.rec.mimeType || "audio/webm" }); if (b.size < 2000) { iaEst("No te oí. Vuelve a probar."); return; }
+    iaEst("Escuchando lo que dijiste…");
+    try { const r = await fetch("/api/ia/oir", { method: "POST", headers: { "Content-Type": b.type }, body: b, credentials: "same-origin" }); const j = await r.json();
+      if (!r.ok) throw new Error(j.error || "Error"); if (!j.texto) { iaEst("No te entendí. Vuelve a probar."); return; } iaPreguntar(j.texto); }
+    catch (e) { iaEst(""); iaMsg(e.message, "ia", true); }
+  };
+  IA.rec.start(); document.getElementById("iaMic").classList.add("rec"); iaEst("Te escucho… pulsa otra vez cuando acabes");
+  IA.tope = setTimeout(() => IA.rec?.state === "recording" && IA.rec.stop(), 30000); // como mucho 30 s
+}
+async function iaPreguntar(t) {
+  if (IA.ocupado) return; IA.ocupado = true; iaVida(); iaMsg(t, "yo"); iaEst("Pensando…");
+  try {
+    const r = await api("/api/ia/preguntar", { method: "POST", body: { texto: t, sesion: IA.sesion } });
+    iaMsg(r.texto || "…", "ia"); iaEst("");
+    if (r.audio) { IA.audio = new Audio(r.audio); IA.audio.play().catch(() => {}); }
+    else if (window.speechSynthesis && r.texto) { const u = new SpeechSynthesisUtterance(r.texto); u.lang = "es-ES"; speechSynthesis.speak(u); }
+  } catch (e) { iaEst(""); iaMsg(e.message, "ia", true); }
+  IA.ocupado = false; iaVida();
+}
+$("#iaBtn").onclick = abrirIA;
 
 $("#temaBtn").onclick = elegirTema;
 aplicarTema(temaElegido);

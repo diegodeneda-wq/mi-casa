@@ -3,10 +3,11 @@
 import express from "express";
 import httpProxy from "http-proxy";
 import http from "node:http";
+import https from "node:https";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { interpretar, hecho, esSi } from "./voz.js";
 import { arrancarHomeKit, estadoHomeKit } from "./homekit.js";
@@ -14,6 +15,7 @@ import { arrancarCoche } from "./coche.js";
 import { arrancarLuz } from "./luz.js";
 import { arrancarFacturas } from "./facturas.js";
 import { arrancarPiscina } from "./piscina.js";
+import { arrancarIA } from "./ia.js";
 import { arrancarIpFija } from "./ipfija.js";
 import { arrancarEnergia } from "./energia.js";
 import { arrancarAvisos } from "./avisos.js";
@@ -33,7 +35,7 @@ function save(n, v) { const tmp = file(n) + ".tmp"; fs.writeFileSync(tmp, JSON.s
 
 const opts = Object.assign({
   pin: "", nuki_token: "", shelly_cloud_server: "", shelly_cloud_key: "",
-  reolink_user: "admin", reolink_password: "", demo: false,
+  reolink_user: "admin", reolink_password: "", openai_key: "", demo: false,
 }, load("options.json", {}));
 
 let ubicaciones = load("ubicaciones.json", [
@@ -79,6 +81,39 @@ async function hablar(texto, tipo) {
     audio = `/api/voz-audio/${id}`;
   } catch (e) { log("Voz:", e.message); }
   emitir({ tipo: "voz", de: tipo, texto, audio }); // sin audio, la tablet lo intenta con su propia voz
+}
+
+
+// voz de Home Assistant → mp3 guardado aquí (lo usa el asistente de IA como plan B)
+async function vozMp3(texto) {
+  const motor = (await ha("/states")).map((x) => x.entity_id).filter((i) => i.startsWith("tts.")).sort((a) => (a.includes("google") ? -1 : 1))[0];
+  if (!motor) throw new Error("sin voz en Home Assistant");
+  const r = await ha("/tts_get_url", { engine_id: motor, message: texto, language: "es", cache: true });
+  const ruta = r.path || new URL(r.url).pathname, base = haBase ? haBase.replace(/\/api$/, "") : null;
+  const mp3 = await fetchT(base + ruta, { headers: { Authorization: `Bearer ${HA_TOKEN}` } }, 10000);
+  if (!mp3.ok) throw new Error(`HTTP ${mp3.status}`);
+  const id = crypto.randomUUID().slice(0, 12); audios.set(id, Buffer.from(await mp3.arrayBuffer()));
+  while (audios.size > 30) audios.delete(audios.keys().next().value);
+  return `/api/voz-audio/${id}`;
+}
+// resumen de la casa para el asistente (solo lectura)
+async function contextoCasa() {
+  const L = [], f1 = (x) => (x == null ? "?" : (Math.round(x * 10) / 10).toString().replace(".", ","));
+  L.push("Fecha y hora: " + new Date().toLocaleString("es-ES", { timeZone: "Europe/Madrid", dateStyle: "full", timeStyle: "short" }));
+  try { const t = await obtenerTiempo(...SITIOS.casa), h = t.dias?.[0] || {};
+    L.push(`Tiempo en casa: ${f1(t.ahora?.temp)} °C ahora, máx ${f1(h.max)} / mín ${f1(h.min)}, prob. lluvia hoy ${h.lluvia ?? "?"} %, viento ${f1(t.ahora?.viento)} km/h.`);
+    const prox = (t.horas || []).filter((x) => Date.parse(x.hora) > Date.now() - 3600000).slice(0, 12).map((x) => `${x.hora.slice(11, 13)}h ${f1(x.temp)}° ${x.lluvia ?? 0}% ${f1(x.mm)}mm`).join("; ");
+    if (prox) L.push("Próximas horas (hora temp prob_lluvia mm): " + prox);
+    if (t.dias?.length > 1) L.push("Próximos días: " + t.dias.slice(1, 6).map((d) => `${d.fecha} ${f1(d.min)}–${f1(d.max)}° lluvia ${d.lluvia ?? 0}%`).join("; "));
+  } catch {}
+  try { const st = await ha("/states"), v = (id) => { const e = st.find((x) => x.entity_id === id); const n = parseFloat(e?.state); return Number.isFinite(n) ? n : null; };
+    for (const e of st.filter((x) => /^sensor\..+_odometer$/.test(x.entity_id))) { const b = e.entity_id.slice(7, -9), soc = v(`sensor.${b}_state_of_charge`);
+      L.push(soc != null ? `Coche ${b.toUpperCase()} (Mercedes eCitan eléctrica): batería ${f1(soc)} %, autonomía ${f1(v(`sensor.${b}_range_electric`))} km, ${f1(v(`sensor.${b}_odometer`))} km totales.`
+        : `Coche ${b.toUpperCase()} (Mercedes GLC): depósito ${f1(v(`sensor.${b}_fuel_level`))} %, autonomía ${f1(v(`sensor.${b}_range_liquid`))} km, media desde siempre ${f1(v(`sensor.${b}_liquid_consumption_reset`))} L/100 km.`); }
+    const est = st.find((x) => /^climate\.estufa/.test(x.entity_id)); if (est) L.push(`Estufa de pellets: ${est.state}, temperatura del aire ${est.attributes?.current_temperature ?? "?"} °C.`);
+  } catch {}
+  try { const a = globalThis.energiaAhora?.(); if (a) L.push("Consumo eléctrico ahora (kW): " + Object.entries(a).filter(([, x]) => x != null).map(([k, x]) => `${k} ${f1(x)}`).join(", ")); } catch {}
+  return L.join("\n");
 }
 
 /* ---------------- utilidades HTTP ---------------- */
@@ -795,6 +830,7 @@ const cocheMod = arrancarCoche({ app, ha, haToken: HA_TOKEN, load, save, log, ev
 arrancarLuz({ app, coche: cocheMod, dispositivos: () => dispositivos });
 arrancarFacturas({ app, load, save, log });
 arrancarPiscina({ app, ha, log });
+arrancarIA({ app, opts, log, audios, contexto: contextoCasa, vozHA: vozMp3 });
 arrancarEnergia({ app, load, save, log, fetchT, evento });
 // diagnóstico: ¿llega la hora por NTP desde casa? (para el reloj de Home Assistant)
 app.get("/api/diag/ntp", async (req, res) => {
@@ -979,10 +1015,21 @@ app.get("/go2rtc/api/hls/init.mp4", async (req, res) => {
 app.use("/go2rtc", (req, res) => { if (!autenticado(req)) return res.status(401).end(); req.url = req.originalUrl; proxy.web(req, res); });
 
 const server = http.createServer(app);
-server.on("upgrade", (req, socket, head) => {
+const alSubir = (req, socket, head) => {
   if (req.url.startsWith("/go2rtc/") && autenticado(req)) proxy.ws(req, socket, head);
   else socket.destroy();
-});
+};
+server.on("upgrade", alSubir);
+// también por https (puerto 8443, certificado propio): el micrófono del navegador solo funciona en https
+const HTTPS_PORT = Number(process.env.HTTPS_PORT || 8443);
+try {
+  const k = file("https.key"), c = file("https.crt");
+  if (!fs.existsSync(k) || !fs.existsSync(c)) execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-keyout", k, "-out", c, "-days", "3650", "-subj", "/CN=mi-casa",
+    "-addext", "subjectAltName=IP:192.168.68.67,IP:100.113.42.90,IP:127.0.0.1,DNS:homeassistant.local,DNS:homeassistant"], { stdio: "ignore" });
+  const s2 = https.createServer({ key: fs.readFileSync(k), cert: fs.readFileSync(c) }, app);
+  s2.on("upgrade", alSubir); s2.on("error", (e) => log("https:", e.message));
+  s2.listen(HTTPS_PORT, () => log(`Mi Casa también en https, puerto ${HTTPS_PORT}`));
+} catch (e) { log("https no disponible:", e.message); }
 
 server.listen(PORT, () => {
   log(`Mi Casa escuchando en el puerto ${PORT}`);

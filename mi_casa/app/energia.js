@@ -173,6 +173,7 @@ export function arrancarEnergia({ app, load, save, log, fetchT, evento }) {
   // para conectar cada medidor cuando llegue: { id: "aerotermia", ip: "192.168.68.x", canal: 0 }
   // otra parte de Mi Casa cambia la IP de un Shelly (IP fija): se apunta aquí también
   globalThis.energiaFuentes = () => cfg.fuentes;
+  globalThis.energiaAhora = () => ({ ...ahora });
   globalThis.energiaCambiarIP = (vieja, nueva, id) => { let c = false; for (const g of Object.values(cfg.fuentes)) if (id && g.id ? g.id === id : g.ip === vieja) { g.ip = nueva; if (id) g.id = id; c = true; } if (c) save("energia_cfg.json", cfg); };
   app.post("/api/energia/fuente", (req, res) => {
     const { id, ip, canal } = req.body || {};
