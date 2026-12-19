@@ -116,6 +116,17 @@ async function contextoCasa() {
   return L.join("\n");
 }
 
+// enciende la pantalla de las tablets con Fully Kiosk (integración de Home Assistant) y trae el panel al frente
+async function despertarTablets() {
+  try {
+    const t = await ha("/template", { template: "{{ integration_entities('fully_kiosk') | join(',') }}" });
+    const ids = String(t || "").match(/[a-z_]+\.[a-z0-9_]+/g) || [];
+    const pant = ids.filter((i) => /^switch\..+_pantalla$/.test(i)), frente = ids.filter((i) => /^button\..+_traer_al_primer_plano$/.test(i));
+    if (pant.length) await ha("/services/switch/turn_on", { entity_id: pant });
+    if (frente.length) await ha("/services/button/press", { entity_id: frente });
+  } catch (e) { log("Tablets:", e.message); }
+}
+
 /* ---------------- utilidades HTTP ---------------- */
 async function fetchT(url, init = {}, ms = 6000) {
   const ac = new AbortController(); const t = setTimeout(() => ac.abort(), ms);
@@ -398,6 +409,7 @@ async function ringConectar() {
       c.onDoorbellPressed.subscribe(() => {
         const d = dispositivos.find((x) => x.marca === "ring" && x.ringId === String(c.id));
         evento({ tipo: "timbre", disp: d?.id, ubic: d?.ubicacion, texto: `🔔 Han llamado al timbre (${d?.nombre || c.name})`, voz: "Están llamando a la puerta" });
+        despertarTablets();
         // el directo abierto se queda "enganchado" a esta llamada y Ring ya no avisaría de la siguiente:
         // se corta la conexión de vídeo con Ring y la tablet abre una nueva
         clearTimeout(ring.renovar); ring.renovar = setTimeout(() => { log("Timbre: renuevo la conexión de vídeo"); go2rtcArrancar(); }, 5000);
@@ -873,7 +885,7 @@ app.post("/api/timbre/prueba", (req, res) => {
   const d = dispositivos.find((x) => x.id === req.body?.id) || dispositivos.find((x) => x.tipo === "timbre");
   const ev = { id: crypto.randomUUID(), ts: Date.now(), tipo: "timbre", prueba: true, disp: d?.id, ubic: d?.ubicacion, texto: `🔔 Prueba del timbre (${d?.nombre || "timbre"})` };
   emitir(ev); // no se guarda en Avisos
-  hablar("Esto es una prueba. Están llamando a la puerta.", "timbre");
+  hablar("Esto es una prueba. Están llamando a la puerta.", "timbre"); despertarTablets();
   res.json({ ok: true, pantallas: oyentes.size });
 });
 
