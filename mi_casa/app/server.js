@@ -35,7 +35,7 @@ function save(n, v) { const tmp = file(n) + ".tmp"; fs.writeFileSync(tmp, JSON.s
 
 const opts = Object.assign({
   pin: "", nuki_token: "", shelly_cloud_server: "", shelly_cloud_key: "",
-  reolink_user: "admin", reolink_password: "", openai_key: "", demo: false,
+  reolink_user: "admin", reolink_password: "", gemini_key: "", demo: false,
 }, load("options.json", {}));
 
 let ubicaciones = load("ubicaciones.json", [
@@ -830,7 +830,7 @@ const cocheMod = arrancarCoche({ app, ha, haToken: HA_TOKEN, load, save, log, ev
 arrancarLuz({ app, coche: cocheMod, dispositivos: () => dispositivos });
 arrancarFacturas({ app, load, save, log });
 arrancarPiscina({ app, ha, log });
-arrancarIA({ app, opts, log, audios, contexto: contextoCasa, vozHA: vozMp3 });
+arrancarIA({ app, opts, log, contexto: contextoCasa, vozHA: vozMp3 });
 arrancarEnergia({ app, load, save, log, fetchT, evento });
 // diagnóstico: ¿llega la hora por NTP desde casa? (para el reloj de Home Assistant)
 app.get("/api/diag/ntp", async (req, res) => {

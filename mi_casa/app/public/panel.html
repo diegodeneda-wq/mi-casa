@@ -1398,12 +1398,12 @@ async function abrirRadar() {
   } catch (e) { const m = document.getElementById("rMapa"); if (m) m.innerHTML = `<p style="padding:20px">No pude cargar el radar: ${esc(e.message)}</p>`; }
 }
 
-/* ---------- asistente de IA (OpenAI): pulsas el micro, hablas, y te contesta en voz alta ---------- */
-const IA = { sesion: Math.random().toString(36).slice(2), rec: null, trozos: [], audio: null, ocupado: false, cierre: null };
+/* ---------- asistente de IA (Google Gemini, gratis): pulsas el micro, hablas, y te contesta en voz alta ---------- */
+const IA = { sesion: Math.random().toString(36).slice(2), rec: null, audio: null, ocupado: false, cierre: null };
 function iaMsg(t, quien, err) { const m = document.getElementById("iaMsgs"); if (!m) return; const d = document.createElement("div"); d.className = quien + (err ? " err" : ""); d.textContent = t; m.appendChild(d); m.scrollTop = m.scrollHeight; }
 const iaEst = (t) => { const e = document.getElementById("iaEstado"); if (e) e.textContent = t; };
 function iaVida() { clearTimeout(IA.cierre); IA.cierre = setTimeout(() => iaCerrar(), 5 * 60000); } // se cierra sola a los 5 min sin uso
-function iaCerrar() { try { IA.rec?.state === "recording" && IA.rec.stop(); } catch {} try { IA.audio?.pause(); } catch {} document.getElementById("iaOv")?.remove(); clearTimeout(IA.cierre); }
+function iaCerrar() { try { IA.rec?.parar(false); } catch {} try { IA.audio?.pause(); } catch {} document.getElementById("iaOv")?.remove(); clearTimeout(IA.cierre); }
 async function abrirIA() {
   iaCerrar();
   const o = document.createElement("div"); o.id = "iaOv";
@@ -1416,37 +1416,55 @@ async function abrirIA() {
   document.body.appendChild(o); iaVida();
   document.getElementById("iaTxt").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.value.trim()) { const t = e.target.value.trim(); e.target.value = ""; iaPreguntar(t); } });
   document.getElementById("iaMic").onclick = iaMicro;
-  try { const s = await api("/api/ia/estado"); if (!s.listo) { iaMsg("Todavía no tengo la clave de OpenAI. Pégala en Home Assistant → Ajustes → Complementos → Mi Casa → Configuración → openai_key, y guarda.", "ia", true); return; } } catch {}
+  try { const s = await api("/api/ia/estado"); if (!s.listo) { iaMsg("Todavía no tengo la clave gratuita de Google Gemini. Pégala en Home Assistant → Ajustes → Complementos → Mi Casa → Configuración → gemini_key, y guarda.", "ia", true); return; } } catch {}
   iaMsg("Hola, Diego. Pulsa el micro, habla, y vuelve a pulsarlo cuando acabes. También puedes escribir.", "ia");
 }
+// se graba en WAV (16 kHz, mono): es lo que entiende Gemini directamente
 async function iaMicro() {
   iaVida();
-  if (IA.rec?.state === "recording") { IA.rec.stop(); return; }
+  if (IA.rec) { IA.rec.parar(); return; }
   try { IA.audio?.pause(); } catch {}
-  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) { iaMsg(window.isSecureContext ? "Esta tablet no deja usar el micrófono aquí. Revisa el permiso de micrófono de Fully Kiosk." : "El navegador no deja usar el micrófono en esta dirección (no es https). De momento escribe la pregunta; lo arreglo para que el micro funcione.", "ia", true); return; }
-  let st; try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
+  if (!navigator.mediaDevices?.getUserMedia) { iaMsg(window.isSecureContext ? "Esta tablet no deja usar el micrófono aquí. Revisa el permiso de micrófono de Fully Kiosk." : "El micrófono solo funciona si la tablet abre el panel por https (puerto 8443). De momento escribe la pregunta.", "ia", true); return; }
+  let st; try { st = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, channelCount: 1 } }); }
   catch (e) { iaMsg("No me dejan usar el micrófono (" + e.name + "). Hay que dar permiso de micrófono a Fully Kiosk.", "ia", true); return; }
-  const tipo = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4", "audio/ogg"].find((t) => MediaRecorder.isTypeSupported?.(t)) || "";
-  IA.trozos = []; IA.rec = new MediaRecorder(st, tipo ? { mimeType: tipo } : undefined);
-  IA.rec.ondataavailable = (e) => e.data.size && IA.trozos.push(e.data);
-  IA.rec.onstop = async () => {
-    st.getTracks().forEach((t) => t.stop()); document.getElementById("iaMic")?.classList.remove("rec"); clearTimeout(IA.tope);
-    const b = new Blob(IA.trozos, { type: IA.rec.mimeType || "audio/webm" }); if (b.size < 2000) { iaEst("No te oí. Vuelve a probar."); return; }
-    iaEst("Escuchando lo que dijiste…");
-    try { const r = await fetch("/api/ia/oir", { method: "POST", headers: { "Content-Type": b.type }, body: b, credentials: "same-origin" }); const j = await r.json();
-      if (!r.ok) throw new Error(j.error || "Error"); if (!j.texto) { iaEst("No te entendí. Vuelve a probar."); return; } iaPreguntar(j.texto); }
-    catch (e) { iaEst(""); iaMsg(e.message, "ia", true); }
-  };
-  IA.rec.start(); document.getElementById("iaMic").classList.add("rec"); iaEst("Te escucho… pulsa otra vez cuando acabes");
-  IA.tope = setTimeout(() => IA.rec?.state === "recording" && IA.rec.stop(), 30000); // como mucho 30 s
+  const ctx = new (window.AudioContext || window.webkitAudioContext)(), src = ctx.createMediaStreamSource(st), pr = ctx.createScriptProcessor(4096, 1, 1), trozos = [];
+  pr.onaudioprocess = (e) => trozos.push(new Float32Array(e.inputBuffer.getChannelData(0)));
+  src.connect(pr); pr.connect(ctx.destination);
+  IA.rec = { parar: async (enviar = true) => {
+    clearTimeout(IA.tope); IA.rec = null; pr.disconnect(); src.disconnect(); st.getTracks().forEach((t) => t.stop());
+    const sr = ctx.sampleRate; ctx.close().catch(() => {}); document.getElementById("iaMic")?.classList.remove("rec"); if (!enviar) return;
+    const total = trozos.reduce((a, x) => a + x.length, 0); if (total < sr * 0.4) { iaEst("No te oí. Vuelve a probar."); return; }
+    const todo = new Float32Array(total); let o = 0; for (const x of trozos) { todo.set(x, o); o += x.length; }
+    const k = sr / 16000, n = Math.floor(total / k), pcm = new Int16Array(n);
+    for (let i = 0; i < n; i++) { const v = Math.max(-1, Math.min(1, todo[Math.floor(i * k)])); pcm[i] = v < 0 ? v * 0x8000 : v * 0x7fff; }
+    const buf = new ArrayBuffer(44 + pcm.length * 2), dv = new DataView(buf), w = (p, t) => [...t].forEach((c, i) => dv.setUint8(p + i, c.charCodeAt(0)));
+    w(0, "RIFF"); dv.setUint32(4, 36 + pcm.length * 2, true); w(8, "WAVE"); w(12, "fmt "); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+    dv.setUint32(24, 16000, true); dv.setUint32(28, 32000, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); w(36, "data"); dv.setUint32(40, pcm.length * 2, true);
+    new Int16Array(buf, 44).set(pcm);
+    iaEnviarVoz(new Blob([buf], { type: "audio/wav" }));
+  } };
+  document.getElementById("iaMic").classList.add("rec"); iaEst("Te escucho… pulsa otra vez cuando acabes");
+  IA.tope = setTimeout(() => IA.rec?.parar(), 30000); // como mucho 30 s
+}
+async function iaEnviarVoz(wav) {
+  if (IA.ocupado) return; IA.ocupado = true; iaEst("Pensando…");
+  try {
+    const r = await fetch(`/api/ia/hablar?sesion=${IA.sesion}`, { method: "POST", headers: { "Content-Type": "audio/wav" }, body: wav, credentials: "same-origin" });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "Error " + r.status);
+    if (j.oido) iaMsg(j.oido, "yo"); iaResp(j);
+  } catch (e) { iaEst(""); iaMsg(e.message, "ia", true); }
+  IA.ocupado = false; iaVida();
+}
+function iaResp(r) {
+  iaMsg(r.texto || "…", "ia"); iaEst("");
+  if (r.audio) { IA.audio = new Audio(r.audio); IA.audio.play().catch(() => {}); }
+  else if (window.speechSynthesis && r.texto) { const u = new SpeechSynthesisUtterance(r.texto); u.lang = "es-ES"; speechSynthesis.speak(u); }
 }
 async function iaPreguntar(t) {
   if (IA.ocupado) return; IA.ocupado = true; iaVida(); iaMsg(t, "yo"); iaEst("Pensando…");
   try {
     const r = await api("/api/ia/preguntar", { method: "POST", body: { texto: t, sesion: IA.sesion } });
-    iaMsg(r.texto || "…", "ia"); iaEst("");
-    if (r.audio) { IA.audio = new Audio(r.audio); IA.audio.play().catch(() => {}); }
-    else if (window.speechSynthesis && r.texto) { const u = new SpeechSynthesisUtterance(r.texto); u.lang = "es-ES"; speechSynthesis.speak(u); }
+    iaResp(r);
   } catch (e) { iaEst(""); iaMsg(e.message, "ia", true); }
   IA.ocupado = false; iaVida();
 }

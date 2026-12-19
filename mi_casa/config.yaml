@@ -1,5 +1,5 @@
 name: Mi Casa
-version: "0.32.0"
+version: "0.32.1"
 slug: mi_casa
 description: Tu propia app para Nuki, Reolink, Shelly y Ring en todas tus casas
 url: "https://github.com/diegodeneda-wq/mi-casa"
@@ -18,7 +18,7 @@ options:
   shelly_cloud_key: ""
   reolink_user: "admin"
   reolink_password: ""
-  openai_key: ""
+  gemini_key: ""
 schema:
   pin: "match(^[0-9]{4,8}$)"
   nuki_token: "password?"
@@ -26,4 +26,4 @@ schema:
   shelly_cloud_key: "password?"
   reolink_user: "str?"
   reolink_password: "password?"
-  openai_key: "password?"
+  gemini_key: "password?"
