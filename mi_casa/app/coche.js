@@ -339,6 +339,41 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
       ajustes: { bateriaKWh: cfg.bateriaKWh, precioKWh: cfg.precioKWh },
     });
   });
+
+  /* ---------- GASOLINA: consumo real de los últimos 100 km (L/100 km) ----------
+     El Mercedes da la media "desde el arranque" (se pone a cero en cada viaje). Al acabar cada tramo se guarda
+     km y media → litros = media × km / 100; sumando los tramos más recientes hasta 100 km sale el consumo real. */
+  let tramosG = load("gasolina_tramos.json", {}); // { base: [{fin, km, l100}] }
+  const ultG = {};
+  const numS = (e) => { const n = parseFloat(e?.state); return Number.isFinite(n) ? n : null; };
+  async function rellenaHistoria(b) {
+    if (tramosG[b]?.length) return;
+    try {
+      const desde = new Date(Date.now() - 10 * 864e5).toISOString();
+      const h = await ha(`/history/period/${desde}?filter_entity_id=sensor.${b}_distance_start,sensor.${b}_liquid_consumption_start&minimal_response&no_attributes`);
+      const d = (h.find((x) => x[0]?.entity_id === `sensor.${b}_distance_start`) || []).map((x) => ({ t: Date.parse(x.last_changed), v: numS(x) })).filter((x) => x.v != null);
+      const c = (h.find((x) => x[0]?.entity_id === `sensor.${b}_liquid_consumption_start`) || []).map((x) => ({ t: Date.parse(x.last_changed), v: numS(x) })).filter((x) => x.v != null);
+      const media = (t) => { let m = null; for (const x of c) { if (x.t <= t + 60000) m = x.v; else break; } return m; };
+      const out = [];
+      for (let i = 1; i < d.length; i++) if (d[i].v < d[i - 1].v - 0.05 && d[i - 1].v > 0.5) { const l = media(d[i - 1].t); if (l != null && l > 0) out.push({ fin: d[i - 1].t, km: d[i - 1].v, l100: l }); }
+      tramosG[b] = out.reverse().slice(0, 300); save("gasolina_tramos.json", tramosG);
+      log(`Gasolina ${b}: ${out.length} tramos recuperados del historial`);
+    } catch (e) { log("Gasolina historial:", e.message); }
+  }
+  function apuntaG(b, km, l100) {
+    const u = ultG[b];
+    if (u && km != null && km < u.km - 0.05 && u.km > 0.5 && u.l100 > 0) { (tramosG[b] ||= []).unshift({ fin: u.t, km: u.km, l100: u.l100 }); tramosG[b] = tramosG[b].slice(0, 300); save("gasolina_tramos.json", tramosG); }
+    if (km != null) ultG[b] = { km, l100: l100 ?? u?.l100, t: Date.now() };
+  }
+  function ultimos100(b, actual) {
+    const lista = [...(actual && actual.km > 0.5 && actual.l100 > 0 ? [actual] : []), ...(tramosG[b] || [])];
+    let km = 0, l = 0; for (const t of lista) { km += t.km; l += (t.l100 * t.km) / 100; if (km >= 100) break; }
+    return km >= 5 ? { valor: +((l / km) * 100).toFixed(1), km: Math.round(km) } : null;
+  }
+  // se mira cada 2 min aunque nadie tenga el panel abierto, para no perder tramos
+  setInterval(async () => { try { const todos = await ha("/states");
+    for (const e of todos.filter((x) => /^sensor\..+_liquid_consumption_start$/.test(x.entity_id))) { const b = e.entity_id.slice(7, -25);
+      rellenaHistoria(b); apuntaG(b, numS(todos.find((x) => x.entity_id === `sensor.${b}_distance_start`)), numS(e)); } } catch {} }, 120000);
   // todos los coches de la cuenta (eCitan eléctrico y GLC de gasolina), para el panel
   app.get("/api/coches", async (req, res) => {
     try {
@@ -347,7 +382,9 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
       const v = (id) => { const e = por(id); const n = parseFloat(e?.state); return Number.isFinite(n) ? n : null; };
       res.json(bases.map((b) => {
         const soc = v(`sensor.${b}_state_of_charge`), elec = soc != null;
-        return { id: b, matricula: b.toUpperCase(), electrico: elec, soc, autonomia: elec ? v(`sensor.${b}_range_electric`) : v(`sensor.${b}_range_liquid`),
+        let l100 = null;
+        if (!elec && por(`sensor.${b}_liquid_consumption_start`)) { rellenaHistoria(b); const km = v(`sensor.${b}_distance_start`), lc = v(`sensor.${b}_liquid_consumption_start`); apuntaG(b, km, lc); l100 = ultimos100(b, { km, l100: lc }); }
+        return { id: b, l100, mediaTotal: elec ? null : v(`sensor.${b}_liquid_consumption_reset`), matricula: b.toUpperCase(), electrico: elec, soc, autonomia: elec ? v(`sensor.${b}_range_electric`) : v(`sensor.${b}_range_liquid`),
           deposito: v(`sensor.${b}_fuel_level`), km: v(`sensor.${b}_odometer`), cargando: por(`binary_sensor.${b}_charging_active`)?.state === "on",
           cerrado: por(`lock.${b}_lock`) ? por(`lock.${b}_lock`).state === "locked" : null };
       }).sort((a, b) => (b.electrico ? 1 : 0) - (a.electrico ? 1 : 0)));
