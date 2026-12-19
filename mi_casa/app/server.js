@@ -793,6 +793,20 @@ const cocheMod = arrancarCoche({ app, ha, haToken: HA_TOKEN, load, save, log, ev
 arrancarLuz({ app, coche: cocheMod, dispositivos: () => dispositivos });
 arrancarFacturas({ app, load, save, log });
 arrancarEnergia({ app, load, save, log, fetchT, evento });
+// diagnóstico: ¿llega la hora por NTP desde casa? (para el reloj de Home Assistant)
+app.get("/api/diag/ntp", async (req, res) => {
+  const dgram = await import("node:dgram");
+  const probar = (host) => new Promise((ok) => {
+    const s = dgram.createSocket("udp4"), m = Buffer.alloc(48); m[0] = 0x1b; const t0 = Date.now();
+    const fin = (r) => { try { s.close(); } catch {} ok({ host, ...r }); };
+    const tm = setTimeout(() => fin({ error: "sin respuesta" }), 3000);
+    s.on("message", (b) => { clearTimeout(tm); const seg = b.readUInt32BE(40) - 2208988800; fin({ hora: new Date(seg * 1000).toISOString(), desfaseMin: Math.round((seg * 1000 - (t0 + Date.now()) / 2) / 60000) }); });
+    s.on("error", (e) => { clearTimeout(tm); fin({ error: e.message }); });
+    s.send(m, 123, host);
+  });
+  let web = null; try { const r = await fetchT("https://api.open-meteo.com/v1/forecast?latitude=43&longitude=-8&current=temperature_2m", {}, 5000); web = r.headers.get("date"); } catch (e) { web = e.message; }
+  res.json({ local: new Date().toISOString(), web, ntp: await Promise.all(["192.168.68.1", "192.168.1.1", "time.cloudflare.com", "pool.ntp.org", "hora.roa.es", "time.google.com"].map(probar)) });
+});
 app.get("/api/shelly/config", (req, res) => res.json({ dispositivos: dispositivos.filter((d) => d.marca === "shelly").map((d) => ({ nombre: d.nombre, tipo: d.tipo, ip: d.ip, mac: d.mac || null, conexion: d.conexion || null })), energia: globalThis.energiaFuentes?.() }));
 arrancarIpFija({ app, log, fetchT, cambiarIP: (vieja, nueva, mac, id) => {
   let c = false;
