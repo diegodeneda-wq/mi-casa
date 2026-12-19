@@ -433,6 +433,7 @@ function pintaExtra() {
   const s = SURF.find((x) => x.dia === hoy || x.dia === man);
   const surf = s ? `🏄 ${s.dia === hoy ? "Hoy" : "Mañana"} ${s.desde}–${s.hasta} h buen día en ${s.playa}` : "";
   el.innerHTML = [ex.sol, ex.marea, surf].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join("");
+  requestAnimationFrame(ajustaTiempo);
 }
 // detalle de un día: mañana, tarde y noche
 let TDATA = null;
@@ -482,8 +483,19 @@ async function tiempo() {
     TCAR = c; const exc = lineaExtra(c), pa = (c.mareas?.mareas || []).find((x) => x.tipo === "alta" && Date.parse(x.hora + ":00Z") > Date.parse(new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString()));
     $("#tCar").innerHTML = `<span>Cariño</span><i>${ico}</i><b>${r0(c.ahora?.temp)}°</b><span>${[esc(txt), `${r0(h.max)}° / ${r0(h.min)}°`, h.lluvia ? `💧 ${r0(h.lluvia)} %` : "", c.ahora?.viento != null ? `💨 ${r0(c.ahora.viento)} km/h ${DIRV(c.ahora.dirViento)}` : "", pa ? `🌊 pleamar ${hm(pa.hora)}` : ""].filter(Boolean).map((x) => `<span class="nw">${x}</span>`).join(" · ")}</span>`;
   } catch { $("#tCar").textContent = ""; }
+  requestAnimationFrame(ajustaTiempo);
 }
 
+// que todo el tiempo quepa dentro de su recuadro: si no cabe, se encoge un poco todo (como los avisos)
+function ajustaTiempo() {
+  const t = document.getElementById("tiempo"); if (!t) return;
+  const hijos = [...t.children]; let z = 1;
+  hijos.forEach((h) => (h.style.zoom = 1));
+  const cabe = () => t.scrollHeight <= t.clientHeight + 1;
+  while (!cabe() && z > 0.62) { z = +(z - 0.04).toFixed(2); hijos.forEach((h) => (h.style.zoom = z)); }
+}
+addEventListener("resize", () => setTimeout(ajustaTiempo, 100));
+setInterval(ajustaTiempo, 60000);
 /* ---------- reloj ---------- */
 function reloj() {
   const d = new Date();
@@ -533,7 +545,7 @@ async function leerClima() {
   try { const c = await api("/api/casa/clima"); const n = (x) => x.toFixed(1).replace(".", ",");
     $("#ctemp").innerHTML = c.temp != null ? `${n(c.temp)}<small>°</small>` : "";
     $("#chum").innerHTML = c.hum != null ? `${Math.round(c.hum)}<small>%</small>` : "";
-    const viejo = c.cuando && Date.now() - Date.parse(c.cuando) > 3 * 3600000; $("#ctemp").style.opacity = $("#chum").style.opacity = viejo ? .5 : 1;
+    $("#ctemp").style.opacity = $("#chum").style.opacity = 1; // siempre bien visibles (el sensor solo manda cuando cambia)
     $("#ctemp").title = "Temperatura de casa" + (c.cuando ? " · " + new Date(c.cuando).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" }) : "");
   } catch {}
 }
