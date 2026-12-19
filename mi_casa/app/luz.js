@@ -2,6 +2,16 @@
 // Precios de la factura de Octopus (nov 2026) con impuesto eléctrico (5,11 %) e IVA (21 %) ya sumados
 const IMP = 1.0511 * 1.21;
 const PRECIOS_FACTURA = { punta: 0.184, llano: 0.098, valle: 0.079 }; // €/kWh sin impuestos (se actualizan con la última factura guardada)
+// lo fijo de la factura (potencia, bono social, alquiler del contador) en €/día con impuestos: potencia lleva impuesto eléctrico + IVA; el resto solo IVA
+let FIJO_DIA = (40.73 / 30 * 1.0511 + (0.74 + 0.8) / 30) * 1.21;
+export function ponFijo(f) { if (+f?.importes?.potencia > 0 && +f.dias > 0) FIJO_DIA = (f.importes.potencia / f.dias * 1.0511 + ((+f.importes.bonoSocial || 0) + (+f.importes.alquiler || 0)) / f.dias) * 1.21; }
+// fijo acumulado desde el día 1 del mes en curso (hora de Madrid) hasta ahora
+export function fijoMes(d = new Date()) {
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Madrid", hour12: false, day: "numeric", hour: "2-digit", minute: "2-digit" }).formatToParts(d).map((x) => [x.type, x.value]));
+  const dias = (Number(p.day) - 1) + (Number(p.hour) % 24) / 24 + Number(p.minute) / 1440;
+  return +(dias * FIJO_DIA).toFixed(2);
+}
+export function fijoDia() { return +FIJO_DIA.toFixed(3); }
 export function ponPrecios(p) { for (const k of ["punta", "llano", "valle"]) if (+p?.[k] > 0) PRECIOS_FACTURA[k] = +p[k]; }
 const FESTIVOS = ["01-01", "01-06", "05-01", "08-15", "10-12", "11-01", "12-06", "12-08", "12-25"]; // nacionales fijos (valle todo el día)
 const NOMBRE = { punta: "Punta", llano: "Llano", valle: "Valle" }, COLOR = { punta: "#F4876A", llano: "#FFD65A", valle: "#2FE0B7" };

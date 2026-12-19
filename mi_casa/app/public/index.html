@@ -425,7 +425,7 @@ function tarjetaLuz(en) {
     if (s.pendiente) return `<tr style="opacity:.5"><td>${s.icono}</td><td>${esc(s.nombre)}</td><td colspan="2" style="text-align:right">⏳ pendiente</td></tr>`;
     return `<tr style="${est}"><td>${s.icono}</td><td>${esc(s.nombre)}</td>
       <td style="text-align:right"><b>${s.kw == null ? "—" : n(s.eurH) + " €/h"}</b><br><small style="color:var(--muted)">${s.kw == null ? "sin dato" : n(s.kw) + " kW"}</small></td>
-      <td style="text-align:right"><b>${n(s.mesEur)} €</b><br><small style="color:var(--muted)">${n(s.mesKWh, 0)} kWh</small></td></tr>`;
+      <td style="text-align:right"><b>${n(s.mesEur)} €</b><br><small style="color:var(--muted)">${n(s.mesKWh, 0)} kWh${s.mesFijo != null ? ` · ${n(s.mesFijo)} € fijo` : ""}</small></td></tr>`;
   }).join("");
   return `<h3 class="sec">⚡ Luz · consumo</h3>
   <div class="card" style="padding:12px 14px">

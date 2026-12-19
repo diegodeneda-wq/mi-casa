@@ -1,6 +1,6 @@
 // Consumo por secciones: AHORA (€/h, kW) y ESTE MES (€, kWh). Cada sección se rellena cuando tenga su medidor Shelly.
 // Fuente de cada sección: { ip, canal } de un Shelly Gen2/Gen3 (Pro 3EM / EM Gen3 en canales "em1:N", enchufes en "switch:0")
-import { precioAhora, precioEn } from "./luz.js";
+import { precioAhora, precioEn, fijoMes, fijoDia } from "./luz.js";
 
 const SECCIONES = [
   { id: "casa", nombre: "Casa entera", icono: "🏠" },
@@ -162,10 +162,11 @@ export function arrancarEnergia({ app, load, save, log, fetchT, evento }) {
       periodo, nombre, color, eurKWh, potenciaContratada: POTENCIA_CONTRATADA,
       bruto, errores: Object.fromEntries(Object.entries(fallos).filter(([, n]) => n)),
       picoHoy: mes._picos?.[hoy] || null, picoMes: mes._pico || null,
+      mesFijo: fijoMes(), fijoDia: fijoDia(),
       secciones: SECCIONES.map((s) => {
         const medida = s.id === "resto" ? !!cfg.fuentes.casa?.ip : !!cfg.fuentes[s.id]?.ip, kw = ahora[s.id];
         return { ...s, pendiente: !medida, sinDato: medida && kw == null, kw: kw ?? null, eurH: kw != null ? +(kw * eurKWh).toFixed(3) : null,
-          mesKWh: mes[s.id] ? +mes[s.id].kwh.toFixed(1) : medida ? 0 : null, mesEur: mes[s.id] ? +mes[s.id].eur.toFixed(2) : medida ? 0 : null };
+          mesKWh: mes[s.id] ? +mes[s.id].kwh.toFixed(1) : medida ? 0 : null, mesEur: s.id === "casa" && medida ? +((mes.casa?.eur || 0) + fijoMes()).toFixed(2) : mes[s.id] ? +mes[s.id].eur.toFixed(2) : medida ? 0 : null, ...(s.id === "casa" ? { mesEnergia: mes.casa ? +mes.casa.eur.toFixed(2) : 0, mesFijo: fijoMes() } : {}) };
       }),
     });
   });
