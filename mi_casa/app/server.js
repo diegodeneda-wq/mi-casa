@@ -626,6 +626,9 @@ app.disable("x-powered-by");
 app.use(express.json({ limit: "200kb" }));
 app.use(express.static(path.join(__dirname, "public"), { index: "index.html", maxAge: 0 }));
 app.use("/lib/leaflet", express.static(path.join(__dirname, "node_modules/leaflet/dist"), { maxAge: "7d" }));
+// "Hey Jarvis": motor de IA en el navegador (onnxruntime-web) y modelos de openWakeWord, servidos desde aquí (nada de internet)
+app.use("/lib/ort", express.static(path.join(__dirname, "node_modules/onnxruntime-web/dist"), { maxAge: "7d", setHeaders: (res, f) => { if (f.endsWith(".mjs")) res.setHeader("Content-Type", "text/javascript"); if (f.endsWith(".wasm")) res.setHeader("Content-Type", "application/wasm"); } }));
+app.use("/lib/oww", express.static(path.join(__dirname, "node_modules/openwakeword-wasm-browser/models"), { maxAge: "7d" }));
 
 const quienEs = (req) => { const t = cookie(req, "mc"); return (t && sesiones[t]?.persona) || null; };
 app.get("/api/sesion", (req, res) => res.json({ ok: autenticado(req), conPin: !!opts.pin, persona: quienEs(req), personas }));

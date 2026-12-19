@@ -307,6 +307,7 @@ body.apretado #accs .btn{min-height:44px!important;font-size:clamp(14px,1.4vw,20
 #iaMsgs .ia.err{background:#3B1420;color:#FECDD3}
 .iabar{display:flex;gap:10px;align-items:center;margin-top:10px}
 .iabar input{flex:1;font:inherit;font-size:18px;padding:12px 14px;border-radius:14px;border:1px solid #2A3A55;background:#111A2B;color:#fff}
+#iaBtn.oye{box-shadow:0 0 0 2px #8B5CF6 inset}
 #iaMic{width:78px;height:78px;border-radius:50%;border:0;font-size:34px;cursor:pointer;background:linear-gradient(135deg,#8B5CF6,#2563EB);color:#fff;box-shadow:0 0 0 0 rgba(139,92,246,.6)}
 #iaMic.rec{background:linear-gradient(135deg,#F43F5E,#F97316);animation:iaPulso 1.2s infinite}
 @keyframes iaPulso{0%{box-shadow:0 0 0 0 rgba(244,63,94,.6)}100%{box-shadow:0 0 0 22px rgba(244,63,94,0)}}
@@ -1414,16 +1415,17 @@ async function abrirIA() {
   iaCerrar();
   const o = document.createElement("div"); o.id = "iaOv";
   o.style.cssText = "position:fixed;inset:0;z-index:70;background:rgba(3,7,14,.82);display:grid;place-items:center;padding:2vh 2vw";
-  o.innerHTML = `<div class="icaja"><div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><b style="font-size:22px;flex:1">✨ Pregúntame lo que quieras</b><button data-icerrar style="font-size:20px;border:0;background:#1E2A3D;color:#fff;border-radius:12px;width:44px;height:44px;cursor:pointer">✕</button></div>
+  o.innerHTML = `<div class="icaja"><div style="display:flex;align-items:center;gap:10px;margin-bottom:6px"><b style="font-size:22px;flex:1">✨ Pregúntame lo que quieras</b><button data-ijarvis class="gbt" style="font-size:14px">${jarvisOn() ? "👂 «Hey Jarvis»: sí" : "👂 «Hey Jarvis»: no"}</button><button data-icerrar style="font-size:20px;border:0;background:#1E2A3D;color:#fff;border-radius:12px;width:44px;height:44px;cursor:pointer">✕</button></div>
     <div id="iaMsgs"></div>
     <div class="iabar"><input id="iaTxt" placeholder="Escribe aquí… o pulsa el micro y habla" autocomplete="off"><button id="iaMic" title="Hablar">🎙️</button></div>
     <div id="iaEstado"></div></div>`;
-  o.addEventListener("click", (e) => { if (e.target === o || e.target.closest("[data-icerrar]")) iaCerrar(); });
+  o.addEventListener("click", (e) => { if (e.target === o || e.target.closest("[data-icerrar]")) iaCerrar();
+    const jb = e.target.closest("[data-ijarvis]"); if (jb) { const v = !jarvisOn(); try { localStorage.setItem("mc_jarvis", v ? "1" : "0"); } catch {} jb.textContent = v ? "👂 «Hey Jarvis»: sí" : "👂 «Hey Jarvis»: no"; v ? arrancarJarvis() : pararJarvis(); if (v && !window.isSecureContext) iaMsg("Para «Hey Jarvis» la tablet tiene que abrir el panel por https (8443).", "ia", true); } });
   document.body.appendChild(o); iaVida();
   document.getElementById("iaTxt").addEventListener("keydown", (e) => { if (e.key === "Enter" && e.target.value.trim()) { const t = e.target.value.trim(); e.target.value = ""; iaPreguntar(t); } });
   document.getElementById("iaMic").onclick = iaMicro;
   try { const s = await api("/api/ia/estado"); if (!s.listo) { iaMsg("Todavía no tengo la clave gratuita de Google Gemini. Pégala en Home Assistant → Ajustes → Complementos → Mi Casa → Configuración → gemini_key, y guarda.", "ia", true); return; } } catch {}
-  iaMsg("Hola, Diego. Pulsa el micro, habla, y vuelve a pulsarlo cuando acabes. También puedes escribir.", "ia");
+  iaMsg(JV.activo ? "Hola, Diego. Dime «Hey Jarvis» y pregunta, o pulsa el micro. También puedes escribir." : "Hola, Diego. Pulsa el micro, habla, y vuelve a pulsarlo cuando acabes. También puedes escribir.", "ia");
 }
 // se graba en WAV (16 kHz, mono): es lo que entiende Gemini directamente
 async function iaMicro() {
@@ -1475,6 +1477,37 @@ async function iaPreguntar(t) {
   IA.ocupado = false; iaVida();
 }
 $("#iaBtn").onclick = abrirIA;
+/* ---------- "Hey Jarvis": la tablet escucha sola la palabra clave (todo dentro de la tablet; no se manda nada hasta oírla) ---------- */
+const JV = { motor: null, activo: false, tras: 0, error: null };
+const jarvisOn = () => { try { return localStorage.getItem("mc_jarvis") !== "0"; } catch { return true; } };
+function pitido() { try { const c = new (window.AudioContext || window.webkitAudioContext)(), o = c.createOscillator(), g = c.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(0.0001, c.currentTime); g.gain.exponentialRampToValueAtTime(0.25, c.currentTime + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + 0.25); o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + 0.3); setTimeout(() => c.close(), 600); } catch {} }
+const cargaScript = (src) => new Promise((ok, mal) => { const j = document.createElement("script"); j.src = src; j.onload = ok; j.onerror = () => mal(new Error("no carga " + src)); document.head.appendChild(j); });
+async function arrancarJarvis() {
+  if (JV.activo || !jarvisOn() || !window.isSecureContext || !navigator.mediaDevices?.getUserMedia) return;
+  try {
+    if (!window.ort) await cargaScript("lib/ort/ort.wasm.min.js");
+    if (!window.WakeWordEngine) await cargaScript("despertar.js");
+    ort.env.wasm.numThreads = 1;
+    if (!JV.motor) {
+      JV.motor = new WakeWordEngine({ baseAssetUrl: location.origin + "/lib/oww", ortWasmPath: location.origin + "/lib/ort/", keywords: ["hey_jarvis"], detectionThreshold: 0.5, cooldownMs: 3000 });
+      await JV.motor.load();
+      JV.motor.on("detect", alOirJarvis);
+      JV.motor.on("speech-end", () => { if (IA.rec && JV.tras && Date.now() - JV.tras > 1500) { JV.tras = 0; IA.rec.parar(); } });
+      JV.motor.on("error", (e) => { JV.error = String(e?.message || e); });
+    }
+    await JV.motor.start();
+    JV.activo = true; $("#iaBtn")?.classList.add("oye");
+  } catch (e) { JV.error = String(e?.message || e); console.log("Hey Jarvis:", JV.error); }
+}
+async function pararJarvis() { try { await JV.motor?.stop(); } catch {} JV.activo = false; $("#iaBtn")?.classList.remove("oye"); }
+async function alOirJarvis() {
+  if (IA.ocupado || IA.rec || (IA.audio && !IA.audio.paused)) return; // no hacerse caso a sí misma mientras habla
+  pitido();
+  if (!document.getElementById("iaOv")) await abrirIA(); else iaVida();
+  setTimeout(async () => { if (IA.rec) return; await iaMicro(); JV.tras = Date.now(); setTimeout(() => { if (IA.rec && JV.tras) { JV.tras = 0; IA.rec.parar(); } }, 10000); }, 250); // como mucho 10 s de pregunta
+}
+setTimeout(arrancarJarvis, 4000);
+
 
 $("#temaBtn").onclick = elegirTema;
 aplicarTema(temaElegido);
