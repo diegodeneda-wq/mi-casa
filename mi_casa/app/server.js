@@ -13,6 +13,7 @@ import { arrancarHomeKit, estadoHomeKit } from "./homekit.js";
 import { arrancarCoche } from "./coche.js";
 import { arrancarLuz } from "./luz.js";
 import { arrancarFacturas } from "./facturas.js";
+import { arrancarPiscina } from "./piscina.js";
 import { arrancarIpFija } from "./ipfija.js";
 import { arrancarEnergia } from "./energia.js";
 import { arrancarAvisos } from "./avisos.js";
@@ -413,7 +414,7 @@ async function ha(ruta, body) {
     try {
       const r = await fetchT(b + ruta, { method: body ? "POST" : "GET", headers: { Authorization: `Bearer ${HA_TOKEN}`, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined }, 8000);
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
-      haBase = b; return r.json();
+      haBase = b; const tx = await r.text(); try { return JSON.parse(tx); } catch { return tx; }
     } catch (e) { ultimo = e; }
   }
   throw ultimo;
@@ -577,6 +578,7 @@ app.get("/api/nuki/diagnostico", async (req, res) => {
 app.disable("x-powered-by");
 app.use(express.json({ limit: "200kb" }));
 app.use(express.static(path.join(__dirname, "public"), { index: "index.html", maxAge: 0 }));
+app.use("/lib/leaflet", express.static(path.join(__dirname, "node_modules/leaflet/dist"), { maxAge: "7d" }));
 
 const quienEs = (req) => { const t = cookie(req, "mc"); return (t && sesiones[t]?.persona) || null; };
 app.get("/api/sesion", (req, res) => res.json({ ok: autenticado(req), conPin: !!opts.pin, persona: quienEs(req), personas }));
@@ -680,7 +682,7 @@ app.get("/api/tiempo", async (req, res) => {
   const u = ubicaciones.find((x) => x.id === req.query.u) || ubicaciones[0];
   const [lat, lon] = SITIOS[req.query.sitio] || (u?.lat != null ? [u.lat, u.lon] : SITIOS[u?.id] || SITIOS.casa);
   const sitio = req.query.sitio || (u?.id === "carino" ? "carino" : "casa");
-  try { const d = await obtenerTiempo(lat, lon); let m = null; try { m = await mareas(sitio); } catch (e) { log("Mareas:", e.message); } res.json({ ...d, mareas: m }); }
+  try { const d = await obtenerTiempo(lat, lon); let m = null; try { m = await mareas(sitio); } catch (e) { log("Mareas:", e.message); } res.json({ ...d, lat, lon, mareas: m }); }
   catch (e) { log("Tiempo:", e.message); res.status(502).json({ error: "No hay datos del tiempo ahora" }); }
 });
 
@@ -792,6 +794,7 @@ app.post("/api/escena", async (req, res) => {
 const cocheMod = arrancarCoche({ app, ha, haToken: HA_TOKEN, load, save, log, evento, fetchT, obtenerTiempo, casaPorDefecto: SITIOS.casa });
 arrancarLuz({ app, coche: cocheMod, dispositivos: () => dispositivos });
 arrancarFacturas({ app, load, save, log });
+arrancarPiscina({ app, ha, log });
 arrancarEnergia({ app, load, save, log, fetchT, evento });
 // diagnóstico: ¿llega la hora por NTP desde casa? (para el reloj de Home Assistant)
 app.get("/api/diag/ntp", async (req, res) => {
