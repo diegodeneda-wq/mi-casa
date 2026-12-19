@@ -13,6 +13,7 @@ import { arrancarHomeKit, estadoHomeKit } from "./homekit.js";
 import { arrancarCoche } from "./coche.js";
 import { arrancarLuz } from "./luz.js";
 import { arrancarFacturas } from "./facturas.js";
+import { arrancarIpFija } from "./ipfija.js";
 import { arrancarEnergia } from "./energia.js";
 import { arrancarAvisos } from "./avisos.js";
 import { arrancarConsumos } from "./consumos.js";
@@ -792,6 +793,10 @@ const cocheMod = arrancarCoche({ app, ha, haToken: HA_TOKEN, load, save, log, ev
 arrancarLuz({ app, coche: cocheMod, dispositivos: () => dispositivos });
 arrancarFacturas({ app, load, save, log });
 arrancarEnergia({ app, load, save, log, fetchT, evento });
+arrancarIpFija({ app, log, fetchT, cambiarIP: (vieja, nueva) => {
+  let c = false; for (const d of dispositivos) if (d.ip === vieja) { d.ip = nueva; c = true; }
+  if (c) save("dispositivos.json", dispositivos); shellyGen.delete(vieja); globalThis.energiaCambiarIP?.(vieja, nueva);
+} });
 arrancarAvisos({ app, load, save, log, evento });
 // huella de la pantalla de la tablet: si cambia con una versión nueva, la tablet se recarga sola
 const huellaPanel = (() => { try { return crypto.createHash("sha1").update(fs.readFileSync(path.join(__dirname, "public", "panel.html"))).digest("hex").slice(0, 12); } catch { return null; } })();

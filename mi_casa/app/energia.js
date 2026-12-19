@@ -171,6 +171,8 @@ export function arrancarEnergia({ app, load, save, log, fetchT, evento }) {
     });
   });
   // para conectar cada medidor cuando llegue: { id: "aerotermia", ip: "192.168.68.x", canal: 0 }
+  // otra parte de Mi Casa cambia la IP de un Shelly (IP fija): se apunta aquí también
+  globalThis.energiaCambiarIP = (vieja, nueva) => { let c = false; for (const g of Object.values(cfg.fuentes)) if (g.ip === vieja) { g.ip = nueva; c = true; } if (c) save("energia_cfg.json", cfg); };
   app.post("/api/energia/fuente", (req, res) => {
     const { id, ip, canal } = req.body || {};
     if (!SECCIONES.some((s) => s.id === id && id !== "resto")) return res.status(400).json({ error: "Sección desconocida" });
