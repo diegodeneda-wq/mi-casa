@@ -3,10 +3,27 @@
 //  /api/ia/hablar  → audio WAV grabado en la tablet: Gemini lo escucha y contesta (una sola llamada)
 //  /api/ia/preguntar → pregunta escrita
 import express from "express";
+import crypto from "node:crypto";
+import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
 
 const API = "https://generativelanguage.googleapis.com/v1beta";
 
-export function arrancarIA({ app, opts, log, contexto, vozHA, load, save }) {
+export function arrancarIA({ app, opts, log, contexto, vozHA, load, save, audios }) {
+  // voz natural gratis (voces neuronales de Microsoft Edge, las de "Leer en voz alta"); si falla, la de Home Assistant
+  const VOZ = opts.ia_voz || "es-ES-ElviraNeural";
+  const xml = (t) => String(t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&apos;");
+  async function vozNatural(texto) {
+    const tts = new MsEdgeTTS({ connectionTimeoutMs: 8000, synthesisTimeoutMs: 20000 });
+    try {
+      await tts.setMetadata(VOZ, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+      const { audioStream } = tts.toStream(xml(texto), { rate: "+5%" });
+      const trozos = await new Promise((ok, mal) => { const b = []; audioStream.on("data", (d) => b.push(d)); audioStream.on("close", () => ok(b)); audioStream.on("error", mal); });
+      const buf = Buffer.concat(trozos); if (buf.length < 1000) throw new Error("audio vacío");
+      const id = crypto.randomUUID().slice(0, 12); audios.set(id, buf); while (audios.size > 30) audios.delete(audios.keys().next().value);
+      return `/api/voz-audio/${id}`;
+    } finally { try { tts.close(); } catch {} }
+  }
+  const hablar = async (t) => { try { return await vozNatural(t); } catch (e) { log("IA voz natural:", e.message); return vozHA(t); } };
   const clave = () => String(opts.gemini_key || "").trim();
   const charlas = new Map(); // sesión → { t, msgs:[{role,parts}] }
   let modelo = load ? load("ia_modelo.json", {}).modelo || null : null;
@@ -75,7 +92,7 @@ ${ctx}`;
       if (m) { oido = m[1].trim(); resp = m[2].trim(); }
       resp = resp.replace(/\*\*?|#+ |\[(\d+)\]/g, "").trim() || "Perdona, no te he entendido.";
       ch.msgs.push({ role: "user", parts: [{ text: esAudio ? (oido || "(audio)") : parteUsuario[0].text }] }, { role: "model", parts: [{ text: resp }] });
-      let audio = null; try { audio = await vozHA(resp); } catch (e) { log("IA voz:", e.message); }
+      let audio = null; try { audio = await hablar(resp); } catch (e) { log("IA voz:", e.message); }
       res.json({ oido: esAudio ? oido : undefined, texto: resp, audio });
     } catch (e) { log("IA:", e.message); res.status(502).json({ error: aviso(e) }); }
   }
