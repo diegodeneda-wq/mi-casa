@@ -167,11 +167,12 @@ export function resumen(a) {
 // Se ven siempre, desde que se guardan, hasta media hora después de su hora (o hasta el final del día si no tiene hora)
 function finDe(a) { const p = partes(a.cuando); return a.todoElDia || a.franja ? aMs(...sumaDias(p.y, p.m, p.d, 1), 0, 0) : a.cuando + 30 * 60000; }
 export function estado(a, ahora = Date.now()) {
-  if (ahora >= finDe(a)) return null;
+  if (ahora >= finDe(a)) return "pendiente"; // ya pasó y no se ha marcado como hecho: sigue saliendo hasta que se marque
   const p = partes(a.cuando), h = partes(ahora);
   return p.y === h.y && p.m === h.m && p.d === h.d ? "hoy" : "proximo";
 }
 export function dia(a) {
+  if (Date.now() >= finDe(a)) return "Pendiente";
   const p = partes(a.cuando), hoy = partes(Date.now()), m = sumaDias(hoy.y, hoy.m, hoy.d, 1);
   if (p.y === hoy.y && p.m === hoy.m && p.d === hoy.d) return "Hoy";
   if (p.y === m[0] && p.m === m[1] && p.d === m[2]) return "Mañana";
@@ -214,18 +215,12 @@ export function arrancarAvisos({ app, load, save, log, evento }) {
   let lista = load("recordatorios.json", []);
   const guardar = () => save("recordatorios.json", lista);
 
-  // repetidos: pasar a la siguiente vez cuando ya pasó; sueltos: borrar cuando ya no se ven
-  function limpiar() {
-    const ahora = Date.now(); let cambio = false;
-    for (const a of lista) {
-      const p = partes(a.cuando), fin = finDe(a);
-      if (ahora >= fin) {
-        if (a.repite) { const s = siguiente({ repite: a.repite, h: partes(a.cuando).h, mi: partes(a.cuando).mi, desde: aMs(...sumaDias(p.y, p.m, p.d, 1), 0, 0), base: a.base }); if (s) { a.cuando = s; a.creado = 0; cambio = true; } }
-        else { a.borrar = true; cambio = true; }
-      }
-    }
-    if (cambio) { lista = lista.filter((a) => !a.borrar); guardar(); }
-  }
+  // ya no se borra nada solo: lo que pasó sin marcar «Hecho» queda «Pendiente» (arriba del todo) hasta que se marque
+  function limpiar() {}
+  // siguiente vez de un aviso que se repite, después de ahora
+  const proxima = (a) => { let p = partes(a.cuando), c = a.cuando, n = 0;
+    while (c && c <= Date.now() && n++ < 400) { c = siguiente({ repite: a.repite, h: p.h, mi: p.mi, desde: aMs(...sumaDias(p.y, p.m, p.d, 1), 0, 0), base: a.base }); if (c) p = partes(c); }
+    return c; };
   setInterval(limpiar, 5 * 60000); limpiar();
 
   const vista = (a) => ({ ...a, fecha: [partes(a.cuando).y, partes(a.cuando).m, partes(a.cuando).d], resumen: resumen(a), estado: estado(a), dia: dia(a), hora: a.todoElDia ? null : `${partes(a.cuando).h}:${String(partes(a.cuando).mi).padStart(2, "0")}` });
@@ -255,7 +250,17 @@ export function arrancarAvisos({ app, load, save, log, evento }) {
     const todos = lista.map(vista).sort((x, y) => x.cuando - y.cuando);
     // en pantalla: hoy y los dos días siguientes
     const h = partes(Date.now()), tope = aMs(...sumaDias(h.y, h.m, h.d, 3), 0, 0);
-    res.json({ visibles: todos.filter((a) => a.estado && a.cuando < tope), vispera: todos.filter((a) => enVispera(a) && a.visto !== a.cuando), todos });
+    const pend = todos.filter((a) => a.estado === "pendiente"), resto = todos.filter((a) => a.estado !== "pendiente");
+    res.json({ visibles: [...pend, ...resto.filter((a) => a.estado && a.cuando < tope)], vispera: todos.filter((a) => enVispera(a) && a.visto !== a.cuando), todos });
+  });
+  // ✅ Hecho: los sueltos se quitan; los que se repiten pasan a la próxima vez
+  app.post("/api/recordatorios/:id/hecho", (req, res) => {
+    const a = lista.find((x) => x.id === req.params.id); if (!a) return res.status(404).json({ error: "Ese aviso ya no existe" });
+    if (a.repite) { const c = proxima(a); if (c) { a.cuando = c; a.creado = 0; delete a.visto; } else lista = lista.filter((x) => x !== a); }
+    else lista = lista.filter((x) => x !== a);
+    guardar(); log(`Aviso hecho: ${a.texto}${req.body?.quien ? " (" + req.body.quien + ")" : ""}`);
+    evento?.({ tipo: "aviso", texto: `✅ Hecho: ${a.texto}` });
+    res.json({ ok: true });
   });
   app.post("/api/recordatorios/:id/visto", (req, res) => { const a = lista.find((x) => x.id === req.params.id); if (a) { a.visto = a.cuando; guardar(); } res.json({ ok: true }); });
   app.put("/api/recordatorios/:id", (req, res) => {

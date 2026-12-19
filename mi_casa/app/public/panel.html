@@ -201,6 +201,7 @@ body[data-tema="neon"] .acc,body[data-tema="neon"] .tiempo,body[data-tema="neon"
 #recs{display:flex;flex-direction:column;gap:6px;margin:0 0 8px;flex:0 1 auto;min-height:0;overflow:hidden}
 #recs .rp.cp{min-height:0!important;padding:calc(3px*var(--rz,1)) 10px!important;font-size:calc(14px*var(--rz,1));gap:calc(8px*var(--rz,1))}#recs .rp.cp i{width:calc(22px*var(--rz,1));height:calc(22px*var(--rz,1))}#recs .rp.cp small{font-size:calc(12px*var(--rz,1))}#recs:has(.cp){gap:calc(4px*var(--rz,1))!important}
 body.apretado #accs .btn{min-height:44px!important;font-size:clamp(14px,1.4vw,20px)}body.apretado #accs .acc{padding-top:4px;padding-bottom:4px}
+#recs .rd.pend{color:#F59E0B}#recs .rp.pend{border-left:4px solid #F59E0B}
 #recs .rmas{font-size:13px;font-weight:700;color:var(--muted);padding:2px 10px;cursor:pointer}
 #accs,#apar,#tira{flex-shrink:0}
 #recs .rp{display:flex;align-items:center;gap:10px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:7px 10px;font-size:15px}
@@ -956,8 +957,8 @@ function htmlRecs(n, compacto) {
   let h = "", diaAnt = null;
   for (const a of RECS.slice(0, n)) {
     const cuando = a.hora ? a.hora : a.franja ? esc(a.franja) : "";
-    if (!compacto && a.dia !== diaAnt) { h += `<div class="rd${a.estado === "hoy" ? " hoy" : ""}">${esc(a.dia)}</div>`; diaAnt = a.dia; }
-    h += `<div class="rp${a.estado === "hoy" ? " hoy" : ""}${compacto ? " cp" : ""}" data-rec="${esc(a.id)}"><i>${avatarDe(a.quien)}</i><div><b>${esc(a.texto)}</b></div><small>${compacto ? esc(a.dia) + (cuando ? " · " + cuando : "") : cuando}</small></div>`;
+    if (!compacto && a.dia !== diaAnt) { h += `<div class="rd${a.estado === "hoy" ? " hoy" : ""}${a.estado === "pendiente" ? " pend" : ""}">${esc(a.dia)}</div>`; diaAnt = a.dia; }
+    h += `<div class="rp${a.estado === "hoy" ? " hoy" : ""}${a.estado === "pendiente" ? " pend" : ""}${compacto ? " cp" : ""}" data-rec="${esc(a.id)}"><i>${avatarDe(a.quien)}</i><div><b>${esc(a.texto)}</b></div><small>${compacto ? esc(a.dia) + (cuando ? " · " + cuando : "") : cuando}</small></div>`;
   }
   if (RECS.length > n) h += `<div class="rmas" data-rmas>+${RECS.length - n} ${RECS.length - n === 1 ? "aviso más" : "avisos más"}</div>`;
   return h;
@@ -1043,7 +1044,7 @@ function recCal() {
 function recMenu(id, borrar) {
   const a = RTODOS.find((x) => x.id === id); if (!a) return recCerrar();
   recPaso(`${borrar ? "<h2>¿Eliminar este aviso?</h2>" : `<div style="width:90px;height:90px;margin:0 auto 8px">${avatarDe(a.quien)}</div>`}<div class="res">${esc(a.texto)}</div><div class="cuando">${esc(a.resumen)}</div>
-    <div class="bt">${borrar ? `<button class="no" data-rver="${esc(id)}">No</button><button class="del" data-rborrar="${esc(id)}">Sí, eliminar</button>` : `<button class="no" data-cvolver>Volver</button><button class="del" data-rquitar="${esc(id)}">Eliminar</button><button class="ok" data-reditar="${esc(id)}">Editar</button>`}</div>`);
+    <div class="bt">${borrar ? `<button class="no" data-rver="${esc(id)}">No</button><button class="del" data-rborrar="${esc(id)}">Sí, eliminar</button>` : `<button class="no" data-cvolver>Volver</button><button class="del" data-rquitar="${esc(id)}">Eliminar</button><button class="ok" data-reditar="${esc(id)}">Editar</button></div><div class="bt" style="margin-top:10px"><button class="ok" data-rhecho="${esc(id)}" style="flex:1;background:#16A34A;color:#fff;font-size:1.15em">✅ Hecho</button>`}</div>`);
 }
 function recEditar(id) {
   const a = RTODOS.find((x) => x.id === id); if (!a) return recCerrar();
@@ -1118,6 +1119,7 @@ async function recClic(e) {
   if (d.rver) return recMenu(d.rver);
   if (d.rquitar) return recMenu(d.rquitar, true);
   if (d.reditar) return recEditar(d.reditar);
+  if (d.rhecho) { try { await api(`/api/recordatorios/${d.rhecho}/hecho`, { method: "POST", body: { quien: "tablet" } }); toast("✅ Hecho"); } catch (er) { toast("❌ " + er.message); } recCerrar(); leerRecordatorios(); return; }
   if (d.rborrar) {
     b.disabled = true;
     try { await api("/api/recordatorios/" + d.rborrar, { method: "DELETE" }); toast("Aviso eliminado"); } catch (er) { b.disabled = false; return toast("No se ha eliminado: " + er.message, 5000); }
