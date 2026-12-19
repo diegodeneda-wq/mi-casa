@@ -53,20 +53,28 @@ export function arrancarIA({ app, opts, log, contexto, vozHA, load, save }) {
     for (const [k, v] of charlas) if (Date.now() - v.t > 15 * 60000) charlas.delete(k);
     const ch = charlas.get(sid) || { t: 0, msgs: [] }; ch.t = Date.now(); charlas.set(sid, ch);
     let ctx = ""; try { ctx = await contexto(); } catch {}
-    const sistema = `Eres el asistente de voz de la casa de Diego, en la tablet de la cocina (San Sadurniño, Galicia). Hablas español de España, cercano y natural, como ChatGPT en modo voz.
-Tu respuesta se va a leer en voz alta: normalmente 1–3 frases; más solo si te lo piden. Sin listas, sin emojis, sin markdown, números escritos de forma que se lean bien.
-Si no sabes algo o no está en los datos, dilo claro; no te lo inventes. No puedes encender ni apagar nada: si te lo piden, di que usen los botones del panel.
-Lo que pasa ahora en la casa (datos reales del panel):
+    const sistema = `Eres el asistente de voz de la casa de Diego, en la tablet de la cocina. Eres como ChatGPT en modo voz: contestas CUALQUIER pregunta (cultura general, historia, recetas, cuentas, consejos, lo que sea) con lo que sabes, en español de España, cercano y natural.
+Si la pregunta es de algo actual o local (farmacia de guardia, horarios, tiendas o sitios cerca, noticias, resultados, precios, eventos, tráfico), BUSCA en Google antes de contestar y da el dato concreto (nombre, dirección, horario).
+"Cerca de casa" o "aquí" = San Sadurniño (A Coruña, comarca de Ferrolterra, Galicia); lo más cerca suele ser San Sadurniño, Narón y Ferrol. Fecha y hora de ahora: ${new Date().toLocaleString("es-ES", { timeZone: "Europe/Madrid", dateStyle: "full", timeStyle: "short" })}.
+Tu respuesta se lee en voz alta: directa y corta (1–3 frases salvo que pidan más), sin listas, sin emojis, sin markdown, sin enlaces. Si de verdad no lo sabes ni lo encuentras, dilo en una frase.
+No puedes encender ni apagar nada: si te lo piden, di que usen los botones del panel.
+${esAudio ? `Te llega un AUDIO. Contesta SIEMPRE con este formato exacto:
+OIDO: <lo que dijo Diego, tal cual>
+RESPUESTA: <tu respuesta>
+` : ""}Datos de la casa ahora mismo (úsalos solo si preguntan por la casa, los coches, el tiempo o la luz):
 ${ctx}`;
-    const body = { systemInstruction: { parts: [{ text: sistema }] }, contents: [...ch.msgs.slice(-12), { role: "user", parts: parteUsuario }],
-      generationConfig: { temperature: 0.7, thinkingConfig: { thinkingLevel: "low" }, responseMimeType: "application/json",
-        responseSchema: { type: "OBJECT", properties: { oido: { type: "STRING", description: "lo que dijo o escribió Diego, tal cual" }, respuesta: { type: "STRING" } }, required: ["oido", "respuesta"] } } };
+    const base = { systemInstruction: { parts: [{ text: sistema }] }, contents: [...ch.msgs.slice(-12), { role: "user", parts: parteUsuario }],
+      generationConfig: { temperature: 0.6, thinkingConfig: { thinkingLevel: "low" } } };
     try {
-      const j = await generar(body);
-      const txt = (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("");
-      let o; try { o = JSON.parse(txt); } catch { o = { oido: "", respuesta: txt }; }
-      const oido = String(o.oido || "").trim(), resp = String(o.respuesta || "").trim() || "Perdona, no te he entendido.";
-      ch.msgs.push({ role: "user", parts: [{ text: oido || "(audio)" }] }, { role: "model", parts: [{ text: JSON.stringify({ oido, respuesta: resp }) }] });
+      let j;
+      try { j = await generar({ ...base, tools: [{ google_search: {} }] }); }
+      catch (e) { if (e.status === 401 || e.status === 403) throw e; log("IA: sin búsqueda de Google:", String(e.message).slice(0, 100)); j = await generar(base); }
+      const txt = (j.candidates?.[0]?.content?.parts || []).map((p) => p.text || "").join("").trim();
+      let oido = "", resp = txt;
+      const m = txt.match(/OIDO:\s*([\s\S]*?)\s*RESPUESTA:\s*([\s\S]*)/i);
+      if (m) { oido = m[1].trim(); resp = m[2].trim(); }
+      resp = resp.replace(/\*\*?|#+ |\[(\d+)\]/g, "").trim() || "Perdona, no te he entendido.";
+      ch.msgs.push({ role: "user", parts: [{ text: esAudio ? (oido || "(audio)") : parteUsuario[0].text }] }, { role: "model", parts: [{ text: resp }] });
       let audio = null; try { audio = await vozHA(resp); } catch (e) { log("IA voz:", e.message); }
       res.json({ oido: esAudio ? oido : undefined, texto: resp, audio });
     } catch (e) { log("IA:", e.message); res.status(502).json({ error: aviso(e) }); }
@@ -74,7 +82,7 @@ ${ctx}`;
 
   app.post("/api/ia/hablar", express.raw({ type: () => true, limit: "6mb" }), (req, res) => {
     if (!req.body?.length || req.body.length < 4000) return res.status(400).json({ error: "No te oí. Vuelve a probar." });
-    responder(String(req.query.sesion || "x").slice(0, 40), [{ inlineData: { mimeType: "audio/wav", data: req.body.toString("base64") } }, { text: "(Mensaje de voz de Diego. Escúchalo y contéstale.)" }], true, res);
+    responder(String(req.query.sesion || "x").slice(0, 40), [{ inlineData: { mimeType: "audio/wav", data: req.body.toString("base64") } }, { text: "(Mensaje de voz de Diego. Escúchalo y contéstale con el formato OIDO / RESPUESTA.)" }], true, res);
   });
   app.post("/api/ia/preguntar", (req, res) => {
     const t = String(req.body?.texto || "").trim().slice(0, 2000);
