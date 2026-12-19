@@ -25,6 +25,17 @@ export function arrancarIA({ app, opts, log, contexto, vozHA, load, save, audios
   }
   const hablar = async (t) => { try { return await vozNatural(t); } catch (e) { log("IA voz natural:", e.message); return vozHA(t); } };
   const clave = () => String(opts.gemini_key || "").trim();
+  const tavily = () => String(opts.tavily_key || "").trim();
+  async function buscarWeb(q) {
+    const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 15000);
+    try {
+      const r = await fetch("https://api.tavily.com/search", { method: "POST", signal: ac.signal, headers: { Authorization: `Bearer ${tavily()}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ query: q, search_depth: "basic", max_results: 5, include_answer: true }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.detail?.error || j.error || `HTTP ${r.status}`);
+      return { respuesta_breve: j.answer || "", resultados: (j.results || []).map((x) => ({ titulo: x.title, fuente: x.url, texto: String(x.content || "").slice(0, 700) })) };
+    } finally { clearTimeout(tm); }
+  }
   const charlas = new Map(); // sesión → { t, msgs:[{role,parts}] }
   let sinBusqT = 0, buscaCon = null; // modelo con el que funciona la búsqueda de Google
   let modelo = load ? load("ia_modelo.json", {}).modelo || null : null;
@@ -93,6 +104,21 @@ ${ctx}`;
         catch (e) { if (e.status === 401) throw e; log(`IA: ${m} sin búsqueda (${e.status || e.name})`); if (buscaCon === m) buscaCon = null; }
       }
       if (!j && probarBusq) sinBusqT = Date.now();
+      if (!j && tavily()) {
+        // búsqueda gratis con Tavily (1.000 al mes): la IA decide cuándo buscar
+        const herr = [{ functionDeclarations: [{ name: "buscar_web", description: "Busca en internet información actual o local (farmacias de guardia, horarios, noticias, resultados, precios, sitios cerca). Devuelve resultados con texto y fuente.",
+          parameters: { type: "OBJECT", properties: { consulta: { type: "STRING", description: "lo que hay que buscar, en español, con el sitio si aplica (p. ej. 'farmacia de guardia hoy San Sadurniño Narón')" } }, required: ["consulta"] } }] }];
+        const sis = { parts: [{ text: sistema + "\nPara buscar en internet usa la herramienta buscar_web. Usa SOLO lo que diga la búsqueda para datos actuales o locales; si no aparece, dilo. NUNCA inventes nombres, direcciones ni horarios." }] };
+        const conts = [...base.contents];
+        for (let vuelta = 0; vuelta < 3; vuelta++) {
+          const r = await generar({ ...base, systemInstruction: sis, contents: conts, tools: herr });
+          const partes = r.candidates?.[0]?.content?.parts || [], llamada = partes.find((x) => x.functionCall);
+          if (!llamada || vuelta === 2) { j = r; break; }
+          const q = String(llamada.functionCall.args?.consulta || "").slice(0, 300);
+          let resultado; try { resultado = await buscarWeb(q); log("IA: busca", JSON.stringify(q)); } catch (e) { resultado = { error: "no se pudo buscar: " + e.message }; log("IA: Tavily", e.message); }
+          conts.push({ role: "model", parts: partes }, { role: "user", parts: [{ functionResponse: { name: "buscar_web", response: resultado } }] });
+        }
+      }
       if (!j) {
         const sinBusq = { ...base, systemInstruction: { parts: [{ text: sistema + "\nAHORA NO PUEDES BUSCAR EN INTERNET. Si te preguntan algo actual o local (farmacia de guardia, horarios, noticias, precios, resultados), di claramente que ahora no puedes consultarlo; NUNCA inventes nombres, direcciones ni horarios." }] } };
         j = await generar(sinBusq);
