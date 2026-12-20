@@ -821,19 +821,21 @@ app.post("/api/escena", async (req, res) => {
   catch (e) { if (e.status === 403 || e.status === 429) return res.status(e.status).json({ error: e.message }); fallos.push("alarma: " + e.message); }
   // 2) puertas con Nuki de este sitio
   for (const d of dispositivos.filter((x) => x.marca === "nuki" && x.tipo === "cerradura" && (!u || !x.ubicacion || x.ubicacion === u))) {
+    let s0 = null;
     try {
-      nukiCache.t = 0; const s = await nukiEstado(d);
-      if (s.online === false) { fallos.push(`${d.nombre}: sin conexión`); continue; }
+      nukiCache.t = 0; const s = await nukiEstado(d); s0 = s;
+      // aunque Nuki diga "sin conexión" (le pasa a veces tras un corte aunque la cerradura funcione) se intenta igual
+      const avisoNuki = s.online === false ? " (Nuki decía sin conexión)" : "";
       if (esc === "noche") {
         if (s.cerrada) { hecho.push(`${d.nombre} ya estaba cerrada`); continue; }
         if (s.puerta === "abierta") { fallos.push(`${d.nombre} está ABIERTA, ciérrala`); continue; }
-        await nukiAccion(d, "cerrar"); hecho.push(`${d.nombre} cerrada`);
+        await nukiAccion(d, "cerrar"); hecho.push(`${d.nombre} cerrada${avisoNuki}`);
       } else {
         if (!s.cerrada) { hecho.push(`${d.nombre} ya estaba sin cerrojo`); continue; }
-        await nukiAccion(d, "abrir"); hecho.push(`${d.nombre} sin cerrojo`);
+        await nukiAccion(d, "abrir"); hecho.push(`${d.nombre} sin cerrojo${avisoNuki}`);
       }
       setTimeout(() => leerEstado(d), 3000);
-    } catch (e) { fallos.push(`${d.nombre}: ${e.message}`); }
+    } catch (e) { fallos.push(`${d.nombre}: ${e.message}${s0 && s0.online === false ? " (sin conexión con Nuki)" : ""}`); }
   }
   evento({ tipo: "alarma", ubic: u, texto: `${esc === "noche" ? "🌙" : "☀️"} ${quien}: ${[...hecho, ...fallos.map((f) => "⚠️ " + f)].join(" · ")}`, voz: fallos.length ? "Atención, no se pudo hacer todo" : undefined });
   log(`Escena ${esc}:`, hecho.join(", "), fallos.join(", "));
