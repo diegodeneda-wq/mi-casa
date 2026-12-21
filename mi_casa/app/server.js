@@ -327,10 +327,11 @@ const rlPass = (d) => d.clave || opts.reolink_password || "";
 const rlAuth = (d) => `user=${encodeURIComponent(rlUser(d))}&password=${encodeURIComponent(rlPass(d))}`;
 // las Reolink nuevas solo abren HTTPS (443, certificado propio); las viejas, HTTP. Se prueba y se recuerda.
 const rlProto = new Map();
-function rlPeticion(d, proto, query, body, ms) {
+function rlPeticion(d, proto, query, body, ms, sinClave = false, token = null) {
   return new Promise((ok, mal) => {
     const mod = proto === "https" ? https : http;
-    const rq = mod.request(`${proto}://${d.ip}/cgi-bin/api.cgi?${query}&${rlAuth(d)}`, {
+    const aut = token ? `token=${encodeURIComponent(token)}` : sinClave ? "" : rlAuth(d);
+    const rq = mod.request(`${proto}://${d.ip}/cgi-bin/api.cgi?${query}${aut ? "&" + aut : ""}`, {
       method: body ? "POST" : "GET", rejectUnauthorized: false, timeout: ms,
       headers: body ? { "Content-Type": "application/json" } : {},
     }, (r) => { const ch = []; r.on("data", (c) => ch.push(c)); r.on("end", () => ok({ status: r.statusCode, ct: String(r.headers["content-type"] || ""), buf: Buffer.concat(ch) })); });
@@ -338,14 +339,38 @@ function rlPeticion(d, proto, query, body, ms) {
     if (body) rq.write(JSON.stringify(body)); rq.end();
   });
 }
+// si la cámara no acepta usuario/clave en la dirección, se pide un token (Login) y se usa ese
+const rlToken = new Map();
+async function rlLogin(d, proto) {
+  const r = await rlPeticion({ ...d, usuario: "", clave: "" }, proto, "cmd=Login", [{ cmd: "Login", param: { User: { Version: "0", userName: rlUser(d), password: rlPass(d) } } }], 6000, true);
+  const j = JSON.parse(r.buf.toString() || "null"); const t = j?.[0]?.value?.Token?.name;
+  if (!t) throw new Error("Reolink: " + (j?.[0]?.error?.detail || "no deja entrar (¿usuario o contraseña?)"));
+  rlToken.set(d.id, { t, hasta: Date.now() + 50 * 60000 }); return t;
+}
 async function rlPedir(d, query, body, ms = 8000) {
+  const tk = rlToken.get(d.id);
+  if (tk && tk.hasta > Date.now()) {
+    const r = await rlPeticion(d, rlProto.get(d.id) || "https", query, body, ms, false, tk.t);
+    if (!(r.ct.includes("json") && /login|token|auth/i.test(r.buf.toString().slice(0, 300)))) return r;
+    rlToken.delete(d.id);
+  }
+  const r = await rlPedirClave(d, query, body, ms);
+  if (r.ct.includes("image") || !r.ct.includes("json")) return r;
+  const txt = r.buf.toString().slice(0, 300);
+  if (/"code"\s*:\s*1|login|token|auth|please/i.test(txt) && !/"code"\s*:\s*0/.test(txt)) {
+    const t = await rlLogin(d, rlProto.get(d.id) || "https");
+    return rlPeticion(d, rlProto.get(d.id) || "https", query, body, ms, false, t);
+  }
+  return r;
+}
+async function rlPedirClave(d, query, body, ms = 8000) {
   const pri = rlProto.get(d.id) || "https";
   try { const r = await rlPeticion(d, pri, query, body, ms); rlProto.set(d.id, pri); return r; }
   catch (e) { const otro = pri === "https" ? "http" : "https"; const r = await rlPeticion(d, otro, query, body, ms); rlProto.set(d.id, otro); return r; }
 }
 async function reolinkFoto(d) {
   const r = await rlPedir(d, `cmd=Snap&channel=${Number(d.canal || 0)}&rs=${Date.now()}`);
-  if (r.status !== 200 || !r.ct.includes("image")) throw new Error("Reolink no devolvió foto (¿usuario o contraseña?)");
+  if (r.status !== 200 || !r.ct.includes("image")) { const det = r.buf.toString().slice(0, 160).replace(/password[^&,}]*/gi, ""); log("Reolink foto:", r.status, r.ct, det); throw new Error("Reolink no devolvió foto: " + det); }
   return r.buf;
 }
 async function reolinkMovimiento(d) {
