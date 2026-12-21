@@ -948,7 +948,7 @@ app.post("/api/probar", async (req, res) => {
 
 const limpiar = (b) => {
   const d = {};
-  for (const k of ["nombre", "tipo", "marca", "ubicacion", "conexion", "ip", "canal", "cloudId", "nukiId", "ringId", "usuario", "clave", "icono"]) if (b[k] !== undefined && b[k] !== "") d[k] = typeof b[k] === "string" ? b[k].trim().slice(0, 120) : b[k];
+  for (const k of ["nombre", "tipo", "marca", "ubicacion", "conexion", "ip", "canal", "cloudId", "nukiId", "ringId", "usuario", "clave", "icono", "sinAvisos"]) if (b[k] !== undefined && b[k] !== "") d[k] = typeof b[k] === "string" ? b[k].trim().slice(0, 120) : b[k];
   if (d.canal !== undefined) d.canal = Number(d.canal) || 0;
   return d;
 };
