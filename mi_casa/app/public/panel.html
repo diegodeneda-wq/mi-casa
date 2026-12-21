@@ -659,7 +659,8 @@ function ponModo(m) {
   const f = $("#cam iframe"); if (f) f.remove(); clearTimeout(finDirecto); const im = $("#cam img.foto"); if (im) im.remove();
   if (!oculto() && CAM()) { pausado = false; $("#sin").style.display = ""; $("#sin").textContent = "Cargando…"; directo(); }
 }
-function siguienteCam() { ponModo(MODO === "timbre" ? (PORCHE() ? "porche" : "nada") : MODO === "porche" ? "nada" : "timbre"); }
+let ultCambio = 0;
+function siguienteCam() { if (Date.now() - ultCambio < 600) return; ultCambio = Date.now(); ponModo(MODO === "timbre" ? (PORCHE() ? "porche" : "nada") : MODO === "porche" ? "nada" : "timbre"); }
 const ponPriv = (v) => ponModo(v ? "nada" : "timbre");
 function forma(w, h) { if (w > 50 && h > 50) { const ar = `${w}/${h}`; if ($("#cam").style.getPropertyValue("--ar") !== ar) { $("#cam").style.setProperty("--ar", ar); try { localStorage.setItem("mc_ar", ar); } catch {} } } }
 try { const ar = localStorage.getItem("mc_ar"); if (ar) $("#cam").style.setProperty("--ar", ar); } catch {}
