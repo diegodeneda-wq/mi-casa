@@ -675,7 +675,7 @@ function directo(min = 0) {
   const C = CAM(); if (!C || oculto()) return;
   const viejo = $("#cam iframe"); if (viejo) viejo.remove();
   const f = document.createElement("iframe");
-  f.src = `/visor.html?src=${encodeURIComponent(C.id)}&codec=h264&panel=1`;
+  f.src = `/visor.html?src=${encodeURIComponent(C.id)}&codec=h264&panel=1${C.marca === "reolink" ? "&ajuste=entera" : ""}`;
   f.allow = "autoplay; fullscreen";
   $("#cam").appendChild(f);
   $("#camNom").innerHTML = `<i></i> ${esc(C.nombre)} · en directo`; $("#vivo").textContent = "■ Cortar directo"; $("#vivo").classList.add("on");
@@ -684,7 +684,20 @@ function directo(min = 0) {
 }
 function cortarDirecto() { const f = $("#cam iframe"); if (f) f.remove(); clearTimeout(finDirecto); foto(); }
 let pausado = false;
-$("#tapa").addEventListener("click", () => siguienteCam());
+// toque = cambiar de cámara; arrastrar el dedo sobre el porche = mover la cámara (como arrastrar la imagen)
+let arr = null;
+const ptz = (dir) => { const C = CAM(); if (C?.marca === "reolink" && C.haCam) fetch(`/api/ptz/${encodeURIComponent(C.id)}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dir }) }).catch(() => {}); };
+$("#tapa").style.touchAction = "none";
+$("#tapa").addEventListener("pointerdown", (e) => { arr = { x: e.clientX, y: e.clientY, dir: null, id: e.pointerId }; try { $("#tapa").setPointerCapture(e.pointerId); } catch {} });
+$("#tapa").addEventListener("pointermove", (e) => {
+  if (!arr || e.pointerId !== arr.id) return;
+  const C = CAM(); if (!(C?.marca === "reolink" && C.haCam) || llamando) return;
+  const dx = e.clientX - arr.x, dy = e.clientY - arr.y; if (Math.hypot(dx, dy) < 30) return;
+  const dir = Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? "derecha" : "izquierda") : (dy < 0 ? "abajo" : "arriba");
+  if (dir !== arr.dir) { arr.dir = dir; ptz(dir); clearTimeout(arr.t); arr.t = setTimeout(() => ptz("parar"), 15000); }
+});
+const soltar = (e) => { if (!arr) return; const a = arr; arr = null; clearTimeout(a.t); if (a.dir) ptz("parar"); else if (e.type === "pointerup") siguienteCam(); };
+$("#tapa").addEventListener("pointerup", soltar); $("#tapa").addEventListener("pointercancel", soltar);
 $("#priv").addEventListener("click", (e) => { e.stopPropagation(); siguienteCam(); });
 pintaPriv();
 $("#vivo").addEventListener("click", (e) => { e.stopPropagation(); if (enDirecto()) { pausado = true; cortarDirecto(); } else { pausado = false; directo(SEGUIDO ? 0 : 2); } });

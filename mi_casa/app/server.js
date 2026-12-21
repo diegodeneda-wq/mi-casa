@@ -952,6 +952,15 @@ app.post("/api/accion", async (req, res) => {
   catch (e) { res.status(502).json({ error: e.message }); }
 });
 
+// mover la cámara (PTZ) a través de Home Assistant: izquierda/derecha/arriba/abajo hasta "parar"
+app.post("/api/ptz/:id", async (req, res) => {
+  const d = dispositivos.find((x) => x.id === req.params.id);
+  const base = d?.haCam?.match(/^camera\.(.+?)_lente_\d/)?.[1] || d?.haCam?.replace(/^camera\./, "");
+  const dir = String(req.body?.dir || "");
+  if (!base || !["izquierda", "derecha", "arriba", "abajo", "parar"].includes(dir)) return res.status(400).json({ error: "No se puede mover" });
+  try { await ha("/services/button/press", { entity_id: dir === "parar" ? `button.${base}_detener_ptz` : `button.${base}_ptz_${dir}` }); res.json({ ok: true }); }
+  catch (e) { res.status(502).json({ error: e.message }); }
+});
 app.get("/api/foto/:id", async (req, res) => {
   const d = dispositivos.find((x) => x.id === req.params.id);
   if (!d) return res.status(404).end();
