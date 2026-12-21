@@ -325,17 +325,32 @@ async function nukiHistorial() {
 const rlUser = (d) => d.usuario || opts.reolink_user || "admin";
 const rlPass = (d) => d.clave || opts.reolink_password || "";
 const rlAuth = (d) => `user=${encodeURIComponent(rlUser(d))}&password=${encodeURIComponent(rlPass(d))}`;
+// las Reolink nuevas solo abren HTTPS (443, certificado propio); las viejas, HTTP. Se prueba y se recuerda.
+const rlProto = new Map();
+function rlPeticion(d, proto, query, body, ms) {
+  return new Promise((ok, mal) => {
+    const mod = proto === "https" ? https : http;
+    const rq = mod.request(`${proto}://${d.ip}/cgi-bin/api.cgi?${query}&${rlAuth(d)}`, {
+      method: body ? "POST" : "GET", rejectUnauthorized: false, timeout: ms,
+      headers: body ? { "Content-Type": "application/json" } : {},
+    }, (r) => { const ch = []; r.on("data", (c) => ch.push(c)); r.on("end", () => ok({ status: r.statusCode, ct: String(r.headers["content-type"] || ""), buf: Buffer.concat(ch) })); });
+    rq.on("timeout", () => rq.destroy(new Error("sin respuesta"))); rq.on("error", mal);
+    if (body) rq.write(JSON.stringify(body)); rq.end();
+  });
+}
+async function rlPedir(d, query, body, ms = 8000) {
+  const pri = rlProto.get(d.id) || "https";
+  try { const r = await rlPeticion(d, pri, query, body, ms); rlProto.set(d.id, pri); return r; }
+  catch (e) { const otro = pri === "https" ? "http" : "https"; const r = await rlPeticion(d, otro, query, body, ms); rlProto.set(d.id, otro); return r; }
+}
 async function reolinkFoto(d) {
-  const r = await fetchT(`http://${d.ip}/cgi-bin/api.cgi?cmd=Snap&channel=${Number(d.canal || 0)}&rs=${Date.now()}&${rlAuth(d)}`, {}, 8000);
-  const ct = r.headers.get("content-type") || "";
-  if (!r.ok || !ct.includes("image")) throw new Error("Reolink no devolvió foto (¿usuario o contraseña?)");
-  return Buffer.from(await r.arrayBuffer());
+  const r = await rlPedir(d, `cmd=Snap&channel=${Number(d.canal || 0)}&rs=${Date.now()}`);
+  if (r.status !== 200 || !r.ct.includes("image")) throw new Error("Reolink no devolvió foto (¿usuario o contraseña?)");
+  return r.buf;
 }
 async function reolinkMovimiento(d) {
-  const j = await getJson(`http://${d.ip}/cgi-bin/api.cgi?cmd=GetMdState&${rlAuth(d)}`, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify([{ cmd: "GetMdState", action: 0, param: { channel: Number(d.canal || 0) } }]),
-  }, 4000);
+  const r = await rlPedir(d, "cmd=GetMdState", [{ cmd: "GetMdState", action: 0, param: { channel: Number(d.canal || 0) } }], 4000);
+  const j = JSON.parse(r.buf.toString() || "null");
   return j?.[0]?.value?.state === 1;
 }
 const rlMov = new Map();
@@ -344,7 +359,7 @@ async function reolinkVigilar() {
     try {
       const m = await reolinkMovimiento(d), antes = rlMov.get(d.id);
       rlMov.set(d.id, { m, online: true, t: Date.now() });
-      if (m && !(antes && antes.m)) {
+      if (m && !(antes && antes.m) && !d.sinAvisos) {
         const last = antes?.ultimoAviso || 0;
         if (Date.now() - last > 60000) { evento({ tipo: "movimiento", disp: d.id, ubic: d.ubicacion, texto: `Movimiento en ${d.nombre}` }); rlMov.get(d.id).ultimoAviso = Date.now(); }
         else rlMov.get(d.id).ultimoAviso = last;
