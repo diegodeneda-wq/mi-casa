@@ -42,6 +42,7 @@ body{background:radial-gradient(90% 70% at 100% 0%,rgba(47,224,183,.10) 0%,rgba(
 .hr .ll{display:block;color:#7cc4ff;font-size:11.5px;min-height:1.2em}
 .hr.ahora{color:var(--accent)} .hr.ahora b{color:var(--accent)}
 .cam iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+#vivo{display:none!important}
 /* privacidad: tapa el directo con una imagen propia (toque para quitar/poner) */
 #tapa{position:absolute;inset:0;z-index:1;background:transparent}
 #priv{position:absolute;inset:0;z-index:15;display:none;place-items:center;text-align:center;color:#E8F1F4;cursor:pointer;overflow:hidden;
@@ -675,7 +676,7 @@ function directo(min = 0) {
   const C = CAM(); if (!C || oculto()) return;
   const viejo = $("#cam iframe"); if (viejo) viejo.remove();
   const f = document.createElement("iframe");
-  f.src = `/visor.html?src=${encodeURIComponent(C.id)}&codec=h264&panel=1${C.marca === "reolink" ? "&ajuste=entera" : ""}`;
+  f.src = `/visor.html?src=${encodeURIComponent(C.id)}&codec=h264&panel=1`;
   f.allow = "autoplay; fullscreen";
   $("#cam").appendChild(f);
   $("#camNom").innerHTML = `<i></i> ${esc(C.nombre)} · en directo`; $("#vivo").textContent = "■ Cortar directo"; $("#vivo").classList.add("on");
