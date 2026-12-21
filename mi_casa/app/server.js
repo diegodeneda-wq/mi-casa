@@ -369,6 +369,14 @@ async function rlPedirClave(d, query, body, ms = 8000) {
   catch (e) { const otro = pri === "https" ? "http" : "https"; const r = await rlPeticion(d, otro, query, body, ms); rlProto.set(d.id, otro); return r; }
 }
 async function reolinkFoto(d) {
+  // si la cámara ya está en Home Assistant, la foto se pide allí (no se vuelve a entrar en la cámara: evita bloqueos)
+  if (d.haCam && HA_TOKEN) {
+    for (const base of haBase ? [haBase] : HA_BASES) {
+      try { const r = await fetchT(`${base}/camera_proxy/${d.haCam}`, { headers: { Authorization: `Bearer ${HA_TOKEN}` } }, 10000);
+        if (r.ok && (r.headers.get("content-type") || "").includes("image")) return Buffer.from(await r.arrayBuffer()); } catch {}
+    }
+    throw new Error("Home Assistant no dio la foto de " + d.nombre);
+  }
   const r = await rlPedir(d, `cmd=Snap&channel=${Number(d.canal || 0)}&rs=${Date.now()}`);
   if (r.status !== 200 || !r.ct.includes("image")) { const det = r.buf.toString().slice(0, 160).replace(/password[^&,}]*/gi, ""); log("Reolink foto:", r.status, r.ct, det); throw new Error("Reolink no devolvió foto: " + det); }
   return r.buf;
@@ -380,7 +388,7 @@ async function reolinkMovimiento(d) {
 }
 const rlMov = new Map();
 async function reolinkVigilar() {
-  for (const d of dispositivos.filter((x) => x.marca === "reolink")) {
+  for (const d of dispositivos.filter((x) => x.marca === "reolink" && !x.haCam)) {
     try {
       const m = await reolinkMovimiento(d), antes = rlMov.get(d.id);
       rlMov.set(d.id, { m, online: true, t: Date.now() });
@@ -973,7 +981,7 @@ app.post("/api/probar", async (req, res) => {
 
 const limpiar = (b) => {
   const d = {};
-  for (const k of ["nombre", "tipo", "marca", "ubicacion", "conexion", "ip", "canal", "cloudId", "nukiId", "ringId", "usuario", "clave", "icono", "sinAvisos"]) if (b[k] !== undefined && b[k] !== "") d[k] = typeof b[k] === "string" ? b[k].trim().slice(0, 120) : b[k];
+  for (const k of ["nombre", "tipo", "marca", "ubicacion", "conexion", "ip", "canal", "cloudId", "nukiId", "ringId", "usuario", "clave", "icono", "sinAvisos", "haCam"]) if (b[k] !== undefined && b[k] !== "") d[k] = typeof b[k] === "string" ? b[k].trim().slice(0, 120) : b[k];
   if (d.canal !== undefined) d.canal = Number(d.canal) || 0;
   return d;
 };
