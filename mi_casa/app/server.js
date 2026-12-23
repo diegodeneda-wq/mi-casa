@@ -917,7 +917,7 @@ app.get("/api/diag/ntp", async (req, res) => {
 });
 app.get("/api/shelly/buscar", async (req, res) => {
   const ref = dispositivos.find((d) => d.marca === "shelly" && d.ip)?.ip || "192.168.71.1", [a, b, c] = ref.split(".");
-  const ips = Array.from({ length: 254 }, (_, i) => `${a}.${b}.${c}.${i + 1}`), out = [];
+  const base = Number(c) & ~3, ips = [0, 1, 2, 3].flatMap((k) => Array.from({ length: 254 }, (_, i) => `${a}.${b}.${base + k}.${i + 1}`)), out = [];
   for (let i = 0; i < ips.length; i += 64) out.push(...(await Promise.all(ips.slice(i, i + 64).map((ip) => getJson(`http://${ip}/shelly`, {}, 1500).then((j) => ({ ip, mac: String(j.mac || "").toLowerCase(), modelo: j.model || j.type || null, app: j.app || null, nombre: j.name || null, usado: dispositivos.some((d) => d.ip === ip) })).catch(() => null)))).filter(Boolean));
   res.json(out);
 });
