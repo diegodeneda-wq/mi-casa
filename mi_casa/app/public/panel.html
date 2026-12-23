@@ -734,11 +734,11 @@ function wavDingDong() {
   return URL.createObjectURL(new Blob([buf], { type: "audio/wav" }));
 }
 function wavNavidad() {
-  // primeras notas de "Jingle Bells" con sonido de campana y cascabeles
-  const sr = 22050, q = 0.2, E = 659.25, G = 783.99, C = 523.25, D = 587.33;
-  const mel = [[E, 1], [E, 1], [E, 2], [E, 1], [E, 1], [E, 2], [E, 1], [G, 1], [C, 1.5], [D, 0.5], [E, 4]];
+  // "We Wish You a Merry Christmas" (tradicional) con sonido de campana
+  const sr = 22050, q = 0.28, D = 293.66, E = 329.63, Fs = 369.99, G = 392, A = 440, B = 493.88, C = 523.25;
+  const mel = [[D, 1], [G, 1], [G, .5], [A, .5], [G, .5], [Fs, .5], [E, 1], [E, 1], [E, 1], [A, 1], [A, .5], [B, .5], [A, .5], [G, .5], [Fs, 1], [D, 1], [D, 1], [B, 1], [B, .5], [C, .5], [B, .5], [A, .5], [G, 1], [E, 1], [D, .5], [D, .5], [E, 1], [A, 1], [Fs, 1], [G, 3]];
   const notas = []; let t0 = 0; for (const [f, d] of mel) { notas.push([f, t0, Math.max(d * q, 0.5)]); t0 += d * q; }
-  const dur = t0 + 0.9, n = Math.floor(sr * dur);
+  const dur = t0 + 1, n = Math.floor(sr * dur);
   const buf = new ArrayBuffer(44 + n * 2), dv = new DataView(buf);
   const w = (o, s) => [...s].forEach((c, i) => dv.setUint8(o + i, c.charCodeAt(0)));
   w(0, "RIFF"); dv.setUint32(4, 36 + n * 2, true); w(8, "WAVEfmt "); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
@@ -746,8 +746,7 @@ function wavNavidad() {
   let semilla = 7; const rnd = () => ((semilla = (semilla * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff) * 2 - 1;
   for (let i = 0; i < n; i++) {
     const t = i / sr; let s = 0;
-    for (const [f, ini, len] of notas) if (t >= ini && t < ini + len + 0.4) { const x = t - ini, e = Math.exp(-4 * x); s += (Math.sin(2 * Math.PI * f * x) * 0.5 + Math.sin(2 * Math.PI * f * 2.76 * x) * 0.18 * Math.exp(-7 * x) + Math.sin(2 * Math.PI * f * 5.4 * x) * 0.08 * Math.exp(-12 * x)) * e; }
-    const b = (t % (q * 2)); s += rnd() * Math.exp(-40 * b) * 0.12 * Math.sin(2 * Math.PI * 6000 * t); // cascabeles al compás
+    for (const [f, ini, len] of notas) if (t >= ini && t < ini + len + 0.4) { const x = t - ini, e = Math.exp(-3.5 * x); s += (Math.sin(2 * Math.PI * f * x) * 0.5 + Math.sin(2 * Math.PI * f * 2.76 * x) * 0.18 * Math.exp(-7 * x) + Math.sin(2 * Math.PI * f * 5.4 * x) * 0.08 * Math.exp(-12 * x)) * e; }
     dv.setInt16(44 + i * 2, Math.max(-1, Math.min(1, s * 0.8)) * 32000, true);
   }
   return { url: URL.createObjectURL(new Blob([buf], { type: "audio/wav" })), ms: Math.round(dur * 1000) + 400 };
@@ -755,7 +754,7 @@ function wavNavidad() {
 const esNavidad = () => { const d = new Date(), m = d.getMonth(), dia = d.getDate(); return (m === 11 && dia >= 1) || (m === 0 && dia <= 7); };
 const NAVIDAD = esNavidad() ? wavNavidad() : null;
 const SONIDO = NAVIDAD ? NAVIDAD.url : wavDingDong();
-function sonar(veces = NAVIDAD ? 2 : 3) {
+function sonar(veces = NAVIDAD ? 1 : 3) {
   let i = 0;
   const uno = () => {
     try { if (!audio) audio = new Audio(SONIDO); audio.currentTime = 0; audio.volume = 1; audio.play().catch(() => {}); } catch {}
