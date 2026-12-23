@@ -171,7 +171,7 @@ async function asegurarArranque() {
       if (g >= 2) {
         const c = await getJson(`http://${ip}/rpc/Switch.GetConfig?id=${q.canal}`, {}, 4000);
         let ahora = c.initial_state;
-        if (q.tipo === "cancela" && (!c.auto_off || c.auto_off_delay !== 2)) { await getJson(`http://${ip}/rpc/Switch.SetConfig?id=${q.canal}&config=${encodeURIComponent(JSON.stringify({ auto_off: true, auto_off_delay: 2, auto_on: false }))}`, {}, 4000); log(`Cancela (${ip}): apagado automático a los 2 s`); }
+        if (q.tipo === "cancela" && (!c.auto_off || c.auto_off_delay !== 3)) { await getJson(`http://${ip}/rpc/Switch.SetConfig?id=${q.canal}&config=${encodeURIComponent(JSON.stringify({ auto_off: true, auto_off_delay: 3, auto_on: false }))}`, {}, 4000); log(`Cancela (${ip}): apagado automático a los 3 s`); }
         if (ahora !== q.quiero) { await getJson(`http://${ip}/rpc/Switch.SetConfig?id=${q.canal}&config=${encodeURIComponent(JSON.stringify({ initial_state: q.quiero }))}`, {}, 4000); log(`Arranque tras corte: ${q.nombre} (${ip}) ${ahora} → ${q.quiero}`); ahora = q.quiero; }
         arranqueEstado[ip] = { ...q, ip, ahora };
       } else {
@@ -655,7 +655,7 @@ async function accion(d, a, v, quien) {
   else if (d.marca === "ha") await estufaAccion(d, a, v);
   else throw new Error("Este dispositivo no tiene acciones");
   evento({ tipo: d.tipo === "cerradura" ? "cerradura" : "accion", disp: d.id, ubic: d.ubicacion, texto: textoAccion(quien, d, a, v), voz: fraseVoz(d, a, v) });
-  if (d.tipo === "cancela" && d.marca === "shelly" && d.conexion !== "nube") setTimeout(() => shellyLocalAccion(d, "apagar").catch(() => {}), 3000);
+  if (d.tipo === "cancela" && d.marca === "shelly" && d.conexion !== "nube") setTimeout(() => shellyLocalAccion(d, "apagar").catch(() => {}), 4000);
   setTimeout(() => leerEstado(d), 1500);
 }
 
