@@ -233,6 +233,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 const TIPOS = {
   cerradura: { label: "Cerradura", col: ["#8C97E0", "#4B56A8"] },
   portal: { label: "Portal", col: ["#3FBFB5", "#1E7F78"] },
+  cancela: { label: "Cancela", col: ["#5BB8A0", "#2E7D6A"] },
   camara: { label: "Cámara", col: ["#4E9AD6", "#235F96"] },
   timbre: { label: "Timbre", col: ["#F2A13C", "#B46612"] },
   persiana: { label: "Persiana", col: ["#22C3A6", "#127A67"] },
@@ -247,6 +248,7 @@ function tono(h, f) { const n = parseInt(h.slice(1), 16); let r = n >> 16, g = (
 function dibujo(k, m, d, cr) {
   switch (k) {
     case "cerradura": return `<path d="M20 28v-7a12 12 0 0 1 24 0v7" fill="none" stroke="${d}" stroke-width="6" stroke-linecap="round"/><rect x="12" y="27" width="40" height="29" rx="7" fill="${m}"/><circle cx="32" cy="39" r="4.5" fill="${cr}"/><rect x="30" y="41" width="4" height="9" rx="2" fill="${cr}"/>`;
+    case "cancela": return `<rect x="10" y="8" width="6" height="50" rx="2" fill="${d}"/><rect x="48" y="8" width="6" height="50" rx="2" fill="${d}"/><rect x="18" y="12" width="28" height="44" rx="3" fill="${m}"/><circle cx="40" cy="34" r="3" fill="${cr}"/>`;
     case "portal": return `<rect x="6" y="12" width="8" height="44" rx="2" fill="${d}"/><rect x="50" y="12" width="8" height="44" rx="2" fill="${d}"/><path d="M14 24Q32 12 50 24" fill="none" stroke="${m}" stroke-width="5"/>${[19, 26, 33, 40].map((x) => `<rect x="${x}" y="${x === 19 || x === 40 ? 22 : 19}" width="4.5" height="${x === 19 || x === 40 ? 28 : 31}" rx="2" fill="${m}"/>`).join("")}<rect x="14" y="44" width="36" height="5" fill="${m}"/>`;
     case "camara": return `<rect x="8" y="14" width="40" height="22" rx="8" fill="${m}"/><circle cx="19" cy="25" r="6.5" fill="${d}"/><circle cx="19" cy="25" r="2.6" fill="${cr}"/><circle cx="40" cy="20" r="2" fill="${cr}"/><path d="M48 20l9-4v18l-9-4z" fill="${m}"/><rect x="29" y="36" width="6" height="12" fill="${d}"/><rect x="20" y="47" width="24" height="7" rx="3.5" fill="${d}"/>`;
     case "timbre": return `<rect x="18" y="5" width="28" height="54" rx="13" fill="${m}"/><circle cx="32" cy="17" r="4.5" fill="${d}"/><circle cx="32" cy="17" r="1.8" fill="${cr}"/><circle cx="32" cy="40" r="9.5" fill="${d}"/><circle cx="32" cy="40" r="5.5" fill="${cr}"/>`;
@@ -308,7 +310,7 @@ function toast(t, ms = 2600) { const e = document.createElement("div"); e.classN
 
 const disp = () => S.dispositivos.filter((d) => d.ubicacion === S.ubic);
 const ubicDe = (id) => S.ubicaciones.find((u) => u.id === id) || { nombre: "—", emoji: "📍" };
-const esInterruptor = (d) => d.marca === "shelly" && d.tipo !== "persiana" && d.tipo !== "portal";
+const esInterruptor = (d) => d.marca === "shelly" && d.tipo !== "persiana" && d.tipo !== "portal" && d.tipo !== "cancela";
 const watts = (w) => w == null ? "" : w >= 1000 ? (w / 1000).toFixed(1).replace(".", ",") + " kW" : Math.round(w) + " W";
 
 function textoEstado(d) {
@@ -317,7 +319,7 @@ function textoEstado(d) {
   if (s.online === false) return { t: "Sin conexión", c: "mal" };
   if (d.tipo === "cerradura") return { t: s.texto || (s.cerrada ? "Cerrada" : "Abierta"), c: s.cerrada ? "on" : "mal" };
   if (d.tipo === "persiana") return { t: s.posicion != null ? `${s.posicion} %` : (s.movimiento || "—") };
-  if (d.tipo === "portal") return { t: "Pulsa para abrir" };
+  if (d.tipo === "portal" || d.tipo === "cancela") return { t: "Pulsa para abrir" };
   if (d.tipo === "camara" || d.tipo === "timbre") return s.movimiento ? { t: "Movimiento", c: "mal" } : { t: d.marca === "ring" && s.bateria != null ? `Batería ${s.bateria} %` : "Vigilando" };
   if (d.marca === "ha") return { t: (s.texto || "—") + (s.temperatura != null ? ` · ${s.temperatura} °C` : ""), c: s.alarma ? "mal" : s.on ? "on" : "" };
   if ("on" in s) return s.on ? { t: s.potencia ? watts(s.potencia) : "Encendido", c: "on" } : { t: "Apagado" };
@@ -391,7 +393,7 @@ function cargarFotos() {
 }
 
 function vAccesos() {
-  const as = disp().filter((d) => d.tipo === "cerradura" || d.tipo === "portal");
+  const as = disp().filter((d) => d.tipo === "cerradura" || d.tipo === "portal" || d.tipo === "cancela");
   if (!as.length) return `<div class="card"><div class="nada">No hay cerraduras ni portales en ${esc(ubicDe(S.ubic).nombre)}.</div></div>`;
   return as.map((d) => tarjetaAcceso(d)).join("");
 }
@@ -406,6 +408,7 @@ function posicion(d) {
 function tarjetaAcceso(d) {
   const s = d.estado || {};
   const pos = posicion(d), cA = "", cC = "ghost"; // colores de siempre
+  if (d.tipo === "cancela") return `<div class="acc"><div class="top">${icono("cancela")}<div class="t"><b>${esc(d.nombre)}</b><small>${s.online === false ? "Sin conexión" : "Lista"}</small></div></div><div class="btns" style="grid-template-columns:1fr"><button class="btn" data-act="encender" data-id="${esc(d.id)}" data-txt="Abriendo la cancela…">Abrir cancela</button></div></div>`;
   if (d.tipo === "portal") return `<div class="acc"><div class="top">${icono("portal")}<div class="t"><b>${esc(d.nombre)}</b><small>${s.online === false ? "Sin conexión" : pos === "abierta" ? "Abierto" : pos === "cerrada" ? "Cerrado" : "Listo"}</small></div></div><div class="btns"><button class="btn ${cA}" data-pos="abierta" data-act="encender" data-id="${esc(d.id)}" data-txt="Abriendo el portal…">Abrir</button><button class="btn ${cC}" data-pos="cerrada" data-act="encender" data-valor="cerrar" data-id="${esc(d.id)}" data-txt="Cerrando el portal…">Cerrar</button></div></div>`;
   const ok = s.cerrada === true;
   return `<div class="acc"><div class="top">${icono("cerradura")}<div class="t"><b>${esc(d.nombre)}</b><span class="est ${s.online === false ? "mal" : ok ? "ok" : "mal"}">${esc(s.online === false ? "Sin conexión" : s.texto || "—")}</span><small>${s.puerta ? `Puerta ${s.puerta} · ` : ""}${s.bateria != null ? `Batería ${s.bateria} %` : ""}${s.bateriaBaja ? " ⚠️ cambiar pronto" : ""}</small></div></div>
@@ -486,7 +489,7 @@ function vConsumos() {
 }
 function vEnergia(dentro) {
   const tot = (id) => S.dispositivos.filter((d) => d.ubicacion === id).reduce((a, d) => a + (d.estado?.potencia || 0), 0);
-  const es = disp().filter((d) => d.marca === "shelly" && d.tipo !== "portal");
+  const es = disp().filter((d) => d.marca === "shelly" && d.tipo !== "portal" && d.tipo !== "cancela");
   return `${dentro ? "" : `<div class="hero"><div class="txt"><span class="k">`}${dentro ? "" : `${esc(ubicDe(S.ubic).emoji)} ${esc(ubicDe(S.ubic).nombre)} · consumo ahora</span>`}${dentro ? "" : `<span class="n">${watts(tot(S.ubic)) || "0 W"}</span><span class="s">${es.filter((d) => d.estado?.on).length} encendidos de ${es.length}</span></div>${icono("luz", 64)}</div>`}
   <div class="kpis">${S.ubicaciones.map((u) => `<button class="kpi${u.id === S.ubic ? " on" : ""}" data-u="${esc(u.id)}"><span class="k">${esc(u.emoji)} ${esc(u.nombre)}</span><b>${watts(tot(u.id)) || "0 W"}</b></button>`).join("")}</div>
   ${dentro ? "" : `<h3 class="sec">Enchufes y aparatos</h3>`}
@@ -720,7 +723,7 @@ function hojaDispositivo(id) {
     ctl = (d.marca === "reolink" || d.marca === "ring") && !S.demo
       ? `<iframe class="live" src="/visor.html?src=${encodeURIComponent(d.id)}${d.marca === "reolink" || d.tipo === "timbre" ? "&codec=h264" : ""}" allow="autoplay; fullscreen"></iframe>${d.marca === "reolink" ? `<div class="btns"><button class="btn ghost" data-hd="${esc(d.id)}">Ver en alta calidad</button></div>` : '<p class="note">Las Ring tardan unos segundos en arrancar el directo. Si es de batería, el directo la gasta: ciérralo cuando termines.</p>'}`
       : `<img class="foto" src="${S.demo ? fotoDemo(d) : `/api/foto/${d.id}?t=${Date.now()}`}" alt=""><div class="btns"><button class="btn ghost" data-refoto="${esc(d.id)}">Actualizar foto</button></div>`;
-  } else if (d.tipo === "cerradura" || d.tipo === "portal") ctl = tarjetaAcceso(d);
+  } else if (d.tipo === "cerradura" || d.tipo === "portal" || d.tipo === "cancela") ctl = tarjetaAcceso(d);
   else if (d.tipo === "persiana") ctl = `<div class="btns"><button class="btn" data-act="abrir" data-id="${esc(d.id)}">▲ Subir</button><button class="btn ghost" data-act="parar" data-id="${esc(d.id)}">■ Parar</button><button class="btn" data-act="cerrar" data-id="${esc(d.id)}">▼ Bajar</button></div>
     <label class="f">Posición: <span id="posv">${s.posicion ?? "—"} %</span><input type="range" min="0" max="100" step="5" value="${s.posicion ?? 50}" id="pos" data-id="${esc(d.id)}"></label>`;
   else if (d.marca === "ha") ctl = `<div class="btns"><button class="btn${s.on ? " ghost" : ""}" data-act="${s.on ? "apagar" : "encender"}" data-id="${esc(d.id)}" data-txt="${s.on ? "Apagando la estufa…" : "Encendiendo la estufa…"}">${s.on ? "Apagar" : "Encender"}</button></div>
@@ -757,7 +760,7 @@ function asistente(paso = 1) {
     return;
   }
   if (paso === 3) {
-    const lista = m === "nuki" ? ["cerradura"] : m === "reolink" || m === "ring" ? ["camara", "timbre"] : ["enchufe", "luz", "persiana", "portal", "estufa", "depuradora", "otro"];
+    const lista = m === "nuki" ? ["cerradura"] : m === "reolink" || m === "ring" ? ["camara", "timbre"] : ["enchufe", "luz", "persiana", "portal", "cancela", "estufa", "depuradora", "otro"];
     if (lista.length === 1) { W.d.tipo = lista[0]; return asistente(4); }
     return abrir(`<span class="paso">Paso 3 de 4</span><h2>¿Qué es?</h2>${tilesTipo(lista)}${m === "shelly" ? '<p class="note">Portal: el Shelly da un pulso para abrir. Configura en el Shelly el apagado automático a 1 segundo.</p>' : ""}`);
   }

@@ -159,7 +159,7 @@ const esPersiana = (d) => d.tipo === "persiana";
 const ARRANQUE_IPS = () => {
   const out = new Map(), e = load("energia_cfg.json", { fuentes: {} }).fuentes || {};
   for (const [id, f] of Object.entries(e)) if (f?.ip && ["congelador", "lavadora", "piscina"].includes(id)) out.set(f.ip, { nombre: id, quiero: id === "piscina" ? "restore_last" : "on", canal: f.canal || 0 });
-  for (const d of dispositivos) if (d.marca === "shelly" && d.ip) out.set(d.ip, { nombre: d.nombre, quiero: d.tipo === "portal" || esPersiana(d) ? "off" : d.tipo === "depuradora" ? "restore_last" : (out.get(d.ip)?.quiero || "restore_last"), canal: Number(d.canal || 0), tipo: d.tipo });
+  for (const d of dispositivos) if (d.marca === "shelly" && d.ip) out.set(d.ip, { nombre: d.nombre, quiero: d.tipo === "portal" || d.tipo === "cancela" || esPersiana(d) ? "off" : d.tipo === "depuradora" ? "restore_last" : (out.get(d.ip)?.quiero || "restore_last"), canal: Number(d.canal || 0), tipo: d.tipo });
   return out;
 };
 const arranqueEstado = {};
@@ -171,6 +171,7 @@ async function asegurarArranque() {
       if (g >= 2) {
         const c = await getJson(`http://${ip}/rpc/Switch.GetConfig?id=${q.canal}`, {}, 4000);
         let ahora = c.initial_state;
+        if (q.tipo === "cancela" && (!c.auto_off || c.auto_off_delay !== 2)) { await getJson(`http://${ip}/rpc/Switch.SetConfig?id=${q.canal}&config=${encodeURIComponent(JSON.stringify({ auto_off: true, auto_off_delay: 2, auto_on: false }))}`, {}, 4000); log(`Cancela (${ip}): apagado automático a los 2 s`); }
         if (ahora !== q.quiero) { await getJson(`http://${ip}/rpc/Switch.SetConfig?id=${q.canal}&config=${encodeURIComponent(JSON.stringify({ initial_state: q.quiero }))}`, {}, 4000); log(`Arranque tras corte: ${q.nombre} (${ip}) ${ahora} → ${q.quiero}`); ahora = q.quiero; }
         arranqueEstado[ip] = { ...q, ip, ahora };
       } else {
@@ -622,7 +623,7 @@ async function refrescarTodo() {
 
 function conArticulo(nombre) {
   const n = nombre.charAt(0).toLowerCase() + nombre.slice(1), w = n.split(" ")[0];
-  if (/^(puerta|persiana|luz|estufa|depuradora|cámara|camara|cerradura|bomba|piscina|calefacción)$/.test(w)) return "la " + n;
+  if (/^(puerta|cancela|persiana|luz|estufa|depuradora|cámara|camara|cerradura|bomba|piscina|calefacción)$/.test(w)) return "la " + n;
   if (/^(luces|bombas|persianas|cámaras)$/.test(w)) return "las " + n;
   if (/^(portal|portón|enchufe|timbre|termo|garaje|riego|jacuzzi)$/.test(w)) return "el " + n;
   return n;
@@ -630,7 +631,7 @@ function conArticulo(nombre) {
 function textoAccion(quien, d, a, valor) {
   if (a === "nivel") return `${quien || "Alguien"} puso ${conArticulo(d.nombre)} a potencia ${valor}`;
   if (a === "alternar" && d.marca === "ha") a = estados.get(d.id)?.on ? "apagar" : "encender";
-  const v = d.tipo === "portal" ? (valor === "cerrar" ? "cerró" : "abrió") : { abrir: d.tipo === "persiana" ? "subió" : "abrió", cerrar: d.tipo === "persiana" ? "bajó" : "cerró", pestillo: "abrió", encender: "encendió", apagar: "apagó", alternar: "encendió o apagó", parar: "paró", posicion: "movió" }[a] || "usó";
+  const v = d.tipo === "cancela" ? "abrió" : d.tipo === "portal" ? (valor === "cerrar" ? "cerró" : "abrió") : { abrir: d.tipo === "persiana" ? "subió" : "abrió", cerrar: d.tipo === "persiana" ? "bajó" : "cerró", pestillo: "abrió", encender: "encendió", apagar: "apagó", alternar: "encendió o apagó", parar: "paró", posicion: "movió" }[a] || "usó";
   return `${quien || "Alguien"} ${v} ${conArticulo(d.nombre)}`;
 }
 // nombre de Nuki → persona (si el nombre contiene solo una de las personas)
@@ -642,16 +643,19 @@ function fraseVoz(d, a, v) {
   const n = conArticulo(d.nombre);
   if (d.tipo === "cerradura") return a === "cerrar" ? `Cerrando ${n}` : `Abriendo ${n}`;
   if (d.tipo === "portal") return v === "cerrar" ? `Cerrando ${n}` : `Abriendo ${n}`;
+  if (d.tipo === "cancela") return `Abriendo ${n}`;
   if (d.marca === "ha") return a === "nivel" ? `Estufa a potencia ${v}` : a === "apagar" || (a === "alternar" && estados.get(d.id)?.on) ? "Apagando la estufa" : "Encendiendo la estufa";
   if (a === "encender" || a === "apagar" || a === "alternar") { const on = a === "encender" || (a === "alternar" && !estados.get(d.id)?.on); return `${on ? "Encendiendo" : "Apagando"} ${n}`; }
   return null;
 }
 async function accion(d, a, v, quien) {
+  if (d.tipo === "cancela") { a = "encender"; v = undefined; }
   if (d.marca === "shelly") await (d.conexion === "nube" ? shellyCloudAccion(d, a, v) : shellyLocalAccion(d, a, v));
   else if (d.marca === "nuki") await nukiAccion(d, a);
   else if (d.marca === "ha") await estufaAccion(d, a, v);
   else throw new Error("Este dispositivo no tiene acciones");
   evento({ tipo: d.tipo === "cerradura" ? "cerradura" : "accion", disp: d.id, ubic: d.ubicacion, texto: textoAccion(quien, d, a, v), voz: fraseVoz(d, a, v) });
+  if (d.tipo === "cancela" && d.marca === "shelly" && d.conexion !== "nube") setTimeout(() => shellyLocalAccion(d, "apagar").catch(() => {}), 3000);
   setTimeout(() => leerEstado(d), 1500);
 }
 
@@ -911,6 +915,12 @@ app.get("/api/diag/ntp", async (req, res) => {
   let web = null; try { const r = await fetchT("https://api.open-meteo.com/v1/forecast?latitude=43&longitude=-8&current=temperature_2m", {}, 5000); web = r.headers.get("date"); } catch (e) { web = e.message; }
   res.json({ local: new Date().toISOString(), web, ntp: await Promise.all(["192.168.68.1", "192.168.1.1", "time.cloudflare.com", "pool.ntp.org", "hora.roa.es", "time.google.com"].map(probar)) });
 });
+app.get("/api/shelly/buscar", async (req, res) => {
+  const ref = dispositivos.find((d) => d.marca === "shelly" && d.ip)?.ip || "192.168.71.1", [a, b, c] = ref.split(".");
+  const ips = Array.from({ length: 254 }, (_, i) => `${a}.${b}.${c}.${i + 1}`), out = [];
+  for (let i = 0; i < ips.length; i += 64) out.push(...(await Promise.all(ips.slice(i, i + 64).map((ip) => getJson(`http://${ip}/shelly`, {}, 1500).then((j) => ({ ip, mac: String(j.mac || "").toLowerCase(), modelo: j.model || j.type || null, app: j.app || null, nombre: j.name || null, usado: dispositivos.some((d) => d.ip === ip) })).catch(() => null)))).filter(Boolean));
+  res.json(out);
+});
 app.get("/api/shelly/config", (req, res) => res.json({ dispositivos: dispositivos.filter((d) => d.marca === "shelly").map((d) => ({ nombre: d.nombre, tipo: d.tipo, ip: d.ip, mac: d.mac || null, conexion: d.conexion || null })), energia: globalThis.energiaFuentes?.() }));
 arrancarIpFija({ app, log, fetchT, cambiarIP: (vieja, nueva, mac, id) => {
   let c = false;
@@ -1000,6 +1010,7 @@ app.post("/api/dispositivos", (req, res) => {
   dispositivos.push(d); save("dispositivos.json", dispositivos);
   if (d.marca === "reolink" || d.marca === "ring") go2rtcArrancar();
   if (d.tipo === "cerradura" || d.tipo === "portal") homekit();
+  if (d.tipo === "cancela") setTimeout(() => asegurarArranque().catch(() => {}), 3000);
   leerEstado(d); res.json(d);
 });
 app.put("/api/dispositivos/:id", (req, res) => {

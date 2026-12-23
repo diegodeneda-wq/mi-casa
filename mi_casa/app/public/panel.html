@@ -603,6 +603,7 @@ function pintaEscena() { const b = $("#escBtn"); if (!b) return; const dia = P.a
 function pintar() {
   pintaEscena(); setTimeout(ajustaRecs, 0);
   const accs = [...P.disp.filter((d) => d.tipo === "cerradura"), ...P.disp.filter((d) => d.tipo === "portal")];
+  const cancelas = P.disp.filter((d) => d.tipo === "cancela");
   $("#accs").innerHTML = accs.map((d) => {
     const s = d.estado || {};
     let est = "", c = "";
@@ -616,10 +617,10 @@ function pintar() {
     const bat = d.tipo === "cerradura" && s.bateria != null ? ` <small class="bat${s.bateriaBaja || s.bateria <= 20 ? " baja" : ""}">🔋 ${Math.round(s.bateria)} %</small>` : "";
     return `<div class="acc" style="margin-bottom:6px"><div class="cab"><b>${esc(d.nombre)}</b><span class="${c}">${esc(est)}${bat}</span></div>
       <div class="btns"><button class="btn ${cA}" ${abrir} data-pos="abierta" data-id="${esc(d.id)}">Abrir</button><button class="btn ${cC}" ${cerrar} data-pos="cerrada" data-id="${esc(d.id)}">Cerrar</button></div></div>`;
-  }).join("") + (P.alarma?.tipo ? (() => { const a = P.alarma;
+  }).join("") + cancelas.map((d) => `<div class="acc" style="margin-bottom:6px"><div class="btns" style="grid-template-columns:1fr"><button class="btn" data-act="encender" data-id="${esc(d.id)}" data-txt="Abriendo la cancela…"${d.estado?.online === false ? ' title="Sin conexión"' : ""}>🚪 Abrir cancela${d.estado?.online === false ? " (sin conexión)" : ""}</button></div></div>`).join("") + (P.alarma?.tipo ? (() => { const a = P.alarma;
     return `<div class="acc" style="margin-bottom:6px"><div class="cab"><b>🛡️ Alarma</b><span class="${a.activa ? "alarma" : "ok"}">${esc(a.texto || "")}</span></div>
       <div class="btns" style="grid-template-columns:1fr 1fr 1fr">${botonesAlarma(a)}</div></div>`; })() : "");
-  const aps = P.disp.filter((d) => d.marca === "shelly" && d.tipo !== "portal" && d.tipo !== "persiana");
+  const aps = P.disp.filter((d) => d.marca === "shelly" && d.tipo !== "portal" && d.tipo !== "cancela" && d.tipo !== "persiana");
   const est = P.disp.filter((d) => d.marca === "ha").map((d) => { const s0 = d.estado || {};
     let pe = PEND[d.id]; if (pe && (pe.hasta < Date.now() || s0.on === pe.on)) { delete PEND[d.id]; pe = null; }
     const s = pe ? { ...s0, on: pe.on } : s0;
