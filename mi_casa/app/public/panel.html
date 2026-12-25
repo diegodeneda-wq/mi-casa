@@ -676,17 +676,34 @@ function foto() {
   $("#camNom").innerHTML = `${esc(C.nombre)} · foto`; $("#vivo").textContent = "▶ Ver en directo"; $("#vivo").classList.remove("on");
 }
 const SEGUIDO = true; // directo siempre (se renueva tras cada llamada)
-function directo(min = 0) {
+const tieneImagen = (f) => { try { const v = f.contentDocument.querySelector("video"); const fr = v?.getVideoPlaybackQuality ? v.getVideoPlaybackQuality().totalVideoFrames : 0; return !!v && v.videoWidth > 0 && (fr > 0 || v.currentTime > 0); } catch { return false; } };
+function directo(min = 0, suave = false) {
   const C = CAM(); if (!C || oculto()) return;
-  const viejo = $("#cam iframe"); if (viejo) viejo.remove();
+  document.querySelectorAll("#cam iframe.nuevo").forEach((x) => x.remove());
+  const viejo = $("#cam iframe"), hayAlgo = viejo || $("#cam img.foto")?.src;
   const f = document.createElement("iframe");
   f.src = `/visor.html?src=${encodeURIComponent(C.id)}&codec=h264&panel=1`;
   f.allow = "autoplay; fullscreen";
-  $("#cam").appendChild(f);
-  $("#camNom").innerHTML = `<i></i> ${esc(C.nombre)} · en directo`; $("#vivo").textContent = "■ Cortar directo"; $("#vivo").classList.add("on");
-  ultimoT = 0; quieto = 0; arranque = Date.now();
+  const listo = () => { $("#camNom").innerHTML = `<i></i> ${esc(C.nombre)} · en directo`; $("#vivo").textContent = "■ Cortar directo"; $("#vivo").classList.add("on"); ultimoT = 0; quieto = 0; arranque = Date.now(); };
+  if (suave && hayAlgo) {
+    // lo que se ve (vídeo anterior o foto) se queda hasta que el nuevo ya da imagen: nunca se queda en negro
+    f.className = "nuevo"; f.style.opacity = "0"; $("#cam").appendChild(f);
+    const t0 = Date.now(), chk = setInterval(() => {
+      if (!f.isConnected) return clearInterval(chk);
+      if (tieneImagen(f)) { clearInterval(chk); if (viejo) viejo.remove(); f.classList.remove("nuevo"); f.style.opacity = ""; $("#cam img.foto")?.remove(); listo(); }
+      else if (Date.now() - t0 > 30000) { clearInterval(chk); f.remove(); }
+    }, 500);
+  } else { if (viejo) viejo.remove(); $("#cam").appendChild(f); listo(); }
   clearTimeout(finDirecto); if (min) finDirecto = setTimeout(cortarDirecto, min * 60000);
 }
+// foto del timbre debajo del vídeo mientras arranca
+function fotoDetras() {
+  const C = CAM(); if (!C) return;
+  let img = $("#cam img.foto");
+  if (!img) { img = document.createElement("img"); img.className = "foto"; img.alt = ""; img.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover"; $("#cam").prepend(img); }
+  const n = new Image(); n.onload = () => { img.src = n.src; $("#sin").style.display = "none"; }; n.src = `/api/foto/${encodeURIComponent(C.id)}?t=${Date.now()}`;
+}
+let graciaHasta = 0;
 function cortarDirecto() { const f = $("#cam iframe"); if (f) f.remove(); clearTimeout(finDirecto); foto(); }
 let pausado = false;
 // toque = cambiar de cámara; arrastrar el dedo sobre el porche = mover la cámara (como arrastrar la imagen)
@@ -708,7 +725,7 @@ pintaPriv();
 $("#vivo").addEventListener("click", (e) => { e.stopPropagation(); if (enDirecto()) { pausado = true; cortarDirecto(); } else { pausado = false; directo(SEGUIDO ? 0 : 2); } });
 setInterval(() => { if (!enDirecto()) { if (SEGUIDO && !pausado && P.timbre) directo(); else foto(); } }, 30000);
 setInterval(() => {
-  const f = $("#cam iframe"); if (!f) return;
+  const f = $("#cam iframe:not(.nuevo)"); if (!f) return;
   let v = null; try { v = f.contentDocument.querySelector("video"); } catch {}
   // con WebRTC el reloj del vídeo avanza aunque la imagen esté congelada: se cuentan los fotogramas que llegan
   let fr = null; try { fr = v && v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality().totalVideoFrames : null; } catch {}
@@ -716,7 +733,7 @@ setInterval(() => {
   if (v && v.videoWidth > 0) { $("#sin").style.display = "none"; forma(v.videoWidth, v.videoHeight); }
   if (t > ultimoT) { ultimoT = t; quieto = 0; return; }
   quieto += 10;
-  if ((ultimoT > 0 && quieto >= (llamando ? 10 : 20)) || (ultimoT === 0 && Date.now() - arranque > 60000)) { try { fetch("/api/diag", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ src: "panel", fase: ultimoT ? "congelado" : "no-arranca", fr: t }) }); } catch {} if (SEGUIDO && !pausado) directo(); else cortarDirecto(); }
+  if ((ultimoT > 0 && quieto >= (llamando ? 10 : 20)) || (ultimoT === 0 && Date.now() - arranque > 60000)) { try { fetch("/api/diag", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ src: "panel", fase: ultimoT ? "congelado" : "no-arranca", fr: t }) }); } catch {} if (SEGUIDO && !pausado) directo(0, true); else if (Date.now() > graciaHasta) cortarDirecto(); }
 }, 10000);
 
 /* ---------- llaman al timbre: aviso, sonido y pantalla a tope ---------- */
@@ -767,14 +784,20 @@ function sonar(veces = NAVIDAD ? 1 : 3) {
 let finLlamada = null;
 function llaman(ev) {
   document.body.classList.add("llaman");
-  if (!ev?.prueba) { llamando = true; pausado = false; if (MODO !== "timbre") ponModo("timbre"); pintaPriv(); }
+  const antes = CAM();
+  if (!ev?.prueba) { llamando = true; pausado = false; if (MODO !== "timbre") { MODO = "timbre"; try { localStorage.setItem("mc_cam", MODO); } catch {} } pintaPriv(); }
   $("#aviso span").textContent = ev?.prueba ? "🔔 Prueba del timbre" : "🔔 Llaman al timbre";
   { const c = P.disp.find((d) => d.tipo === "cancela"), b = $("#avCancela"); if (b) { b.style.display = c ? "" : "none"; if (c) b.dataset.id = c.id; } }
   try { if (F) { F.turnScreenOn(); F.bringToForeground(); } } catch {}
   brillo(true);
   sonar();
-  // al llamar, el directo se reinicia (foto mientras tanto) para que vuelva limpio y siga funcionando después
-  if (SEGUIDO && !ev?.prueba && !pausado) { const f = $("#cam iframe"); if (f) f.remove(); foto(); setTimeout(() => { if (!pausado) directo(); }, 5000); }
+  // al llamar NO se corta la imagen: si el timbre ya se ve en directo, se deja tal cual (30 s sin tocarla);
+  // si no (privado, porche o parado), sale la foto al momento y el vídeo entra encima en cuanto tiene imagen
+  if (SEGUIDO && !ev?.prueba && !pausado) {
+    graciaHasta = Date.now() + 30000;
+    const f = $("#cam iframe:not(.nuevo)"), vaBien = f && antes === P.timbre && ultimoT > 0 && quieto < 10;
+    if (!vaBien) { fotoDetras(); directo(0, true); }
+  }
   clearTimeout(finLlamada); finLlamada = setTimeout(colgar, 3 * 60000);
   refrescar();
 }
@@ -1076,6 +1099,7 @@ let RECS = [], RTODOS = [];
 // el día antes: en grande hasta que alguien pulse «Vale»
 let vispAnt = "";
 function pintaVispera(v) {
+  $("#visp")?.remove(); return; // Diego no quiere los avisos en grande (solo la lista de la derecha)
   const clave = JSON.stringify(v.map((a) => [a.id, a.resumen])); if (clave === vispAnt) return; vispAnt = clave;
   $("#visp")?.remove(); if (!v.length) return;
   const o = document.createElement("div"); o.id = "visp";
