@@ -248,17 +248,22 @@ export function arrancarAvisos({ app, load, save, log, evento }) {
   });
   app.get("/api/recordatorios", (req, res) => {
     limpiar();
-    const todos = lista.map(vista).sort((x, y) => x.cuando - y.cuando);
+    // los hechos se guardan para siempre (historial del calendario), pero ya no salen como avisos
+    const hechos = lista.filter((a) => a.hecho).map((a) => ({ ...vista(a), estado: "hecho", dia: "Hecho" })).sort((x, y) => x.cuando - y.cuando);
+    const todos = lista.filter((a) => !a.hecho).map(vista).sort((x, y) => x.cuando - y.cuando);
     // en pantalla: hoy y los dos días siguientes
     const h = partes(Date.now()), tope = aMs(...sumaDias(h.y, h.m, h.d, 3), 0, 0);
     const pend = todos.filter((a) => a.estado === "pendiente"), resto = todos.filter((a) => a.estado !== "pendiente");
-    res.json({ visibles: [...pend, ...resto.filter((a) => a.estado && a.cuando < tope)], vispera: todos.filter((a) => enVispera(a) && a.visto !== a.cuando), todos });
+    res.json({ visibles: [...pend, ...resto.filter((a) => a.estado && a.cuando < tope)], vispera: todos.filter((a) => enVispera(a) && a.visto !== a.cuando), todos, hechos });
   });
-  // ✅ Hecho: los sueltos se quitan; los que se repiten pasan a la próxima vez
+  // ✅ Hecho: queda guardado en su día (historial); los que se repiten, además, pasan a la próxima vez
   app.post("/api/recordatorios/:id/hecho", (req, res) => {
-    const a = lista.find((x) => x.id === req.params.id); if (!a) return res.status(404).json({ error: "Ese aviso ya no existe" });
-    if (a.repite) { const c = proxima(a); if (c) { a.cuando = c; a.creado = 0; delete a.visto; } else lista = lista.filter((x) => x !== a); }
-    else lista = lista.filter((x) => x !== a);
+    const a = lista.find((x) => x.id === req.params.id && !x.hecho); if (!a) return res.status(404).json({ error: "Ese aviso ya no existe" });
+    const quien = req.body?.quien ? String(req.body.quien).slice(0, 30) : null, ahora = Date.now();
+    if (a.repite) {
+      lista.push({ id: a.id + "h" + ahora.toString(36), texto: a.texto, cuando: a.cuando, todoElDia: a.todoElDia, franja: a.franja, repite: null, base: null, quien: a.quien, creado: a.creado, hecho: ahora, hechoPor: quien });
+      const c = proxima(a); if (c) { a.cuando = c; a.creado = 0; delete a.visto; } else lista = lista.filter((x) => x !== a);
+    } else { a.hecho = ahora; a.hechoPor = quien; }
     guardar(); log(`Aviso hecho: ${a.texto}${req.body?.quien ? " (" + req.body.quien + ")" : ""}`);
     evento?.({ tipo: "aviso", texto: `✅ Hecho: ${a.texto}` });
     res.json({ ok: true });

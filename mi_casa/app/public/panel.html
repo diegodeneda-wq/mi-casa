@@ -221,6 +221,8 @@ body.apretado #accs .btn{min-height:44px!important;font-size:clamp(14px,1.4vw,20
 #tira .pt::after{content:"";position:absolute;left:50%;bottom:3px;width:7px;height:7px;margin-left:-3.5px;border-radius:50%;background:var(--sol,#FFD65A)}
 #recOv .cj.ancha{width:min(940px,95vw);display:grid;grid-template-columns:1.15fr 1fr;gap:18px;text-align:left}
 #recOv .ancha .cal{text-align:center}#recOv .ancha .cal button{position:relative;padding:0 0 6px}#recOv .ancha .cal button.sel::after{background:#fff}
+#recOv .cal .ph::after{content:"";position:absolute;left:50%;bottom:4px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:#94A3B8}
+#recOv .cal button.pasado{background:#E8EDF2;color:#5B6875}#recOv .ls button.hecho{opacity:.7}#recOv .ls button.hecho b{text-decoration:line-through}#recOv .ls button.hecho i{font-size:30px;display:grid;place-items:center}
 #recOv .cal .pt::after{content:"";position:absolute;left:50%;bottom:4px;width:8px;height:8px;margin-left:-4px;border-radius:50%;background:#E11D48}
 #recOv .ancha .der2{display:flex;flex-direction:column;min-height:0}#recOv .ancha .der2 h2{font-size:21px}#recOv .ancha .ls{flex:1;background:none}#recOv .ancha .bt button{font-size:18px;padding:10px 16px}
 @media (orientation:portrait){#recOv .cj.ancha{grid-template-columns:1fr}}
@@ -1096,7 +1098,7 @@ function escucharUnaVez(onTexto, onFin) {
   return r;
 }
 
-let RECS = [], RTODOS = [];
+let RECS = [], RTODOS = [], RHECHOS = [];
 // el día antes: en grande hasta que alguien pulse «Vale»
 let vispAnt = "";
 function pintaVispera(v) {
@@ -1136,7 +1138,7 @@ function ajustaRecs() {
 }
 window.addEventListener("resize", () => ajustaRecs());
 async function leerRecordatorios() {
-  try { const r = await api("/api/recordatorios"); RECS = r.visibles || []; RTODOS = r.todos || []; pintaVispera(r.vispera || []); } catch { return; }
+  try { const r = await api("/api/recordatorios"); RECS = r.visibles || []; RTODOS = r.todos || []; RHECHOS = r.hechos || []; pintaVispera(r.vispera || []); } catch { return; }
   // por días, el más próximo arriba; como mucho 5 filas para no empujar los botones
   ajustaRecs();
   // tira con hoy y los seis días siguientes: punto donde hay algo
@@ -1187,21 +1189,23 @@ function tocaEn(a, f) { // ¿este aviso cae ese día? (los repetidos, en todas s
   const t = a.repite.tipo;
   return t === "diario" ? true : t === "semanal" ? dif % 7 === 0 : t === "mensual" ? f[2] === a.repite.dia : t === "cadaN" ? dif % a.repite.n === 0 : dif === 0;
 }
-const conPunto = (f) => RTODOS.some((a) => a.repite?.tipo !== "diario" && tocaEn(a, f)); // los de todos los días no llevan punto: estarían todos marcados
+const conPunto = (f) => RTODOS.some((a) => a.repite?.tipo !== "diario" && tocaEn(a, f));
+const conHecho = (f) => RHECHOS.some((a) => tocaEn(a, f)); // los de todos los días no llevan punto: estarían todos marcados
 function recCal() {
   const hoy = fDe(new Date()), [y, m] = CAL.mes, hueco = (new Date(y, m - 1, 1).getDay() + 6) % 7, dias = new Date(y, m, 0).getDate(), s = CAL.dia;
   let c = ["L", "M", "X", "J", "V", "S", "D"].map((d) => `<span>${d}</span>`).join("") + "<span></span>".repeat(hueco);
-  for (let d = 1; d <= dias; d++) { const f = [y, m, d], k = fNum(f); c += `<button data-cd="${d}" class="${k === fNum(hoy) ? "hoy " : ""}${s && k === fNum(s) ? "sel " : ""}${k >= fNum(hoy) && conPunto(f) ? "pt" : ""}" ${k < fNum(hoy) ? "disabled" : ""}>${d}</button>`; }
-  const v = s ? RTODOS.filter((a) => tocaEn(a, s)) : RTODOS;
+  for (let d = 1; d <= dias; d++) { const f = [y, m, d], k = fNum(f); c += `<button data-cd="${d}" class="${k === fNum(hoy) ? "hoy " : ""}${s && k === fNum(s) ? "sel " : ""}${k >= fNum(hoy) && conPunto(f) ? "pt" : k < fNum(hoy) && (conHecho(f) || conPunto(f)) ? "ph" : ""}${k < fNum(hoy) ? " pasado" : ""}">${d}</button>`; }
+  const v = s ? [...RTODOS.filter((a) => tocaEn(a, s)), ...RHECHOS.filter((a) => tocaEn(a, s))] : RTODOS;
   const tit = s ? `${DSN[new Date(s[0], s[1] - 1, s[2]).getDay()]} ${s[2]} de ${MESN[s[1] - 1]}` : "Todos los avisos";
-  recPaso(`<div><div class="cmes"><button data-cm="-1" aria-label="Mes anterior" ${y * 12 + m <= hoy[0] * 12 + hoy[1] ? "disabled" : ""}>◀</button>${MESN[m - 1]} ${y}<button data-cm="1" aria-label="Mes siguiente">▶</button></div><div class="cal">${c}</div></div>
-    <div class="der2"><h2>${esc(tit[0].toUpperCase() + tit.slice(1))}</h2><div class="ls">${v.map((a) => `<button data-rver="${esc(a.id)}"><i>${avatarDe(a.quien)}</i><span><b>${esc(a.texto)}</b><small>${esc(!s ? a.resumen : a.hora || a.franja || "Sin hora")}${s && a.repite ? " · " + esc(a.resumen.split(" · ")[1] || "") : ""}</small></span></button>`).join("") || `<p>${s ? "No tienes nada este día" : "No hay ninguno"}</p>`}</div>
+  recPaso(`<div><div class="cmes"><button data-cm="-1" aria-label="Mes anterior">◀</button>${MESN[m - 1]} ${y}<button data-cm="1" aria-label="Mes siguiente">▶</button></div><div class="cal">${c}</div></div>
+    <div class="der2"><h2>${esc(tit[0].toUpperCase() + tit.slice(1))}</h2><div class="ls">${v.map((a) => `<button data-rver="${esc(a.id)}"${a.hecho ? ' class="hecho"' : ""}><i>${a.hecho ? "✅" : avatarDe(a.quien)}</i><span><b>${esc(a.texto)}</b><small>${a.hecho ? esc("Hecho el " + new Date(a.hecho).toLocaleDateString("es-ES", { day: "numeric", month: "long" }) + (a.hechoPor ? " · " + a.hechoPor : "")) : esc(!s ? a.resumen : a.hora || a.franja || "Sin hora")}${s && a.repite ? " · " + esc(a.resumen.split(" · ")[1] || "") : ""}</small></span></button>`).join("") || `<p>${s ? "No tienes nada este día" : "No hay ninguno"}</p>`}</div>
     <div class="bt"><button class="no" data-rno>Cerrar</button><button class="ok" data-cnuevo>＋ Añadir aviso</button></div></div>`);
   $("#recOv .cj").classList.add("junto", "ancha");
 }
 // tocar un aviso: editar o eliminar
 function recMenu(id, borrar) {
-  const a = RTODOS.find((x) => x.id === id); if (!a) return recCerrar();
+  const a = RTODOS.find((x) => x.id === id) || RHECHOS.find((x) => x.id === id); if (!a) return recCerrar();
+  if (a.hecho && !borrar) return recPaso(`<div style="font-size:64px;text-align:center">✅</div><div class="res">${esc(a.texto)}</div><div class="cuando">${esc(a.resumen)} · hecho el ${esc(new Date(a.hecho).toLocaleDateString("es-ES", { day: "numeric", month: "long", year: "numeric" }))}${a.hechoPor ? " por " + esc(a.hechoPor) : ""}</div><div class="bt"><button class="no" data-cvolver>Volver</button><button class="del" data-rquitar="${esc(id)}">Borrar del historial</button></div>`);
   recPaso(`${borrar ? "<h2>¿Eliminar este aviso?</h2>" : `<div style="width:90px;height:90px;margin:0 auto 8px">${avatarDe(a.quien)}</div>`}<div class="res">${esc(a.texto)}</div><div class="cuando">${esc(a.resumen)}</div>
     <div class="bt">${borrar ? `<button class="no" data-rver="${esc(id)}">No</button><button class="del" data-rborrar="${esc(id)}">Sí, eliminar</button>` : `<button class="no" data-cvolver>Volver</button><button class="del" data-rquitar="${esc(id)}">Eliminar</button><button class="ok" data-reditar="${esc(id)}">Editar</button></div><div class="bt" style="margin-top:10px"><button class="ok" data-rhecho="${esc(id)}" style="flex:1;background:#16A34A;color:#fff;font-size:1.15em">✅ Hecho</button>`}</div>`);
 }
