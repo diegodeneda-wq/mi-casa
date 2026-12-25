@@ -680,14 +680,15 @@ const tieneImagen = (f) => { try { const v = f.contentDocument.querySelector("vi
 function directo(min = 0, suave = false) {
   const C = CAM(); if (!C || oculto()) return;
   document.querySelectorAll("#cam iframe.nuevo").forEach((x) => x.remove());
-  const viejo = $("#cam iframe"), hayAlgo = viejo || $("#cam img.foto")?.src;
+  const viejo = $("#cam iframe");
   const f = document.createElement("iframe");
   f.src = `/visor.html?src=${encodeURIComponent(C.id)}&codec=h264&panel=1`;
   f.allow = "autoplay; fullscreen";
   const listo = () => { $("#camNom").innerHTML = `<i></i> ${esc(C.nombre)} · en directo`; $("#vivo").textContent = "■ Cortar directo"; $("#vivo").classList.add("on"); ultimoT = 0; quieto = 0; arranque = Date.now(); };
-  if (suave && hayAlgo) {
+  if (suave) {
     // lo que se ve (vídeo anterior o foto) se queda hasta que el nuevo ya da imagen: nunca se queda en negro
     f.className = "nuevo"; f.style.opacity = "0"; $("#cam").appendChild(f);
+    if (!viejo && !$("#cam img.foto")?.src) { $("#sin").style.display = ""; $("#sin").textContent = "Cargando…"; }
     const t0 = Date.now(), chk = setInterval(() => {
       if (!f.isConnected) return clearInterval(chk);
       if (tieneImagen(f)) { clearInterval(chk); if (viejo) viejo.remove(); f.classList.remove("nuevo"); f.style.opacity = ""; $("#cam img.foto")?.remove(); listo(); }
