@@ -1097,7 +1097,7 @@ function roscoSVG(T, tam = 110, centro = "", sub = "") {
 }
 
 // consumo: dos vistas en la misma tarjeta. LISTA (todos los aparatos, ahora y mes) ⇄ GRÁFICA (últimas 3 h). Se cambia tocando.
-let EMODO = "lista", EULT = null, EVUELTA = null;
+let EMODO = (() => { try { return localStorage.getItem("mc_emodo") === "grafica" ? "grafica" : "lista"; } catch { return "lista"; } })(), EULT = null, EVUELTA = null;
 function pintaEnergia() {
   const e = EULT; if (!e) return; const n = (x, d = 2) => x.toFixed(d).replace(".", ",");
   const pico = e.picoMes ? `⚡ Pico hoy <b>${n(e.picoHoy?.kw ?? 0, 1)} kW</b> · mes <b>${n(e.picoMes.kw, 1)}</b> / ${n(e.potenciaContratada, 1)} kW` : "";
@@ -1430,7 +1430,7 @@ async function pintarGrafica() {
 document.getElementById("ener")?.addEventListener("click", (ev) => {
   if (ev.target.closest(".amp")) return abrirGrafica();
   EMODO = EMODO === "lista" ? "grafica" : "lista"; pintaEnergia();
-  clearTimeout(EVUELTA); if (EMODO === "grafica") EVUELTA = setTimeout(() => { EMODO = "lista"; pintaEnergia(); }, 3 * 60000); // vuelve sola a los 3 min
+  try { localStorage.setItem("mc_emodo", EMODO); } catch {} // se queda así hasta que se vuelva a tocar (también tras recargar)
 });
 // gráfica pequeña dentro de "Consumo": últimas 3 horas, mismo fondo que el recuadro
 let miniDatos = null, miniT = 0;
