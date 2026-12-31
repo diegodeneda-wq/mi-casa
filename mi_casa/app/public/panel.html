@@ -616,7 +616,7 @@ function pintar() {
   const accs = [...P.disp.filter((d) => d.tipo === "portal"), ...P.disp.filter((d) => d.tipo === "cerradura" && !(portal && d === puerta))];
   const cancelas = P.disp.filter((d) => d.tipo === "cancela");
   const bPuerta = (d) => { const ab = posicion(d) === "abierta", off = d.estado?.online === false;
-    return `<button class="btn${ab ? "" : " g"}" data-act="${ab ? "cerrar" : "pestillo"}" data-pos="${ab ? "cerrada" : "abierta"}" data-id="${esc(d.id)}" data-txt="${ab ? "Cerrando la puerta…" : "Abriendo la puerta…"}" title="Puerta de casa">🏠 ${ab ? "Cerrar" : "Abrir"} puerta<small>${off ? "sin conexión" : ab ? "ahora abierta" : "ahora cerrada"}</small></button>`; };
+    return `<button class="btn${ab ? "" : " g"}" data-act="${ab ? "cerrar" : "pestillo"}" data-pos="${ab ? "cerrada" : "abierta"}" data-id="${esc(d.id)}" data-txt="${ab ? "Cerrando la puerta…" : "Abriendo la puerta…"}" title="Puerta de casa">${ab ? "Cerrar" : "Abrir"}<small>${off ? "puerta ⚠️" : ab ? "puerta (abierta)" : "puerta"}</small></button>`; };
   $("#accs").innerHTML = cancelas.map((d) => `<div class="acc" style="margin-bottom:6px"><div class="cab"><b>Cancela</b><span class="${d.estado?.online === false ? "mal" : "ok"}">${d.estado?.online === false ? "Sin conexión" : "Lista"}</span></div><div class="btns" style="grid-template-columns:1fr"><button class="btn" data-act="encender" data-id="${esc(d.id)}" data-txt="Abriendo la cancela…">🚪 Abrir<small>cancela</small></button></div></div>`).join("") + accs.map((d) => {
     const s = d.estado || {};
     let est = "", c = "";
