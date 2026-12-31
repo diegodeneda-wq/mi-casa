@@ -698,7 +698,7 @@ function directo(min = 0, suave = false) {
   const f = document.createElement("iframe");
   f.src = `/visor.html?src=${encodeURIComponent(C.id)}&codec=h264&panel=1`;
   f.allow = "autoplay; fullscreen";
-  const listo = () => { $("#camNom").innerHTML = `<i></i> ${esc(C.nombre)} · en directo`; $("#vivo").textContent = "■ Cortar directo"; $("#vivo").classList.add("on"); ultimoT = 0; quieto = 0; arranque = Date.now(); };
+  const listo = () => { $("#camNom").innerHTML = `<i></i> ${esc(C.nombre)} · en directo`; $("#vivo").textContent = "■ Cortar directo"; $("#vivo").classList.add("on"); ultimoT = 0; quieto = 0; arranque = Date.now(); REINT.n = 0; REINT.prox = 0; };
   if (suave) {
     // lo que se ve (vídeo anterior o foto) se queda hasta que el nuevo ya da imagen: nunca se queda en negro
     f.className = "nuevo"; f.style.opacity = "0"; $("#cam").appendChild(f);
@@ -719,6 +719,10 @@ function fotoDetras() {
   const n = new Image(); n.onload = () => { img.src = n.src; $("#sin").style.display = "none"; }; n.src = `/api/foto/${encodeURIComponent(C.id)}?t=${Date.now()}`;
 }
 let graciaHasta = 0;
+// si el vídeo se congela, reintentar cada vez más despacio (30 s, 1, 2, 4… hasta 10 min) para no saturar el timbre
+const REINT = { n: 0, prox: 0 };
+const puedeReintentar = () => Date.now() >= REINT.prox;
+const reintento = () => { REINT.n++; REINT.prox = Date.now() + Math.min(30000 * 2 ** (REINT.n - 1), 600000); };
 function cortarDirecto() { const f = $("#cam iframe"); if (f) f.remove(); clearTimeout(finDirecto); foto(); }
 let pausado = false;
 // toque = cambiar de cámara; arrastrar el dedo sobre el porche = mover la cámara (como arrastrar la imagen)
@@ -738,7 +742,7 @@ $("#tapa").addEventListener("pointerup", soltar); $("#tapa").addEventListener("p
 $("#priv").addEventListener("click", (e) => { e.stopPropagation(); siguienteCam(); });
 pintaPriv();
 $("#vivo").addEventListener("click", (e) => { e.stopPropagation(); if (enDirecto()) { pausado = true; cortarDirecto(); } else { pausado = false; directo(SEGUIDO ? 0 : 2); } });
-setInterval(() => { if (!enDirecto()) { if (SEGUIDO && !pausado && P.timbre) directo(); else foto(); } }, 30000);
+setInterval(() => { if (!enDirecto()) { if (SEGUIDO && !pausado && P.timbre && puedeReintentar()) { reintento(); directo(0, true); } else foto(); } }, 30000);
 setInterval(() => {
   const f = $("#cam iframe:not(.nuevo)"); if (!f) return;
   let v = null; try { v = f.contentDocument.querySelector("video"); } catch {}
@@ -748,7 +752,9 @@ setInterval(() => {
   if (v && v.videoWidth > 0) { $("#sin").style.display = "none"; forma(v.videoWidth, v.videoHeight); }
   if (t > ultimoT) { ultimoT = t; quieto = 0; return; }
   quieto += 10;
-  if ((ultimoT > 0 && quieto >= (llamando ? 10 : 20)) || (ultimoT === 0 && Date.now() - arranque > 60000)) { try { fetch("/api/diag", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ src: "panel", fase: ultimoT ? "congelado" : "no-arranca", fr: t }) }); } catch {} if (SEGUIDO && !pausado) directo(0, true); else if (Date.now() > graciaHasta) cortarDirecto(); }
+  if ((ultimoT > 0 && quieto >= (llamando ? 10 : 20)) || (ultimoT === 0 && Date.now() - arranque > 60000)) { try { fetch("/api/diag", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ src: "panel", fase: ultimoT ? "congelado" : "no-arranca", fr: t }) }); } catch {} if (!puedeReintentar()) return; reintento();
+    if (REINT.n >= 3 && !llamando && Date.now() > graciaHasta) { cortarDirecto(); return; } // tras 2 intentos fallidos: foto, y el de 30 s lo vuelve a probar más tarde
+    if (SEGUIDO && !pausado) directo(0, true); else if (Date.now() > graciaHasta) cortarDirecto(); }
 }, 10000);
 
 /* ---------- llaman al timbre: aviso, sonido y pantalla a tope ---------- */
