@@ -823,7 +823,7 @@ const TEMAS = [
   { id: "grafito", nombre: "Grafito", desc: "Sobrio y limpio", v: { bg: "#16181b", surface: "#202327", surface2: "#2a2e33", line: "#33383e", muted: "#9aa1a9", ink: "#eef1f4" }, fondo: "#16181b" },
   { id: "navidad", nombre: "Navidad", desc: "Luces y nieve", v: { bg: "#0d1f17", surface: "rgba(20,40,30,.86)", surface2: "#21402f", line: "#5a2a2a", muted: "#b9c9b9", ink: "#fff7ea", sol: "#ffcf5a" },
     fondo: "radial-gradient(70% 50% at 50% 0%,rgba(200,40,40,.22),transparent 70%),linear-gradient(180deg,#0d1f17,#081510)", fx: "navidad" },
-  { id: "papanoel", nombre: "Papá Noel", desc: "Vuela en su trineo", v: { bg: "#0a1530", surface: "rgba(16,30,62,.78)", surface2: "#22386b", line: "#2f4a80", muted: "#b3c3e6", ink: "#f4f8ff", sol: "#ffcf5a" },
+  { id: "papanoel", nombre: "Papá Noel / Reyes", desc: "Trineo, y del 26 al 6 de enero los Reyes Magos", v: { bg: "#0a1530", surface: "rgba(16,30,62,.78)", surface2: "#22386b", line: "#2f4a80", muted: "#b3c3e6", ink: "#f4f8ff", sol: "#ffcf5a" },
     fondo: "radial-gradient(70% 60% at 85% 10%,rgba(255,250,210,.12),transparent 60%),linear-gradient(180deg,#0a1530,#142a55)", fx: "papanoel" },
   { id: "arbol", nombre: "Árbol de Navidad", desc: "Enciende sus luces", v: { bg: "#120d1c", surface: "rgba(30,22,44,.76)", surface2: "#3a2b52", line: "#4a3766", muted: "#cdbfe0", ink: "#fff8f0", sol: "#ffcf5a" },
     fondo: "radial-gradient(60% 60% at 85% 70%,rgba(255,200,120,.16),transparent 70%),linear-gradient(180deg,#120d1c,#1d1530)", fx: "arbol" },
@@ -913,6 +913,29 @@ function trineo(g2, W, H) {
   g2.fillText("🛷", t.x, y + s * 0.25); g2.fillText("🎅", t.x + s * 0.12, y - s * 0.35);
   if (t.x > W + 60) { NAV.trineo = null; NAV.proxTrineo = 25 + Math.random() * 20; }
 }
+// del 26 de diciembre al 6 de enero: en vez de Papá Noel pasan los Reyes Magos en camello siguiendo la estrella
+const esReyes = () => { const d = new Date(), m = d.getMonth(), dia = d.getDate(); return (m === 11 && dia >= 26) || (m === 0 && dia <= 6); };
+function reyes(g2, W, H) {
+  g2.clearRect(0, 0, W, H);
+  if (!NAV.trineo) { NAV.proxTrineo -= 0.033; if (NAV.proxTrineo <= 0) NAV.trineo = { x: -460, y: H * (0.2 + Math.random() * 0.4), v: 2.2 + Math.random() * 0.8, chispas: [] }; return; }
+  const t = NAV.trineo; t.x += t.v;
+  const s = Math.max(30, Math.min(W, H) * 0.065); g2.font = `${s}px "Apple Color Emoji","Noto Color Emoji","Segoe UI Emoji",sans-serif`; g2.textBaseline = "middle";
+  // la estrella de Oriente delante, con su estela
+  const ex = t.x + 3 * s * 1.35 + s * 1.6, ey = t.y - s * 1.3 + Math.sin(fxT * 2) * 4;
+  t.chispas.push({ x: ex - s * 0.2, y: ey + (Math.random() - 0.5) * 6, a: 1 });
+  for (const c of t.chispas) { c.a -= 0.018; c.x -= 0.6; g2.fillStyle = `rgba(255,225,120,${Math.max(0, c.a)})`; g2.beginPath(); g2.arc(c.x, c.y, 1.2 + c.a * 2.4, 0, 6.28); g2.fill(); }
+  t.chispas = t.chispas.filter((c) => c.a > 0);
+  const gr = g2.createRadialGradient(ex, ey, 2, ex, ey, s); gr.addColorStop(0, "rgba(255,240,170,.55)"); gr.addColorStop(1, "rgba(255,240,170,0)"); g2.fillStyle = gr; g2.beginPath(); g2.arc(ex, ey, s, 0, 6.28); g2.fill();
+  g2.fillText("⭐", ex - s * 0.5, ey);
+  // Melchor, Gaspar y Baltasar, cada uno en su camello (mirando hacia delante)
+  const rey = ["🤴🏻", "🤴🏼", "🤴🏿"];
+  for (let i = 0; i < 3; i++) {
+    const cx = t.x + i * s * 1.35, paso = Math.sin(fxT * 6 + i * 1.7), cy = t.y + Math.abs(paso) * -5;
+    g2.save(); g2.translate(cx + s, cy); g2.scale(-1, 1); g2.fillText("🐪", 0, 0); g2.restore();
+    g2.fillText(rey[i], cx + s * 0.22, cy - s * 0.62 + paso * 1.5);
+  }
+  if (t.x > W + 60) { NAV.trineo = null; NAV.proxTrineo = 25 + Math.random() * 20; }
+}
 // árbol de Navidad que va encendiendo sus luces
 function arbol(g, W, H) {
   const bx = W * 0.83, base = H * 0.97, alto = H * 0.62, ancho = alto * 0.62;
@@ -958,7 +981,7 @@ function efecto(tipo) {
     fxRaf = requestAnimationFrame(paso);
     if (t - ult < 33 || document.hidden || (document.getElementById("noche")?.style.opacity > 0.3)) return; ult = t; fxT += 0.033;
     dibuja(c.getContext("2d"), W, H);
-    if (["papanoel", "navidad", "pueblo"].includes(fxTipo)) trineo(c2.getContext("2d"), W, H);
+    if (["papanoel", "navidad", "pueblo"].includes(fxTipo)) (esReyes() ? reyes : trineo)(c2.getContext("2d"), W, H);
   };
   fxRaf = requestAnimationFrame(paso);
 }
