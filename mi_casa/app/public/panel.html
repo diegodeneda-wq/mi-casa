@@ -84,6 +84,11 @@ body{background:radial-gradient(90% 70% at 100% 0%,rgba(47,224,183,.10) 0%,rgba(
 #accs .btns{grid-template-columns:1fr 1fr} #accs .btn{padding-left:4px;padding-right:4px;overflow:hidden;text-overflow:ellipsis}
 #accs .acc .cab{justify-content:center}
 #accs .btn{min-height:clamp(52px,8vh,96px);font-size:clamp(15px,1.6vw,24px);border-radius:16px}
+/* todos los botones de cancela, portal, puerta y alarma iguales: 3 columnas del mismo ancho y misma altura */
+#accs .btns{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+#accs .btns > :only-child{grid-column:3} #accs .btns > :first-child:nth-last-child(2){grid-column:2}
+#accs .btn{height:clamp(60px,9vh,100px);min-height:0;font-size:clamp(14px,1.4vw,20px)!important;line-height:1.1!important;display:flex;flex-direction:column;align-items:center;justify-content:center;white-space:normal;text-align:center}
+#accs .btn small{display:block;font-size:.72em!important;font-weight:600;opacity:.8;margin-top:2px}
 #apar{flex:none}
 .btn{font:inherit;font-weight:800;font-size:clamp(17px,1.9vw,22px);border:0;border-radius:16px;padding:clamp(11px,1.9vh,16px) 10px;cursor:pointer;background:var(--accent);color:var(--accent-ink);transition:transform .08s}
 .btn.g{background:var(--surface2);color:var(--ink);border:1px solid var(--line)}
@@ -611,8 +616,8 @@ function pintar() {
   const accs = [...P.disp.filter((d) => d.tipo === "portal"), ...P.disp.filter((d) => d.tipo === "cerradura" && !(portal && d === puerta))];
   const cancelas = P.disp.filter((d) => d.tipo === "cancela");
   const bPuerta = (d) => { const ab = posicion(d) === "abierta", off = d.estado?.online === false;
-    return `<button class="btn${ab ? "" : " g"}" data-act="${ab ? "cerrar" : "pestillo"}" data-pos="${ab ? "cerrada" : "abierta"}" data-id="${esc(d.id)}" data-txt="${ab ? "Cerrando la puerta…" : "Abriendo la puerta…"}" title="Puerta de casa" style="line-height:1.1">🏠 ${ab ? "Cerrar" : "Abrir"} puerta<small style="display:block;font-size:.72em;font-weight:600;opacity:.8;margin-top:2px">${off ? "sin conexión" : ab ? "ahora abierta" : "ahora cerrada"}</small></button>`; };
-  $("#accs").innerHTML = cancelas.map((d) => `<div class="acc" style="margin-bottom:6px"><div class="cab"><b>Cancela</b><span class="${d.estado?.online === false ? "mal" : "ok"}">${d.estado?.online === false ? "Sin conexión" : "Lista"}</span></div><div class="btns" style="grid-template-columns:1fr"><button class="btn" data-act="encender" data-id="${esc(d.id)}" data-txt="Abriendo la cancela…">🚪 Abrir cancela</button></div></div>`).join("") + accs.map((d) => {
+    return `<button class="btn${ab ? "" : " g"}" data-act="${ab ? "cerrar" : "pestillo"}" data-pos="${ab ? "cerrada" : "abierta"}" data-id="${esc(d.id)}" data-txt="${ab ? "Cerrando la puerta…" : "Abriendo la puerta…"}" title="Puerta de casa">🏠 ${ab ? "Cerrar" : "Abrir"} puerta<small>${off ? "sin conexión" : ab ? "ahora abierta" : "ahora cerrada"}</small></button>`; };
+  $("#accs").innerHTML = cancelas.map((d) => `<div class="acc" style="margin-bottom:6px"><div class="cab"><b>Cancela</b><span class="${d.estado?.online === false ? "mal" : "ok"}">${d.estado?.online === false ? "Sin conexión" : "Lista"}</span></div><div class="btns" style="grid-template-columns:1fr"><button class="btn" data-act="encender" data-id="${esc(d.id)}" data-txt="Abriendo la cancela…">🚪 Abrir<small>cancela</small></button></div></div>`).join("") + accs.map((d) => {
     const s = d.estado || {};
     let est = "", c = "";
     const pos = posicion(d); // "abierta" | "cerrada" | null
@@ -626,7 +631,7 @@ function pintar() {
     const conPuerta = d === portal && puerta;
     const batP = conPuerta && puerta.estado?.bateria != null && (puerta.estado.bateriaBaja || puerta.estado.bateria <= 20) ? ` <small class="bat baja">🔋 puerta ${Math.round(puerta.estado.bateria)} %</small>` : "";
     return `<div class="acc" style="margin-bottom:6px"><div class="cab"><b>${esc(d.nombre)}</b><span class="${c}">${esc(est)}${bat}${batP}</span></div>
-      <div class="btns"${conPuerta ? ' style="grid-template-columns:1fr 1fr 1fr"' : ""}><button class="btn ${cA}" ${abrir} data-pos="abierta" data-id="${esc(d.id)}">Abrir</button><button class="btn ${cC}" ${cerrar} data-pos="cerrada" data-id="${esc(d.id)}">Cerrar</button>${conPuerta ? bPuerta(puerta) : ""}</div></div>`;
+      <div class="btns"${conPuerta ? ' style="grid-template-columns:1fr 1fr 1fr"' : ""}><button class="btn ${cA}" ${abrir} data-pos="abierta" data-id="${esc(d.id)}">Abrir<small>${d.tipo === "portal" ? "portal" : "puerta"}</small></button><button class="btn ${cC}" ${cerrar} data-pos="cerrada" data-id="${esc(d.id)}">Cerrar<small>${d.tipo === "portal" ? "portal" : "puerta"}</small></button>${conPuerta ? bPuerta(puerta) : ""}</div></div>`;
   }).join("") + (P.alarma?.tipo ? (() => { const a = P.alarma;
     return `<div class="acc" style="margin-bottom:6px"><div class="cab"><b>🛡️ Alarma</b><span class="${a.activa ? "alarma" : "ok"}">${esc(a.texto || "")}</span></div>
       <div class="btns" style="grid-template-columns:1fr 1fr 1fr">${botonesAlarma(a)}</div></div>`; })() : "");
