@@ -490,6 +490,46 @@ async function ringFoto(d) {
   const c = ring.camaras.get(String(d.ringId)); if (!c) throw new Error("Ring no conectado");
   return c.getSnapshot();
 }
+/* ---------------- VIGILANTE DEL TIMBRE ----------------
+   Si el vídeo del timbre se queda atascado unos minutos, se corta la conexión con Ring y se abre una nueva
+   (esto es lo que lo arregló el 31-dic). Si aun así no se recupera, o Ring dice que el timbre está sin
+   conexión, aviso al móvil. Y otro aviso cuando vuelve a funcionar. */
+const salud = { malDesde: 0, offDesde: 0, avisado: 0, reinicios: 0, ultReinicio: 0 };
+function saludVideo(b) {
+  const timbre = dispositivos.find((x) => x.tipo === "timbre" && x.marca === "ring");
+  if (!timbre) return;
+  const esTimbre = b.src === "panel" || b.src === timbre.id;
+  if (!esTimbre) return;
+  if (b.fase === "ok") { if (salud.avisado) avisoMovil("✅ El timbre vuelve a funcionar", "Ya responde otra vez."); salud.malDesde = 0; salud.reinicios = 0; salud.avisado = 0; }
+  else if (b.src === "panel" && /congelado|no-arranca/.test(String(b.fase || "")) && !salud.malDesde) salud.malDesde = Date.now(); // solo cuenta lo que ve la tablet
+}
+async function avisoMovil(title, message) {
+  try {
+    const svcs = await ha("/services");
+    const moviles = Object.keys(svcs.find((x) => x.domain === "notify")?.services || {}).filter((n) => /^mobile_app_/.test(n) && !/display|dashboard|tab_|tablet|fully|panel/.test(n));
+    for (const m of moviles) await ha(`/services/notify/${m}`, { title, message, data: { tag: "salud-timbre", push: { sound: "default", "interruption-level": "time-sensitive" } } });
+    log("Aviso al móvil:", title);
+  } catch (e) { log("Aviso al móvil:", e.message); }
+}
+setInterval(() => {
+  const ahora = Date.now(), timbre = dispositivos.find((x) => x.tipo === "timbre" && x.marca === "ring");
+  if (!timbre) return;
+  const c = ring.camaras.get(String(timbre.ringId));
+  if (ring.estado === "conectado" && c?.isOffline) { if (!salud.offDesde) salud.offDesde = ahora; } else salud.offDesde = 0;
+  // vídeo atascado más de 3 min: nueva conexión con Ring (como mucho 3 veces seguidas, cada 3 min)
+  if (salud.malDesde && ahora - salud.malDesde > 3 * 60000 && salud.reinicios < 3 && ahora - salud.ultReinicio > 3 * 60000) {
+    salud.reinicios++; salud.ultReinicio = ahora; log(`Vigilante: el vídeo del timbre lleva atascado ${Math.round((ahora - salud.malDesde) / 60000)} min, renuevo la conexión con Ring (${salud.reinicios}/3)`); go2rtcArrancar();
+  }
+  const sinConexion = salud.offDesde && ahora - salud.offDesde > 3 * 60000;
+  const atascado = salud.malDesde && ahora - salud.malDesde > 12 * 60000;
+  if ((sinConexion || atascado) && (!salud.avisado || ahora - salud.avisado > 3 * 3600e3)) {
+    salud.avisado = ahora;
+    avisoMovil("⚠️ El timbre no responde", sinConexion ? "Ring dice que el timbre está sin conexión. Mira la app de Ring o quítale la corriente 30 segundos." : "El vídeo del timbre lleva más de 10 minutos atascado y no se arregla solo. Puede que no suene si llaman: mira la app de Ring.");
+  }
+  if (salud.avisado && !sinConexion && !salud.malDesde && salud.offDesde === 0 && c && !c.isOffline && ahora - salud.avisado > 60000 && salud.ultEstadoOff) { avisoMovil("✅ El timbre vuelve a funcionar", "Ya responde otra vez."); salud.avisado = 0; }
+  salud.ultEstadoOff = !!sinConexion;
+}, 60000);
+
 /* ---------------- TIMBRE EN EL MÓVIL ----------------
    Al timbrar: aviso de Home Assistant al iPhone con la foto, "Abrir cancela"/"Abrir portal"
    (piden Face ID) y "Ver y hablar", que abre la pantalla del timbre de Mi Casa. */
@@ -810,7 +850,7 @@ app.get("/api/estado", async (req, res) => {
     },
   });
 });
-app.post("/api/diag", (req, res) => { log("visor:", JSON.stringify(req.body || {}).slice(0, 400)); res.json({ ok: true }); });
+app.post("/api/diag", (req, res) => { log("visor:", JSON.stringify(req.body || {}).slice(0, 400)); saludVideo(req.body || {}); res.json({ ok: true }); });
 app.get("/api/eventos", (req, res) => res.json(eventos.slice(0, Number(req.query.n || 100))));
 // el tiempo (Open-Meteo, gratis y sin clave); por defecto San Sadurniño
 const SITIOS = { casa: [43.5326, -8.0566], carino: [43.7406, -7.8676] };
