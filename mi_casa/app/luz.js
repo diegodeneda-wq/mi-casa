@@ -14,7 +14,8 @@ export function fijoMes(d = new Date()) {
 export function fijoDia() { return +FIJO_DIA.toFixed(3); }
 export function ponPrecios(p) { for (const k of ["punta", "llano", "valle"]) if (+p?.[k] > 0) PRECIOS_FACTURA[k] = +p[k]; }
 const FESTIVOS = ["01-01", "01-06", "05-01", "08-15", "10-12", "11-01", "12-06", "12-08", "12-25"]; // nacionales fijos (valle todo el día)
-const NOMBRE = { punta: "Punta", llano: "Llano", valle: "Valle" }, COLOR = { punta: "#F4876A", llano: "#FFD65A", valle: "#2FE0B7" };
+// semáforo: rojo = punta (cara), naranja = llano (media), verde = valle (barata)
+const NOMBRE = { punta: "Punta · cara", llano: "Llano · media", valle: "Valle · barata" }, COLOR = { punta: "#D93F3F", llano: "#E8890C", valle: "#2EA043" };
 
 function horaMadrid(d = new Date()) {
   const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: "Europe/Madrid", hour12: false, weekday: "short", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }).formatToParts(d).map((x) => [x.type, x.value]));
