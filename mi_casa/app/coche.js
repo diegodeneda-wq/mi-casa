@@ -218,6 +218,7 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
     if (v.nomV !== 2) { delete v.nomDesde; delete v.nomHasta; v.nomV = 2; cambio = true; }
     if (!lugar({ lat: v.lat0, lon: v.lon0 }) && !v.nomDesde && v.lat0 != null) { v.nomDesde = await nombreSitio({ lat: v.lat0, lon: v.lon0 }); cambio = true; await espera(1200); }
     if (!lugar({ lat: v.lat1, lon: v.lon1 }) && !v.nomHasta && v.lat1 != null) { v.nomHasta = await nombreSitio({ lat: v.lat1, lon: v.lon1 }); cambio = true; await espera(1200); }
+    if (v.nomHasta && v.km >= 5 && v.lat1 != null && !lugar({ lat: v.lat1, lon: v.lon1 })) apuntarDestino(v.nomHasta, { lat: v.lat1, lon: v.lon1 });
     if (v.vRuta === undefined && v.lat0 != null && v.lat1 != null) {
       v.vRuta = null; cambio = true;
       try { const r = await ruta({ lat: v.lat0, lon: v.lon0 }, { lat: v.lat1, lon: v.lon1 }); if (r.km >= 3 && r.min > 0) v.vRuta = Math.round(r.km / (r.min / 60)); } catch { delete v.vRuta; }
@@ -287,9 +288,23 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
   /* ---------- destinos: dónde están y cuántos km por carretera ---------- */
   const UA = { "User-Agent": "MiCasa/1.0 (app domestica personal)", "Accept-Language": "es" };
   async function geocodificar(q) {
-    const r = await fetchT(`https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=es,pt&q=${encodeURIComponent(q)}`, { headers: UA }, 10000);
-    const j = await r.json(); if (!j[0]) throw new Error(`No encuentro "${q}"`);
-    return { lat: +j[0].lat, lon: +j[0].lon };
+    const base = `https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=es,pt&accept-language=es&q=${encodeURIComponent(q)}`;
+    for (const extra of ["&viewbox=-9.4,43.9,-6.6,41.8&bounded=1", ""]) { // primero Galicia; si no está, en toda España y Portugal
+      const r = await fetchT(base + extra, { headers: UA }, 10000);
+      const j = await r.json(); if (j[0]) return { lat: +j[0].lat, lon: +j[0].lon };
+    }
+    throw new Error(`No encuentro "${q}"`);
+  }
+  // apuntar un sitio nuevo en "mis destinos" (cuando se pregunta por él o cuando el coche va allí)
+  function apuntarDestino(nombre, p, extra = {}) {
+    if (!nombre || p?.lat == null) return null;
+    if (distKm(p, casa()) < 3) return null;
+    const cerca = destinos.find((d) => d.lat != null && distKm(p, d) < 4) || destinos.find((d) => sinTildes(d.nombre) === sinTildes(nombre));
+    if (cerca) return cerca;
+    const d = { id: "d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), nombre: String(nombre).slice(0, 40), buscar: String(nombre).slice(0, 120), lat: p.lat, lon: p.lon, kmIda: null, kmVuelta: null, auto: true, ...extra };
+    destinos.push(d); save("coche_destinos.json", destinos); log(`Coche: nuevo destino apuntado: ${d.nombre}`);
+    setTimeout(() => rutas().catch(() => {}), 3000); // km por carretera desde casa
+    return d;
   }
   async function ruta(a, b) {
     const r = await fetchT(`https://router.project-osrm.org/route/v1/driving/${a.lon},${a.lat};${b.lon},${b.lat}?overview=false`, { headers: UA }, 12000);
@@ -425,7 +440,7 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
     try {
       let dest, nombre;
       if (conocido && conocido.lat != null) { dest = conocido; nombre = conocido.nombre; }
-      else { dest = await geocodificar(sitio); nombre = sitio.replace(/\b\w/g, (c) => c.toUpperCase()); }
+      else { dest = await geocodificar(sitio); nombre = sitio.replace(/(^|\s)\S/g, (c) => c.toUpperCase()); }
       const desde = ahora?.lat != null ? { lat: ahora.lat, lon: ahora.lon } : casa();
       const enCasa = distKm(desde, casa()) < 1.5;
       const m = modelo(); let temp = null; try { temp = await temperatura(); } catch {}
@@ -447,6 +462,7 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
           carga_alli: `Para ir sí: llegas a ${nombre} con un ${llegas} %. Pero para volver no te llega, tendrás que cargar allí.`,
           carga_antes: `No te llega ni para ir y volver ni con margen para llegar: necesitas un ${Math.ceil(ida + vuelta)} % y tienes un ${Math.round(soc)} %. Carga antes de salir.` }[veredicto];
       }
+      if (!conocido) apuntarDestino(nombre, dest);
       const lejos = i.km > 3 && !enCasa ? " (salgo de donde está aparcado el coche ahora)" : "";
       const detalle = `${i.km} km${v ? ` ida y ${v.km} km vuelta` : ""} · ${h(i.min)} de ida${lejos} · ${temp != null ? Math.round(temp) + "° fuera" : ""}`.replace(/ · $/, "");
       const aviso = !m.fiable ? "Es una estimación: aún tengo pocos viajes tuyos y se irá afinando." : !conocido ? `No tengo viajes tuyos a ${nombre}: lo calculo con tus viajes parecidos (${vel(i) > 70 ? "autopista" : "carretera"}).` : "";
