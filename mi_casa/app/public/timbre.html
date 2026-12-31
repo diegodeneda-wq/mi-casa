@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d1117">
+<title>Timbre · Mi Casa</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;background:#0d1117;color:#e8eef5;font:16px -apple-system,system-ui,sans-serif;-webkit-tap-highlight-color:transparent}
+header{padding:calc(env(safe-area-inset-top) + 10px) 16px 8px;display:flex;align-items:center;gap:10px}
+header b{font-size:20px;flex:1}
+header a{color:#8ab4f8;text-decoration:none;font-size:15px}
+#cam{position:relative;width:100%;aspect-ratio:4/3;background:#000}
+#cam iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+#cams{display:flex;gap:8px;padding:10px 12px;overflow-x:auto}
+#cams button{flex:none;background:#1c2330;color:#cdd6e0;border:1px solid #2c3646;border-radius:20px;padding:8px 14px;font-size:15px}
+#cams button.on{background:#2b5cab;border-color:#2b5cab;color:#fff}
+.botones{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:6px 12px}
+.b{border:0;border-radius:16px;padding:18px 10px;font-size:18px;font-weight:600;color:#fff;background:#243042}
+.b.verde{background:#1f8a4c}.b.azul{background:#2b5cab}.b.rojo{background:#b3362f}
+.b.ancho{grid-column:1/-1}
+.b:active{transform:scale(.98)}
+#msg{min-height:22px;text-align:center;padding:8px 14px;color:#9fb3c8;font-size:15px}
+#nota{padding:4px 16px 24px;color:#7d8b9a;font-size:13px;line-height:1.45}
+</style>
+</head>
+<body>
+<header><b>🔔 Timbre</b><a href="/">Mi Casa ›</a></header>
+<div id="cam"></div>
+<div id="cams"></div>
+<div class="botones" id="bots"></div>
+<div id="msg" aria-live="polite"></div>
+<div id="nota"></div>
+<script>
+const q = new URLSearchParams(location.search), T = q.get("t") || "", HABLAR = q.get("hablar") === "1";
+const $ = (s) => document.querySelector(s), msg = (t) => { $("#msg").textContent = t || ""; };
+const api = async (u, b) => { const r = await fetch(u, b ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b) } : {}); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || "Error " + r.status); return j; };
+let disp = null, ubic = null, actual = null, devs = [];
+
+function ver(id, hablar) {
+  actual = id;
+  const d = devs.find((x) => x.id === id);
+  const src = `/visor.html?src=${encodeURIComponent(id)}${d && d.tipo === "timbre" ? "&codec=h264" : ""}${hablar ? "&hablar=1" : ""}`;
+  $("#cam").innerHTML = `<iframe src="${src}" allow="autoplay; fullscreen; microphone"></iframe>`;
+  document.querySelectorAll("#cams button").forEach((b) => b.classList.toggle("on", b.dataset.id === id));
+}
+async function hacer(d, valor, txt) {
+  msg(txt);
+  try { await api("/api/accion", { id: d.id, accion: "encender", valor }); msg("✅ " + txt.replace("…", "")); }
+  catch (e) { msg("⚠️ " + e.message); }
+}
+async function iniciar() {
+  try {
+    if (T) { const j = await api("/api/timbre/entrar", { t: T }); disp = j.disp; ubic = j.ubic; }
+    const s = await api("/api/sesion"); if (!s.ok) throw new Error("Entra primero en Mi Casa con tu PIN");
+    const e = await api("/api/estado");
+    devs = e.dispositivos || [];
+    if (!disp) { const t = devs.find((x) => x.tipo === "timbre"); disp = t && t.id; ubic = t && t.ubicacion; }
+    const sitio = (e.ubicaciones || []).find((u) => u.id === ubic);
+    if (sitio) $("header b").textContent = "🔔 Timbre · " + sitio.nombre;
+    const aqui = devs.filter((x) => x.ubicacion === ubic);
+    // cámaras para ver cómo entra
+    const cams = aqui.filter((x) => x.tipo === "timbre" || x.tipo === "camara");
+    $("#cams").innerHTML = cams.map((c) => `<button data-id="${c.id}">${c.tipo === "timbre" ? "🔔 " : "📹 "}${c.nombre.replace(/^Cámara /, "")}</button>`).join("");
+    $("#cams").onclick = (ev) => { const b = ev.target.closest("button"); if (b) ver(b.dataset.id, false); };
+    // botones
+    const cancela = aqui.find((x) => x.tipo === "cancela"), portal = aqui.find((x) => x.tipo === "portal");
+    const H = [];
+    if (cancela) H.push(`<button class="b verde ancho" id="bCan">🚪 Abrir cancela</button>`);
+    if (portal) H.push(`<button class="b azul" id="bPA">Abrir portal</button><button class="b" id="bPC">Cerrar portal</button>`);
+    H.push(HABLAR ? `<button class="b rojo ancho" id="bHab">🔇 Dejar de hablar</button>` : `<button class="b ancho" id="bHab">🎙️ Hablar por el timbre</button>`);
+    $("#bots").innerHTML = H.join("");
+    if (cancela) $("#bCan").onclick = () => hacer(cancela, undefined, "Abriendo la cancela…");
+    if (portal) { $("#bPA").onclick = () => hacer(portal, undefined, "Abriendo el portal…"); $("#bPC").onclick = () => hacer(portal, "cerrar", "Cerrando el portal…"); }
+    $("#bHab").onclick = () => {
+      if (HABLAR) { const u = new URL(location.href); u.searchParams.delete("hablar"); location.href = u; return; }
+      // el micrófono del iPhone solo funciona en https (puerto 8443)
+      if (location.protocol !== "https:") { location.href = `https://${location.hostname}:8443/timbre.html?t=${encodeURIComponent(T)}&hablar=1`; return; }
+      const u = new URL(location.href); u.searchParams.set("hablar", "1"); location.href = u;
+    };
+    ver(disp, HABLAR);
+    $("#nota").textContent = HABLAR
+      ? "Hablando: el iPhone te pedirá permiso para el micrófono. Lo que digas sale por el timbre. Toca «Dejar de hablar» al terminar."
+      : "Toca la imagen para oír la calle. Para hablar, toca «Hablar por el timbre».";
+  } catch (e) { msg("⚠️ " + e.message); }
+}
+iniciar();
+</script>
+</body>
+</html>

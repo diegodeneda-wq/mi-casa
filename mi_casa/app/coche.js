@@ -88,7 +88,8 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
     const c = casa();
     if (distKm(p, c) < 1.5) return "Casa";
     let mejor = null;
-    for (const d of destinos) if (d.lat != null) { const k = distKm(p, d); if (k < 4 && (!mejor || k < mejor.k)) mejor = { k, n: d.nombre }; }
+    // un sitio concreto (Mediamarkt Ferrol, Würth…), no el pueblo entero: solo si paró a menos de ~600 m
+    for (const d of destinos) if (d.lat != null) { const k = distKm(p, d); if (k < (d.radio || 0.6) && (!mejor || k < mejor.k)) mejor = { k, n: d.nombre }; }
     return mejor?.n || null;
   }
 
@@ -207,18 +208,21 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
     const k = p.lat.toFixed(3) + "," + p.lon.toFixed(3);
     if (k in nomCache) return nomCache[k];
     // a nivel de pueblo/ciudad (no la aldea o la calle exacta)
-    const r = await fetchT(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=10&lat=${p.lat}&lon=${p.lon}`, { headers: UA }, 10000);
+    // el sitio concreto (tienda, calle) y el pueblo entre paréntesis: "Avenida del Mar (Ferrol)"
+    const r = await fetchT(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&lat=${p.lat}&lon=${p.lon}`, { headers: UA }, 10000);
     const j = await r.json(), ad = j.address || {};
-    const n = ad.city || ad.town || ad.village || ad.municipality || j.name || null;
+    const pueblo = ad.city || ad.town || ad.village || ad.municipality || null;
+    const sitio = (j.name && j.name !== ad.road ? j.name : null) || [ad.road, ad.house_number].filter(Boolean).join(" ") || null;
+    const n = sitio && pueblo ? `${sitio} (${pueblo.replace(/^La Coruña$/, "A Coruña")})` : sitio || pueblo || null;
     nomCache[k] = n; return n;
   }
   const espera = (ms) => new Promise((r) => setTimeout(r, ms));
   async function ponerNombres(v) {
     let cambio = false;
-    if (v.nomV !== 2) { delete v.nomDesde; delete v.nomHasta; v.nomV = 2; cambio = true; }
+    if (v.nomV !== 3) { delete v.nomDesde; delete v.nomHasta; v.nomV = 3; cambio = true; }
     if (!lugar({ lat: v.lat0, lon: v.lon0 }) && !v.nomDesde && v.lat0 != null) { v.nomDesde = await nombreSitio({ lat: v.lat0, lon: v.lon0 }); cambio = true; await espera(1200); }
     if (!lugar({ lat: v.lat1, lon: v.lon1 }) && !v.nomHasta && v.lat1 != null) { v.nomHasta = await nombreSitio({ lat: v.lat1, lon: v.lon1 }); cambio = true; await espera(1200); }
-    if (v.nomHasta && v.km >= 5 && v.lat1 != null && !lugar({ lat: v.lat1, lon: v.lon1 })) apuntarDestino(v.nomHasta, { lat: v.lat1, lon: v.lon1 });
+    // (los sitios de los viajes ya no se apuntan solos como destino: Diego les pone nombre)
     if (v.vRuta === undefined && v.lat0 != null && v.lat1 != null) {
       v.vRuta = null; cambio = true;
       try { const r = await ruta({ lat: v.lat0, lon: v.lon0 }, { lat: v.lat1, lon: v.lon1 }); if (r.km >= 3 && r.min > 0) v.vRuta = Math.round(r.km / (r.min / 60)); } catch { delete v.vRuta; }
@@ -227,6 +231,8 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
     if (cambio) save("coche_viajes.json", viajes);
   }
   setTimeout(async () => { for (const v of viajes.slice(0, 60)) { try { await ponerNombres(v); } catch {} } }, 30000);
+  // quitar los destinos "de pueblo" que se apuntaron solos con los viajes (San Sadurniño, Ortigueira…)
+  setTimeout(() => { if (!cfg.sinPueblosAuto) { const antes = destinos.length; destinos = destinos.filter((d) => !(d.auto && /^(san sadurni[nñ]o|ortigueira)$/i.test(sinTildes(d.nombre)))); cfg.sinPueblosAuto = true; guardarCfg(); if (destinos.length !== antes) save("coche_destinos.json", destinos); } }, 2000);
   // "Trabajo" (GABADI, Narón): se coge el sitio donde aparcó el coche al llegar a Narón
   (function trabajoEnNaron() {
     if (cfg.trabajo1) return;
@@ -503,7 +509,9 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
     if (!nombre) return res.status(400).json({ error: "Falta el nombre" });
     let d = req.body?.id ? destinos.find((x) => x.id === req.body.id) : null;
     if (!d) { d = { id: "d" + Date.now().toString(36), nombre }; destinos.push(d); }
-    Object.assign(d, { nombre, buscar, lat: null, lon: null, kmIda: null, kmVuelta: null, error: null });
+    const la = Number(req.body?.lat), lo = Number(req.body?.lon), conPunto = Number.isFinite(la) && Number.isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180;
+    Object.assign(d, { nombre, buscar, lat: conPunto ? la : null, lon: conPunto ? lo : null, kmIda: null, kmVuelta: null, error: null });
+    if (conPunto) { d.auto = false; for (const v of viajes) if (v.lat1 != null && distKm({ lat: v.lat1, lon: v.lon1 }, d) < 0.6) delete v.hastaFijo; }
     save("coche_destinos.json", destinos);
     await rutas();
     res.json(d.error ? { ok: false, error: d.error } : { ok: true });

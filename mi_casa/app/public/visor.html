@@ -37,7 +37,8 @@ const q = new URLSearchParams(location.search), src = q.get("src") || "";
 const MS = window.ManagedMediaSource || window.MediaSource;
 // iPhone/iPad: el vídeo H.265 entra por HLS nativo de Apple; en el resto, por MSE
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-const MODO = q.get("modo") || (IOS ? "hls" : q.get("panel") ? "webrtc,mse" : "mse"); // tablet: WebRTC primero (el timbre manda H.265 y por MSE se corta)
+const HABLAR = q.get("hablar") === "1"; // hablar por el timbre: WebRTC con micrófono (solo en https)
+const MODO = q.get("modo") || (HABLAR ? "webrtc" : IOS ? "hls" : q.get("panel") ? "webrtc,mse" : "mse"); // tablet: WebRTC primero (el timbre manda H.265 y por MSE se corta)
 const probe = document.createElement("video");
 const puede = (c) => { try { return MODO === "hls" ? !!probe.canPlayType(`video/mp4; codecs="${c}"`) : (!!MS && MS.isTypeSupported(`video/mp4; codecs="${c}"`)); } catch { return false; } };
 const AUDIO = ["mp4a.40.2", "mp4a.40.5", "flac", "opus"];
@@ -49,7 +50,7 @@ let el = null;
 function arrancar(codecs) {
   if (el) el.remove();
   el = document.createElement("visor-stream");
-  el.id = "v"; el.mode = MODO; el.CODECS = q.get("panel") ? codecs.filter((c) => !AUDIO.includes(c)) : codecs;
+  el.id = "v"; el.mode = MODO; if (HABLAR) el.media = "video,audio,microphone"; el.CODECS = q.get("panel") ? codecs.filter((c) => !AUDIO.includes(c)) : codecs;
   el.src = new URL("/go2rtc/api/ws?src=" + encodeURIComponent(src), location.origin);
   document.body.prepend(el);
   // en el panel de la tablet: sin sonido de la calle y sin controles

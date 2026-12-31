@@ -458,7 +458,7 @@ async function ringConectar() {
       c.onDoorbellPressed.subscribe(() => {
         const d = dispositivos.find((x) => x.marca === "ring" && x.ringId === String(c.id));
         evento({ tipo: "timbre", disp: d?.id, ubic: d?.ubicacion, texto: `🔔 Han llamado al timbre (${d?.nombre || c.name})`, voz: "Están llamando a la puerta" });
-        despertarTablets();
+        timbreAlMovil(d); despertarTablets();
         // el directo abierto se queda "enganchado" a esta llamada y Ring ya no avisaría de la siguiente:
         // se corta la conexión de vídeo con Ring y la tablet abre una nueva
         clearTimeout(ring.renovar); ring.renovar = setTimeout(() => { log("Timbre: renuevo la conexión de vídeo"); go2rtcArrancar(); }, 5000);
@@ -489,6 +489,61 @@ function ringEstado(d) {
 async function ringFoto(d) {
   const c = ring.camaras.get(String(d.ringId)); if (!c) throw new Error("Ring no conectado");
   return c.getSnapshot();
+}
+/* ---------------- TIMBRE EN EL MÓVIL ----------------
+   Al timbrar: aviso de Home Assistant al iPhone con la foto, "Abrir cancela"/"Abrir portal"
+   (piden Face ID) y "Ver y hablar", que abre la pantalla del timbre de Mi Casa. */
+const timbreTk = new Map(); // llave -> { hasta, disp, persona, foto }
+const URL_MOVIL = process.env.URL_MOVIL || "http://100.113.42.90:8099"; // por Tailscale, funciona dentro y fuera de casa
+async function timbreAlMovil(d, prueba) {
+  try {
+    for (const [k, v] of timbreTk) if (v.hasta < Date.now()) timbreTk.delete(k);
+    const svcs = await ha("/services");
+    const moviles = Object.keys(svcs.find((x) => x.domain === "notify")?.services || {}).filter((n) => /^mobile_app_/.test(n) && !/display|dashboard|tab_|tablet|fully|panel/.test(n));
+    if (!moviles.length) { log("Timbre: no hay ningún móvil con la app de Home Assistant"); return []; }
+    const tk = crypto.randomBytes(16).toString("hex");
+    const quien = moviles.length === 1 ? personas.find((p) => moviles[0].includes(sinTildesL(p))) || null : null;
+    const k = { hasta: Date.now() + 15 * 60000, disp: d?.id, persona: quien };
+    if (d?.marca === "ring") { k.foto = ringFoto(d); k.foto.catch(() => {}); }
+    timbreTk.set(tk, k);
+    const sitio = ubicaciones.find((x) => x.id === d?.ubicacion)?.nombre || "casa";
+    const hay = (t) => dispositivos.some((x) => x.tipo === t && x.ubicacion === d?.ubicacion);
+    const url = `${URL_MOVIL}/timbre.html?t=${tk}`;
+    const actions = [];
+    if (hay("cancela")) actions.push({ action: `MC_CANCELA_${tk}`, title: "🚪 Abrir cancela", authenticationRequired: true });
+    if (hay("portal")) actions.push({ action: `MC_PORTAL_${tk}`, title: "Abrir portal", authenticationRequired: true });
+    actions.push({ action: "URI", title: "📹 Ver y hablar", uri: url });
+    for (const m of moviles) await ha(`/services/notify/${m}`, {
+      title: `🔔 Llaman al timbre de ${sitio}`, message: prueba ? "PRUEBA · Toca para ver quién es, abrir y hablar" : "Toca para ver quién es, abrir y hablar",
+      data: { url, image: `${URL_MOVIL}/api/timbre/foto?t=${tk}`, tag: "timbre", group: "timbre", push: { sound: "default", "interruption-level": "time-sensitive" }, actions },
+    });
+    log(`Timbre: aviso enviado a ${moviles.join(", ")}`);
+    return moviles;
+  } catch (e) { log("Timbre al móvil:", e.message); return []; }
+}
+const sinTildesL = (t) => String(t).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+// botones del aviso (Abrir cancela / portal): llegan como evento de Home Assistant
+async function alBotonMovil(data) {
+  const m = String(data?.action || "").match(/^MC_(CANCELA|PORTAL)_([0-9a-f]{32})$/); if (!m) return;
+  const k = timbreTk.get(m[2]);
+  if (!k || k.hasta < Date.now()) { log("Timbre: botón de un aviso caducado, no se abre"); return; }
+  const ubic = dispositivos.find((x) => x.id === k.disp)?.ubicacion;
+  const d = dispositivos.find((x) => x.tipo === m[1].toLowerCase() && x.ubicacion === ubic);
+  if (!d) return;
+  try { await accion(d, "encender", undefined, k.persona); } catch (e) { log("Timbre: no pude abrir", d.nombre, e.message); }
+}
+let haWs = null;
+function haEventos() {
+  if (typeof WebSocket === "undefined" || !HA_TOKEN) { log("Avisos del móvil: sin conexión en directo con Home Assistant"); return; }
+  const base = (haBase || HA_BASES[0]).replace(/^http/, "ws").replace(/\/api$/, "/websocket");
+  try { haWs = new WebSocket(base); } catch (e) { setTimeout(haEventos, 15000); return; }
+  haWs.onmessage = (ev) => { let j; try { j = JSON.parse(ev.data); } catch { return; }
+    if (j.type === "auth_required") haWs.send(JSON.stringify({ type: "auth", access_token: HA_TOKEN }));
+    else if (j.type === "auth_ok") { haWs.send(JSON.stringify({ id: 1, type: "subscribe_events", event_type: "mobile_app_notification_action" })); log("Avisos del móvil: escuchando los botones"); }
+    else if (j.type === "event") alBotonMovil(j.event?.data);
+  };
+  haWs.onclose = () => { haWs = null; setTimeout(haEventos, 10000); };
+  haWs.onerror = () => { try { haWs.close(); } catch {} };
 }
 function ringDescubrir() {
   return [...ring.camaras.values()].map((c) => ({ marca: "ring", conexion: "nube", ringId: String(c.id), nombre: c.name, tipo: c.isDoorbot ? "timbre" : "camara" }));
@@ -663,7 +718,7 @@ async function accion(d, a, v, quien) {
 const intentos = { n: 0, hasta: 0 };
 function cookie(req, k) { const m = (req.headers.cookie || "").match(new RegExp(`(?:^|; )${k}=([^;]+)`)); return m ? decodeURIComponent(m[1]) : null; }
 function porToken(req) { const h = req.headers.authorization || ""; return h === `Bearer ${secretos.voz_token}`; }
-function autenticado(req) { if (!opts.pin) return true; const t = cookie(req, "mc"); return !!(t && sesiones[t]) || porToken(req); }
+function autenticado(req) { if (!opts.pin) return true; const t = cookie(req, "mc"); return !!(t && sesiones[t] && !(sesiones[t].hasta < Date.now())) || porToken(req); }
 
 /* ---------------- servidor web ---------------- */
 const app = express();
@@ -698,6 +753,25 @@ app.post("/api/login", (req, res) => {
 app.post("/api/salir", (req, res) => { const t = cookie(req, "mc"); if (t) { delete sesiones[t]; save("sesiones.json", sesiones); } res.setHeader("Set-Cookie", "mc=; Path=/; Max-Age=0"); res.json({ ok: true }); });
 
 app.get("/api/voz-audio/:id", (req, res) => { const b = audios.get(req.params.id); if (!b) return res.status(404).end(); res.set({ "Content-Type": "audio/mpeg", "Cache-Control": "no-store" }); res.end(b); });
+// aviso del timbre en el móvil: el enlace trae una llave de un rato (15 min) que abre una sesión corta
+app.post("/api/timbre/entrar", (req, res) => {
+  const k = timbreTk.get(String(req.body?.t || ""));
+  if (!k || k.hasta < Date.now()) return res.status(401).json({ error: "Este aviso ya caducó. Abre Mi Casa normalmente." });
+  const d = dispositivos.find((x) => x.id === k.disp);
+  if (!autenticado(req)) {
+    const n = crypto.randomBytes(24).toString("hex");
+    sesiones[n] = { creada: Date.now(), hasta: Date.now() + 12 * 3600e3, persona: k.persona || null, timbre: true }; save("sesiones.json", sesiones);
+    res.setHeader("Set-Cookie", `mc=${n}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${12 * 3600}`);
+  }
+  res.json({ ok: true, disp: d?.id, ubic: d?.ubicacion });
+});
+app.get("/api/timbre/foto", async (req, res) => {
+  const k = timbreTk.get(String(req.query.t || ""));
+  if (!(k && k.hasta > Date.now()) && !autenticado(req)) return res.status(401).end();
+  try { const img = await (k?.foto || ringFoto(dispositivos.find((x) => x.id === k?.disp) || dispositivos.find((x) => x.tipo === "timbre")));
+    res.setHeader("Content-Type", "image/jpeg"); res.setHeader("Cache-Control", "no-store"); res.end(img); }
+  catch (e) { res.status(502).end(); }
+});
 app.use("/api", (req, res, next) => autenticado(req) ? next() : res.status(401).json({ error: "Entra con tu PIN" }));
 /* caras de la familia (fotos guardadas solo aquí, en casa; no van al código) */
 const carasDir = path.join(DATA, "caras");
@@ -948,7 +1022,9 @@ app.post("/api/timbre/prueba", (req, res) => {
   const d = dispositivos.find((x) => x.id === req.body?.id) || dispositivos.find((x) => x.tipo === "timbre");
   const ev = { id: crypto.randomUUID(), ts: Date.now(), tipo: "timbre", prueba: true, disp: d?.id, ubic: d?.ubicacion, texto: `🔔 Prueba del timbre (${d?.nombre || "timbre"})` };
   emitir(ev); // no se guarda en Avisos
+  if (req.body?.soloMovil) return timbreAlMovil(d, true).then((m) => res.json({ ok: true, moviles: m }));
   hablar("Esto es una prueba. Están llamando a la puerta.", "timbre"); despertarTablets();
+  if (req.body?.movil) timbreAlMovil(d, true);
   res.json({ ok: true, pantallas: oyentes.size });
 });
 
@@ -1119,7 +1195,7 @@ try {
 server.listen(PORT, () => {
   log(`Mi Casa escuchando en el puerto ${PORT}`);
   if (!opts.pin) log("AVISO: no hay PIN configurado. Ponlo en la pestaña Configuración del complemento.");
-  go2rtcArrancar(); ringConectar(); estufaAutoAlta().finally(() => refrescarTodo().finally(() => homekit()));
+  go2rtcArrancar(); ringConectar(); setTimeout(haEventos, 3000); estufaAutoAlta().finally(() => refrescarTodo().finally(() => homekit()));
   setInterval(reolinkVigilar, 5000);
   setInterval(nukiHistorial, 60000); nukiHistorial();
   setInterval(() => refrescarTodo().catch(() => {}), 30000);
