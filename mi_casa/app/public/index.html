@@ -185,6 +185,19 @@ input[type=range]{padding:0;accent-color:var(--accent);background:none;border:0}
 .seg button.on{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.2)}
 .toast{position:fixed;left:50%;bottom:calc(150px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#0F2A2A;color:#fff;padding:11px 16px;border-radius:14px;font-size:14px;z-index:40;box-shadow:0 8px 20px rgba(0,0,0,.4);max-width:90vw;text-align:center;border:1px solid rgba(47,224,183,.4)}
 .demo{background:linear-gradient(135deg,#F2A13C,#F4876A);color:#fff;border-radius:14px;padding:9px 14px;font-size:13px;font-weight:600;text-align:center}
+/* inicio nuevo: 3 botones grandes de abrir + iconos tipo iPhone */
+.puertas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:6px}
+.pta{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 6px 12px;border-radius:22px;border:0;font:inherit;color:#fff;background:linear-gradient(160deg,#1f8a4c,#166b3a);box-shadow:0 8px 18px rgba(0,0,0,.25)}
+.pta.azul{background:linear-gradient(160deg,#2b6cd6,#1d4fa3)} .pta.naranja{background:linear-gradient(160deg,#e08a1e,#b8650a)} .pta.rojo{background:linear-gradient(160deg,#d94a3f,#a8312a)}
+.pta .lic{width:46px;height:46px} .pta b{font-size:15px;line-height:1.15;text-align:center} .pta small{font-size:12px;opacity:.85}
+.pta:active{transform:scale(.97)} .pta.off{filter:grayscale(.8);opacity:.6}
+.apps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 6px;margin-top:4px}
+.app{background:none;border:0;padding:0;font:inherit;color:inherit;display:flex;flex-direction:column;align-items:center;gap:5px;position:relative;text-decoration:none}
+.app .ic{width:62px;height:62px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:31px;box-shadow:0 6px 14px rgba(0,0,0,.22)}
+.app .nm{font-size:12.5px;font-weight:600;line-height:1.1;text-align:center}
+.app .st{font-size:11px;color:var(--muted);margin-top:-3px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.app .pt{position:absolute;top:-4px;right:calc(50% - 36px);min-width:18px;height:18px;border-radius:9px;background:#d94a3f;color:#fff;font-size:11px;font-weight:800;line-height:18px;padding:0 5px}
+.app:active .ic{transform:scale(.94)}
 /* PIN */
 .pin{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:30px;background:inherit}
 .pin .logo{width:72px;height:72px;border-radius:20px}
@@ -346,31 +359,45 @@ function pintar() {
 function vInicio() {
   const ds = disp(), u = ubicDe(S.ubic);
   if (!ds.length) return `<div class="card"><div class="nada">Aún no hay dispositivos en ${esc(u.nombre)}.<br><br><button class="btn" data-add>Añadir el primero</button></div></div>`;
-  const locks = ds.filter((d) => d.tipo === "cerradura"), abiertas = locks.filter((d) => d.estado && d.estado.cerrada === false);
-  const sin = ds.filter((d) => d.estado && d.estado.online === false), mov = ds.filter((d) => d.estado?.movimiento);
-  const w = ds.reduce((a, d) => a + (d.estado?.potencia || 0), 0);
-  let n = "Todo en orden", alerta = false;
-  if (abiertas.length) { n = abiertas.length === 1 ? `${abiertas[0].nombre} abierta` : `${abiertas.length} cerraduras abiertas`; alerta = true; }
-  else if (locks.length) n = locks.length === 1 ? "Todo cerrado" : "Todo cerrado";
-  if (!abiertas.length && sin.length) { n = `${sin.length} sin conexión`; alerta = true; }
-  const partes = [];
-  if (locks.length) partes.push(`🔒 ${locks.length - abiertas.length}/${locks.length} cerradas`);
-  const cams = ds.filter((d) => d.tipo === "camara" || d.tipo === "timbre").length;
-  if (cams) partes.push(`📷 ${cams} ${cams === 1 ? "cámara" : "cámaras"}${mov.length ? ` · ${mov.length} con movimiento` : ""}`);
-  if (w) partes.push(`⚡ ${watts(w)} ahora`);
-  const ult = S.eventos.filter((e) => e.ubic === S.ubic).slice(0, 3);
-  const heroIco = locks.length ? "cerradura" : "casa";
-  return `
-  <div class="hero"><div class="txt"><span class="k">${esc(u.emoji)} ${esc(u.nombre)}</span><span class="n${alerta ? " alerta" : ""}">${esc(n)}</span><span class="s">${partes.join(" &nbsp;·&nbsp; ") || "&nbsp;"}</span></div>${icono(heroIco, 64)}</div>
-  ${tarjetaAlarma()}
+  // 1) lo que más se usa: abrir cancela, puerta y portal, de un toque
+  const can = ds.find((d) => d.tipo === "cancela"), pue = ds.find((d) => d.tipo === "cerradura"), por = ds.find((d) => d.tipo === "portal");
+  const sinCx = (d) => d.estado?.online === false;
+  const tiles = [];
+  if (can) tiles.push(`<button class="pta${sinCx(can) ? " off" : ""}" data-act="encender" data-id="${esc(can.id)}" data-txt="Abriendo la cancela…">${icono("cancela", 46)}<b>Abrir<br>cancela</b><small>${sinCx(can) ? "Sin conexión" : esc(can.nombre)}</small></button>`);
+  if (pue) { const ab = posicion(pue) === "abierta";
+    tiles.push(`<button class="pta ${ab ? "rojo" : "azul"}${sinCx(pue) ? " off" : ""}" data-pos="${ab ? "cerrada" : "abierta"}" data-act="${ab ? "cerrar" : "pestillo"}" data-id="${esc(pue.id)}" data-txt="${ab ? "Cerrando la puerta…" : "Abriendo la puerta…"}">${icono("cerradura", 46)}<b>${ab ? "Cerrar" : "Abrir"}<br>puerta</b><small>${sinCx(pue) ? "Sin conexión" : ab ? "Ahora abierta" : "Ahora cerrada"}</small></button>`); }
+  if (por) { const ab = posicion(por) === "abierta";
+    tiles.push(`<button class="pta naranja${sinCx(por) ? " off" : ""}" data-pos="${ab ? "cerrada" : "abierta"}" data-act="encender"${ab ? ' data-valor="cerrar"' : ""} data-id="${esc(por.id)}" data-txt="${ab ? "Cerrando el portal…" : "Abriendo el portal…"}">${icono("portal", 46)}<b>${ab ? "Cerrar" : "Abrir"}<br>portal</b><small>${sinCx(por) ? "Sin conexión" : ab ? "Ahora abierto" : "Ahora cerrado"}</small></button>`); }
+  const puertas = tiles.length ? `<div class="puertas" style="grid-template-columns:repeat(${tiles.length},minmax(0,1fr))">${tiles.join("")}</div>` : "";
+  // 3) el resto, como los iconos del iPhone
+  const app = (ic, col, nm, st, attr, pt) => `<button class="app" ${attr}><span class="ic" style="background:${col}">${ic}</span><span class="nm">${esc(nm)}</span>${st ? `<span class="st">${esc(st)}</span>` : ""}${pt ? `<span class="pt">${pt}</span>` : ""}</button>`;
+  const A = [];
+  const a = S.alarma;
+  if (a?.tipo && S.ubic === S.ubicaciones[0]?.id) { const m = a.modoMc || (a.activa ? "fuera" : "off"); A.push(app("🛡️", m === "off" ? "linear-gradient(160deg,#5a6b76,#3d4a52)" : "linear-gradient(160deg,#d94a3f,#a8312a)", "Alarma", m === "off" ? "Quitada" : m === "casa" ? "Dentro" : "Fuera", 'data-hoja="alarma"')); }
+  const cams = ds.filter((d) => d.tipo === "camara" || d.tipo === "timbre");
+  if (cams.length) A.push(app("📹", "linear-gradient(160deg,#4b5bd6,#3340a3)", "Cámaras", cams.some((d) => d.estado?.movimiento) ? "Movimiento" : `${cams.length}`, 'data-tabgo="camaras"'));
+  if (ds.some((d) => d.tipo === "timbre")) A.push(`<a class="app" href="/timbre.html"><span class="ic" style="background:linear-gradient(160deg,#f2a13c,#c97a12)">🔔</span><span class="nm">Timbre</span><span class="st">Ver y hablar</span></a>`);
+  const est = ds.find((d) => d.tipo === "estufa");
+  if (est) A.push(app("🔥", "linear-gradient(160deg,#f4876a,#b9472e)", "Estufa", est.estado?.online === false ? "Sin conexión" : est.estado?.on ? "Encendida" : "Apagada", `data-d="${esc(est.id)}"`));
+  if (S.coche) { const soc = S.coche.ahora?.soc; A.push(app("🚐", "linear-gradient(160deg,#3aa0c8,#1f6f90)", "Coche", soc != null ? Math.round(soc) + " %" + (S.coche.ahora?.cargando ? " ⚡" : "") : "", "data-coche")); }
+  if (S.coche?.conectado) A.push(app("🗺️", "linear-gradient(160deg,#2ea0a0,#1c6e6e)", "¿Me llega?", "", "data-pregunta"));
+  const en = S.energia; A.push(app("⚡", en?.color ? `linear-gradient(160deg,${en.color},${en.color})` : "linear-gradient(160deg,#e8b20c,#b38500)", "Consumo", en?.nombre ? en.nombre.split(" · ")[1] || en.nombre : "", 'data-tabgo="energia"'));
+  const pis = ds.find((d) => d.tipo === "depuradora");
+  if (pis) A.push(app("🏊", "linear-gradient(160deg,#4eb8d6,#1f7290)", "Piscina", pis.estado?.on ? "Encendida" : "Apagada", `data-d="${esc(pis.id)}"`));
+  if (S.surf) A.push(app("🏄", "linear-gradient(160deg,#2b8fd6,#1a5f99)", "Surf", (S.surf.consejos || []).length ? "Hay días buenos" : "", 'data-hoja="surf"'));
+  const nuevos = S.eventos.filter((e) => e.ts > S.visto && e.tipo !== "accion").length;
+  A.push(app("🕘", "linear-gradient(160deg,#7d6bd6,#5443a8)", "Historial", "", 'data-tabgo="avisos"', nuevos ? (nuevos > 9 ? "9+" : nuevos) : ""));
+  A.push(app("🧩", "linear-gradient(160deg,#5a6b76,#3d4a52)", "Todo", `${ds.length} aparatos`, 'data-hoja="todo"'));
+  return `${puertas}
   ${tarjetaRecs()}
-  ${tarjetaCoche()}
-  ${tarjetaSurf()}
-  <h3 class="sec">Dispositivos</h3>
-  <div class="cats">${ds.map((d) => { const e = textoEstado(d); const off = d.estado && (d.estado.online === false || ("on" in d.estado && !d.estado.on));
-    return `<button class="cat${off ? " off" : ""}" data-d="${esc(d.id)}">${e.c === "mal" ? '<i class="badge mal"></i>' : ""}${icono(d.tipo)}<span class="cl">${esc(d.nombre)}</span><span class="cs ${e.c || ""}">${esc(e.t)}</span></button>`; }).join("")}</div>
-  <h3 class="sec">Últimos avisos <a data-tabgo="avisos">Ver todos</a></h3>
-  <div class="card">${ult.length ? ult.map(filaAviso).join("") : '<div class="nada">Sin avisos. Todo tranquilo 😌</div>'}</div>`;
+  <h3 class="sec">${esc(u.emoji)} ${esc(u.nombre)}</h3>
+  <div class="apps">${A.join("")}</div>`;
+}
+function hojaTodo() {
+  const ds = disp();
+  abrir(`<h2>🧩 Todos los aparatos · ${esc(ubicDe(S.ubic).nombre)}</h2><div class="cats">${ds.map((d) => { const e = textoEstado(d); const off = d.estado && (d.estado.online === false || ("on" in d.estado && !d.estado.on));
+    return `<button class="cat${off ? " off" : ""}" data-d="${esc(d.id)}">${e.c === "mal" ? '<i class="badge mal"></i>' : ""}${icono(d.tipo)}<span class="cl" style="color:var(--ink);text-shadow:none">${esc(d.nombre)}</span><span class="cs ${e.c || ""}">${esc(e.t)}</span></button>`; }).join("")}</div>
+  <div class="btns" style="margin-top:14px"><button class="btn ghost" data-close>Cerrar</button></div>`);
 }
 
 let fotoTimer = null;
@@ -926,6 +953,7 @@ document.addEventListener("click", async (ev) => {
   if (ds.recguardar !== undefined) { t.disabled = true; try { await api("/api/recordatorios", { method: "POST", body: { ...recProp, quien: S.persona } }); toast("🔔 Guardado: " + recProp.texto); } catch (e) { toast("No se pudo: " + e.message, 4000); } cerrarHoja(); S.recsT = 0; await refrescar(); return; }
   if (ds.rechecho) { try { await api(`/api/recordatorios/${ds.rechecho}/hecho`, { method: "POST", body: { quien: S.persona } }); toast("✅ Hecho"); } catch (e) { toast("❌ " + e.message); } S.recsT = 0; await refrescar(); if ($("#sheet [data-rechecho]")) hojaRecTodos(); return; }
   if (ds.recdel) { if (!confirm("¿Quitar este aviso?")) return; await api(`/api/recordatorios/${ds.recdel}`, { method: "DELETE" }); S.recsT = 0; await refrescar(); hojaRecTodos(); return; }
+  if (ds.hoja) { if (ds.hoja === "alarma") abrir(tarjetaAlarma().replace('<h3 class="sec">Alarma</h3>', "<h2>🛡️ Alarma</h2>")); else if (ds.hoja === "surf") abrir(tarjetaSurf().replace('<h3 class="sec">🏄 Surf</h3>', "<h2>🏄 Surf</h2>")); else if (ds.hoja === "todo") hojaTodo(); return; }
   if (ds.coche !== undefined) { hojaCoche(); return; }
   if (ds.cochebuscar !== undefined) { t.disabled = true; const r = await api("/api/coche/buscar", { method: "POST", body: {} }).catch((e) => ({ error: e.message })); toast(r.ok ? "¡Coche encontrado!" : "Aún no lo encuentro. ¿Has terminado de conectar MercedesME 2020?", 4000); S.cocheT = 0; await refrescar(); setTimeout(() => hojaCoche(), 1500); return; }
   if (ds.destadd !== undefined) { const n = $("#dnuevo").value.trim(); if (!n) return; t.disabled = true; toast("Calculando la distancia…"); const r = await api("/api/coche/destinos", { method: "POST", body: { nombre: n, buscar: n } }).catch((e) => ({ error: e.message })); toast(r.ok ? `${n} añadido` : "No pude: " + (r.error || ""), 3500); S.cocheT = 0; await refrescar(); return; }
@@ -1024,6 +1052,7 @@ async function refrescar() {
     const [e, ev] = await Promise.all([api("/api/estado"), api("/api/eventos")]);
     S.ubicaciones = e.ubicaciones; S.dispositivos = e.dispositivos; S.conexiones = e.conexiones; S.eventos = ev;
     if (!S.ubicaciones.some((u) => u.id === S.ubic)) S.ubic = S.ubicaciones[0]?.id;
+    if (!S.demo && S.tab === "inicio" && Date.now() - (S.energiaT || 0) > 60000) { S.energiaT = Date.now(); api("/api/energia").then((e) => { const antes = S.energia?.nombre; S.energia = e; if (S.tab === "inicio" && !$("#scrim").classList.contains("open") && e.nombre !== antes) pintar(); }).catch(() => {}); }
     if (!S.demo && S.tab === "energia" && Date.now() - S.consumosT > 60000) { S.consumosT = Date.now(); api("/api/energia").then((e) => { S.energia = e; if (S.tab === "energia" && !$("#scrim").classList.contains("open")) pintar(); }).catch(() => {}); api("/api/consumos").then((c) => { S.consumos = c; if (S.tab === "energia" && !$("#scrim").classList.contains("open")) pintar(); }).catch(() => {}); }
     if (!S.demo && Date.now() - S.alarmaT > 30000) { S.alarmaT = Date.now(); api(`/api/alarma?u=${encodeURIComponent(S.ubic || "")}`).then((a) => { const nuevo = !S.alarma; S.alarma = a; if (nuevo && S.tab === "inicio" && !$("#scrim").classList.contains("open")) pintar(); }).catch(() => {}); }
     if (!S.demo && Date.now() - (S.recsT || 0) > 60000) { S.recsT = Date.now(); api("/api/recordatorios").then((r) => { const antes = JSON.stringify(S.recs?.visibles || []); S.recs = r; if (S.tab === "inicio" && !$("#scrim").classList.contains("open") && JSON.stringify(r.visibles) !== antes) pintar(); }).catch(() => {}); }
