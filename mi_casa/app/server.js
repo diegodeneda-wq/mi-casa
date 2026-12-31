@@ -503,14 +503,8 @@ function saludVideo(b) {
   if (b.fase === "ok") { if (salud.avisado) avisoMovil("✅ El timbre vuelve a funcionar", "Ya responde otra vez."); salud.malDesde = 0; salud.reinicios = 0; salud.avisado = 0; }
   else if (b.src === "panel" && /congelado|no-arranca/.test(String(b.fase || "")) && !salud.malDesde) salud.malDesde = Date.now(); // solo cuenta lo que ve la tablet
 }
-async function avisoMovil(title, message) {
-  try {
-    const svcs = await ha("/services");
-    const moviles = Object.keys(svcs.find((x) => x.domain === "notify")?.services || {}).filter((n) => /^mobile_app_/.test(n) && !/display|dashboard|tab_|tablet|fully|panel/.test(n));
-    for (const m of moviles) await ha(`/services/notify/${m}`, { title, message, data: { tag: "salud-timbre", push: { sound: "default", "interruption-level": "time-sensitive" } } });
-    log("Aviso al móvil:", title);
-  } catch (e) { log("Aviso al móvil:", e.message); }
-}
+// sin avisos al móvil (Diego no los quiere): solo queda apuntado en el registro
+function avisoMovil(title, message) { log("Vigilante del timbre:", title, "-", message); }
 setInterval(() => {
   const ahora = Date.now(), timbre = dispositivos.find((x) => x.tipo === "timbre" && x.marca === "ring");
   if (!timbre) return;
