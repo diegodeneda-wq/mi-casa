@@ -87,7 +87,16 @@ export function arrancarEnergia({ app, load, save, log, fetchT, evento }) {
       }
     }
     save("energia_mes.json", acum);
+    // VIGILAR el «resto» del cuarto de calderas (lo que no mide ningún aparato): minuto a minuto, 14 días
+    const subs = SECCIONES.filter((x) => x.dentro === "calderas").map((x) => ahora[x.id]);
+    if (ahora.calderas != null && subs.every((v) => v != null)) {
+      const rc = Math.max(0, ahora.calderas - subs.reduce((t, v) => t + v, 0));
+      RC.push([Math.round(Date.now() / 1000), Math.round(rc * 1000), Math.round(ahora.calderas * 1000), ...subs.map((v) => Math.round(v * 1000))]);
+      if (RC.length > 14 * 1440) RC.splice(0, RC.length - 14 * 1440);
+      if (++rcN % 10 === 0) save("energia_restocal.json", RC);
+    }
   }
+  const RC = load("energia_restocal.json", []); let rcN = 0; // [t, resto W, calderas W, aerotermia, cargador, congelador, piscina]
   let avisoPot = 0;
   setInterval(() => ciclo().catch((e) => log("Energía:", e.message)), 60000);
   ciclo().catch(() => {});
@@ -154,6 +163,24 @@ export function arrancarEnergia({ app, load, save, log, fetchT, evento }) {
       const lista = Object.values(horas).sort((a, b) => a.hora.localeCompare(b.hora)).map((o) => Object.fromEntries(Object.entries(o).map(([a, b]) => [a, typeof b === "number" && a !== "casaMaxT" ? +b.toFixed(3) : b])));
       res.json({ keys, registros: filas.length, horas: lista, minutos: req.query.detalle === "min" ? minutos : undefined });
     } catch (e) { res.status(502).json({ error: e.message }); }
+  });
+  // qué es el «resto» del cuarto de calderas: nivel de fondo, picos (cuándo, cuánto, cuánto duran) y por horas
+  app.get("/api/energia/restocal", (req, res) => {
+    const dias = Math.min(14, Number(req.query.dias) || 7), desde = Date.now() / 1000 - dias * 86400, f = RC.filter((r) => r[0] >= desde);
+    if (!f.length) return res.json({ minutos: 0 });
+    const w = f.map((r) => r[1]).sort((a, b) => a - b), q = (p) => w[Math.min(w.length - 1, Math.floor(p * w.length))];
+    const fondo = q(0.1), umbral = fondo + 150, picos = [];
+    let cur = null;
+    for (const r of f) {
+      if (r[1] > umbral) { if (!cur || r[0] - cur.fin > 150) { if (cur) picos.push(cur); cur = { ini: r[0], fin: r[0], max: r[1], suma: 0, n: 0 }; } cur.fin = r[0]; cur.max = Math.max(cur.max, r[1]); cur.suma += r[1]; cur.n++; }
+    }
+    if (cur) picos.push(cur);
+    const horas = Array.from({ length: 24 }, () => ({ s: 0, n: 0 }));
+    for (const r of f) { const h = new Date((r[0] + 3600) * 1000).getUTCHours(); horas[h].s += r[1]; horas[h].n++; }
+    const kwh = f.reduce((t, r) => t + r[1], 0) / 1000 / 60;
+    res.json({ minutos: f.length, dias: +(f.length / 1440).toFixed(1), fondoW: fondo, medianaW: q(0.5), p90W: q(0.9), maxW: w[w.length - 1], kWh: +kwh.toFixed(2), kWhDia: +(kwh / Math.max(1, f.length / 1440)).toFixed(2), kWhFondo: +(fondo * f.length / 60 / 1000).toFixed(2),
+      picos: picos.slice(-60).map((p) => ({ ini: p.ini * 1000, min: Math.round((p.fin - p.ini) / 60) + 1, maxW: p.max, mediaW: Math.round(p.suma / p.n) })), nPicos: picos.length,
+      porHora: horas.map((h, i) => ({ h: i, W: h.n ? Math.round(h.s / h.n) : null })), ultimos: f.slice(-30) });
   });
   app.get("/api/energia", (req, res) => {
     const { eurKWh, periodo, nombre, color } = precioAhora(), mes = acum[mesActual()] || {};
