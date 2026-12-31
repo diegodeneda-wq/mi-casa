@@ -190,7 +190,9 @@ input[type=range]{padding:0;accent-color:var(--accent);background:none;border:0}
 .pta{display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 6px 12px;border-radius:22px;border:0;font:inherit;color:#fff;background:linear-gradient(160deg,#1f8a4c,#166b3a);box-shadow:0 8px 18px rgba(0,0,0,.25)}
 .pta.azul{background:linear-gradient(160deg,#2b6cd6,#1d4fa3)} .pta.naranja{background:linear-gradient(160deg,#e08a1e,#b8650a)} .pta.rojo{background:linear-gradient(160deg,#d94a3f,#a8312a)}
 .pta .lic{width:46px;height:46px} .pta b{font-size:15px;line-height:1.15;text-align:center} .pta small{font-size:12px;opacity:.85}
-.pta:active{transform:scale(.97)} .pta.off{filter:grayscale(.8);opacity:.6}
+.pta:active{transform:scale(.97)}
+.pta.doble{padding:0;gap:0;overflow:hidden} .pta.doble:active{transform:none} .pta .pmain{flex:1;width:100%;display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 6px 10px;background:none;border:0;font:inherit;color:#fff} .pta .pmain:active{transform:scale(.97)}
+.pta .psub{width:100%;border:0;border-top:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.18);color:#fff;font:inherit;font-weight:700;font-size:13px;padding:7px 4px} .pta.off{filter:grayscale(.8);opacity:.6}
 .apps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 6px;margin-top:4px}
 .app{background:none;border:0;padding:0;font:inherit;color:inherit;display:flex;flex-direction:column;align-items:center;gap:5px;position:relative;text-decoration:none}
 .app .ic{width:62px;height:62px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:31px;box-shadow:0 6px 14px rgba(0,0,0,.22)}
@@ -364,8 +366,9 @@ function vInicio() {
   const sinCx = (d) => d.estado?.online === false;
   const tiles = [];
   if (can) tiles.push(`<button class="pta${sinCx(can) ? " off" : ""}" data-act="encender" data-id="${esc(can.id)}" data-txt="Abriendo la cancela…">${icono("cancela", 46)}<b>Abrir<br>cancela</b><small>${sinCx(can) ? "Sin conexión" : esc(can.nombre)}</small></button>`);
-  if (pue) { const ab = posicion(pue) === "abierta";
-    tiles.push(`<button class="pta ${ab ? "rojo" : "azul"}${sinCx(pue) ? " off" : ""}" data-pos="${ab ? "cerrada" : "abierta"}" data-act="${ab ? "cerrar" : "pestillo"}" data-id="${esc(pue.id)}" data-txt="${ab ? "Cerrando la puerta…" : "Abriendo la puerta…"}">${icono("cerradura", 46)}<b>${ab ? "Cerrar" : "Abrir"}<br>puerta</b><small>${sinCx(pue) ? "Sin conexión" : ab ? "Ahora abierta" : "Ahora cerrada"}</small></button>`); }
+  if (pue) { const ab = posicion(pue) === "abierta", off = sinCx(pue);
+    // la puerta siempre se puede abrir; si no está cerrada con llave, debajo sale también "Cerrar"
+    tiles.push(`<div class="pta azul doble${off ? " off" : ""}"><button class="pmain" data-pos="abierta" data-act="pestillo" data-id="${esc(pue.id)}" data-txt="Abriendo la puerta…">${icono("cerradura", 46)}<b>Abrir<br>puerta</b><small>${off ? "Sin conexión" : ab ? "Sin llave" : "Cerrada con llave"}</small></button>${ab ? `<button class="psub" data-pos="cerrada" data-act="cerrar" data-id="${esc(pue.id)}" data-txt="Cerrando la puerta…">🔒 Cerrar</button>` : ""}</div>`); }
   if (por) { const ab = posicion(por) === "abierta";
     tiles.push(`<button class="pta naranja${sinCx(por) ? " off" : ""}" data-pos="${ab ? "cerrada" : "abierta"}" data-act="encender"${ab ? ' data-valor="cerrar"' : ""} data-id="${esc(por.id)}" data-txt="${ab ? "Cerrando el portal…" : "Abriendo el portal…"}">${icono("portal", 46)}<b>${ab ? "Cerrar" : "Abrir"}<br>portal</b><small>${sinCx(por) ? "Sin conexión" : ab ? "Ahora abierto" : "Ahora cerrado"}</small></button>`); }
   const puertas = tiles.length ? `<div class="puertas" style="grid-template-columns:repeat(${tiles.length},minmax(0,1fr))">${tiles.join("")}</div>` : "";
