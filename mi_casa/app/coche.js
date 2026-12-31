@@ -434,15 +434,20 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
     const texto = String(req.body?.texto || "").slice(0, 200);
     let { conocido, sitio, soloIda } = req.body?.destinoId ? {} : entender(texto);
     if (req.body?.destinoId) { conocido = destinos.find((d) => d.id === req.body.destinoId) || null; sitio = conocido?.nombre; soloIda = !req.body.idaVuelta; }
+    // "¿me llega a casa?": desde donde está el coche hasta casa (solo ida)
+    const aCasa = req.body?.destinoId === "casa" || (!req.body?.destinoId && !conocido && /\bcasa\b/.test(sinTildes(texto)));
+    if (aCasa) { conocido = null; sitio = "casa"; soloIda = true; }
     if (!conocido && !sitio) return res.json({ ok: false, texto: "No he entendido a dónde quieres ir. Prueba así: «¿Me llega para ir a Lugo?»" });
     const soc = ahora?.soc;
     if (soc == null) return res.json({ ok: false, texto: "Ahora mismo no me llega el dato de la batería del coche. Prueba dentro de un par de minutos." });
     try {
       let dest, nombre;
-      if (conocido && conocido.lat != null) { dest = conocido; nombre = conocido.nombre; }
+      if (aCasa) { dest = casa(); nombre = "casa"; }
+      else if (conocido && conocido.lat != null) { dest = conocido; nombre = conocido.nombre; }
       else { dest = await geocodificar(sitio); nombre = sitio.replace(/(^|\s)\S/g, (c) => c.toUpperCase()); }
       const desde = ahora?.lat != null ? { lat: ahora.lat, lon: ahora.lon } : casa();
       const enCasa = distKm(desde, casa()) < 1.5;
+      if (aCasa && enCasa) return res.json({ ok: true, destino: "casa", veredicto: "ok", texto: `El coche ya está en casa, con un ${Math.round(soc)} %.`, corto: `Ya está en casa (${Math.round(soc)} %)`, detalle: "", aviso: "", soc: Math.round(soc) });
       const m = modelo(); let temp = null; try { temp = await temperatura(); } catch {}
       const i = await ruta(desde, dest);
       const v = soloIda ? null : await ruta(dest, casa());
@@ -462,7 +467,7 @@ export function arrancarCoche({ app, ha, haToken, load, save, log, evento, fetch
           carga_alli: `Para ir sí: llegas a ${nombre} con un ${llegas} %. Pero para volver no te llega, tendrás que cargar allí.`,
           carga_antes: `No te llega ni para ir y volver ni con margen para llegar: necesitas un ${Math.ceil(ida + vuelta)} % y tienes un ${Math.round(soc)} %. Carga antes de salir.` }[veredicto];
       }
-      if (!conocido) apuntarDestino(nombre, dest);
+      if (!conocido && !aCasa) apuntarDestino(nombre, dest);
       const lejos = i.km > 3 && !enCasa ? " (salgo de donde está aparcado el coche ahora)" : "";
       const detalle = `${i.km} km${v ? ` ida y ${v.km} km vuelta` : ""} · ${h(i.min)} de ida${lejos} · ${temp != null ? Math.round(temp) + "° fuera" : ""}`.replace(/ · $/, "");
       const aviso = !m.fiable ? "Es una estimación: aún tengo pocos viajes tuyos y se irá afinando." : !conocido ? `No tengo viajes tuyos a ${nombre}: lo calculo con tus viajes parecidos (${vel(i) > 70 ? "autopista" : "carretera"}).` : "";

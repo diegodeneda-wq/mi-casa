@@ -686,7 +686,7 @@ function hojaPregunta() {
   const col = (d) => LLEGA.id !== d.id || !LLEGA.modo ? "" : LLEGA.modo === 1 ? "background:#FFD23F;color:#1a1a1a;border-color:#FFD23F" : "background:#E11D48;color:#fff;border-color:#E11D48";
   const r = LLEGA.res, ver = { ok: "✅", justo: "⚠️", carga_alli: "🔌", carga_antes: "🔌" };
   abrir(`<h2>¿Me llega? <small style="font-size:14px;color:var(--muted);font-weight:500">${S.coche?.ahora?.soc != null ? Math.round(S.coche.ahora.soc) + " %" : ""}</small></h2>
-    <div class="chips" style="gap:8px">${dests.map((d) => `<button data-llega="${esc(d.id)}" style="font-size:16px;padding:10px 14px;${col(d)}">${esc(d.nombre)}</button>`).join("")}</div>
+    <div class="chips" style="gap:8px"><button data-llega="casa" style="font-size:16px;padding:10px 14px;${col({ id: "casa" })}">🏠 Casa</button>${dests.map((d) => `<button data-llega="${esc(d.id)}" style="font-size:16px;padding:10px 14px;${col(d)}">${esc(d.nombre)}</button>`).join("")}</div>
     <div id="llegaRes" style="min-height:64px">${LLEGA.cargando ? '<p class="note">Calculando…</p>' : r ? `<div class="card" style="padding:12px 14px;border-left:5px solid ${LLEGA.modo === 2 ? "#E11D48" : "#FFD23F"}"><b style="font-size:18px">${r.ok ? ver[r.veredicto] + " " + esc(r.corto || r.texto) : esc(r.texto)}</b>${r.ok ? `<small class="note" style="display:block;margin-top:4px">${LLEGA.modo === 2 ? "Ida y vuelta" : "Solo ida"}${r.enCamino ? " · desde donde está el coche ahora" : ""} · ${r.kmIda} km${r.kmVuelta ? " + " + r.kmVuelta + " km" : ""}</small>` : ""}</div>` : '<p class="note">1 toque: solo ida (amarillo) · 2 toques: ida y vuelta (rojo)</p>'}</div>`);
 }
 function tocarLlega(id) {
