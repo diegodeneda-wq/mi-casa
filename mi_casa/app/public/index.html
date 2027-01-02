@@ -191,8 +191,11 @@ input[type=range]{padding:0;accent-color:var(--accent);background:none;border:0}
 .pta.azul{background:linear-gradient(160deg,#2b6cd6,#1d4fa3)} .pta.naranja{background:linear-gradient(160deg,#e08a1e,#b8650a)} .pta.rojo{background:linear-gradient(160deg,#d94a3f,#a8312a)}
 .pta .lic{width:46px;height:46px} .pta b{font-size:15px;line-height:1.15;text-align:center} .pta small{font-size:12px;opacity:.85}
 .pta:active{transform:scale(.97)}
-.pta.doble{padding:0;gap:0;overflow:hidden} .pta.doble:active{transform:none} .pta .pmain{flex:1;width:100%;display:flex;flex-direction:column;align-items:center;gap:6px;padding:14px 6px 10px;background:none;border:0;font:inherit;color:#fff} .pta .pmain:active{transform:scale(.97)}
-.pta .psub{width:100%;border:0;border-top:1px solid rgba(255,255,255,.25);background:rgba(0,0,0,.18);color:#fff;font:inherit;font-weight:700;font-size:13px;padding:7px 4px} .pta.off{filter:grayscale(.8);opacity:.6}
+.pta.doble{padding:0;gap:0;overflow:hidden;justify-content:stretch} .pta.doble:active{transform:none}
+.pta .pcab{display:flex;align-items:center;justify-content:center;gap:6px;padding:9px 4px 7px;font-size:13px;font-weight:700} .pta .pcab .lic{width:26px;height:26px}
+.pta .pmain,.pta .psub{flex:1;width:100%;min-height:52px;border:0;font:inherit;color:#fff;font-weight:800;font-size:16px;display:flex;align-items:center;justify-content:center;gap:6px}
+.pta .pmain{background:rgba(255,255,255,.16)} .pta .psub{background:rgba(0,0,0,.22);border-top:1px solid rgba(255,255,255,.25)}
+.pta .pmain:active,.pta .psub:active{filter:brightness(1.25)}
 .apps{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px 6px;margin-top:4px}
 .app{background:none;border:0;padding:0;font:inherit;color:inherit;display:flex;flex-direction:column;align-items:center;gap:5px;position:relative;text-decoration:none}
 .app .ic{width:62px;height:62px;border-radius:16px;display:flex;align-items:center;justify-content:center;font-size:31px;box-shadow:0 6px 14px rgba(0,0,0,.22)}
@@ -368,10 +371,10 @@ function vInicio() {
   if (can) tiles.push(`<button class="pta${sinCx(can) ? " off" : ""}" data-act="encender" data-id="${esc(can.id)}" data-txt="Abriendo la cancela…">${icono("cancela", 46)}<b>Abrir<br>cancela</b><small>${sinCx(can) ? "Sin conexión" : esc(can.nombre)}</small></button>`);
   if (pue) { const ab = posicion(pue) === "abierta", off = sinCx(pue);
     // la puerta siempre se puede abrir; si no está cerrada con llave, debajo sale también "Cerrar"
-    tiles.push(`<div class="pta azul doble${off ? " off" : ""}"><button class="pmain" data-pos="abierta" data-act="pestillo" data-id="${esc(pue.id)}" data-txt="Abriendo la puerta…">${icono("cerradura", 46)}<b>Abrir<br>puerta</b><small>${off ? "Sin conexión" : ab ? "Sin llave" : "Cerrada con llave"}</small></button><button class="psub" data-pos="cerrada" data-act="cerrar" data-id="${esc(pue.id)}" data-txt="Cerrando la puerta…">🔒 Cerrar</button></div>`); }
+    tiles.push(`<div class="pta azul doble${off ? " off" : ""}"><div class="pcab">${icono("cerradura", 26)} Puerta${off ? " ⚠️" : ""}</div><button class="pmain" data-pos="abierta" data-act="pestillo" data-id="${esc(pue.id)}" data-txt="Abriendo la puerta…">🔓 Abrir</button><button class="psub" data-pos="cerrada" data-act="cerrar" data-id="${esc(pue.id)}" data-txt="Cerrando la puerta…">🔒 Cerrar</button></div>`); }
   if (por) { const off = sinCx(por);
     // el portal: Abrir siempre, y debajo Cerrar (no se fía de si Mi Casa cree que está abierto o cerrado)
-    tiles.push(`<div class="pta naranja doble${off ? " off" : ""}"><button class="pmain" data-pos="abierta" data-act="encender" data-id="${esc(por.id)}" data-txt="Abriendo el portal…">${icono("portal", 46)}<b>Abrir<br>portal</b><small>${off ? "Sin conexión" : esc(por.nombre)}</small></button><button class="psub" data-pos="cerrada" data-act="encender" data-valor="cerrar" data-id="${esc(por.id)}" data-txt="Cerrando el portal…">Cerrar</button></div>`); }
+    tiles.push(`<div class="pta naranja doble${off ? " off" : ""}"><div class="pcab">${icono("portal", 26)} Portal${off ? " ⚠️" : ""}</div><button class="pmain" data-pos="abierta" data-act="encender" data-id="${esc(por.id)}" data-txt="Abriendo el portal…">⬆️ Abrir</button><button class="psub" data-pos="cerrada" data-act="encender" data-valor="cerrar" data-id="${esc(por.id)}" data-txt="Cerrando el portal…">⬇️ Cerrar</button></div>`); }
   const puertas = tiles.length ? `<div class="puertas" style="grid-template-columns:repeat(${tiles.length},minmax(0,1fr))">${tiles.join("")}</div>` : "";
   // 3) el resto, como los iconos del iPhone
   const app = (ic, col, nm, st, attr, pt) => `<button class="app" ${attr}><span class="ic" style="background:${col}">${ic}</span><span class="nm">${esc(nm)}</span>${st ? `<span class="st">${esc(st)}</span>` : ""}${pt ? `<span class="pt">${pt}</span>` : ""}</button>`;
