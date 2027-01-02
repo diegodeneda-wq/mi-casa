@@ -31,14 +31,11 @@ export function arrancarEnergia({ app, load, save, log, fetchT, evento }) {
     const letra = ["a", "b", "c"][c];
     const w = j[`em1:${c}`]?.act_power ?? (letra ? j["em:0"]?.[`${letra}_act_power`] : null) ?? j[`switch:${c}`]?.apower ?? j[`pm1:${c}`]?.apower;
     if (w == null) throw new Error("sin dato de potencia");
-    // pinza puesta al revés: si marca claramente negativo varias veces, se invierte sola y se recuerda
-    if (f.pinza !== false && (j[`em1:${c}`] || j["em:0"])) {
-      const wc = f.invertir ? -w : w;
-      if (wc < -30) f.neg = (f.neg || 0) + 1; else if (wc > 30) f.neg = 0;
-      if (f.neg >= 3) { f.invertir = !f.invertir; f.neg = 0; save("energia_cfg.json", cfg); log(`Energía: pinza ${f.ip} canal ${c} al revés, la invierto`); }
-    }
+    // pinzas: en Sansa no hay placas, todo es consumo. Antes se "daba la vuelta" a la pinza si marcaba negativo,
+    // pero la de la aerotermia cambiaba de signo una y otra vez (y su consumo se iba al "resto"): ahora se usa siempre el valor sin signo
+    if (f.pinza !== false && (j[`em1:${c}`] || j["em:0"])) { f.invertir = false; f.abs = true; }
     bruto[`${f.ip}:${c}`] = w;
-    return Math.max(0, f.invertir ? -w : w) / 1000;
+    return (f.abs ? Math.abs(w) : Math.max(0, f.invertir ? -w : w)) / 1000;
   }
   if (!cfg.fuentes.piscina) { cfg.fuentes.piscina = { ip: "192.168.68.54", canal: 0 }; save("energia_cfg.json", cfg); } // Shelly de las bombas (ya mide)
   // si el router le cambia la IP al Shelly, lo busca solo por la red (por su identificador) y se guarda la nueva
