@@ -565,7 +565,7 @@ async function refrescar() {
   try {
     const [e, ev] = await Promise.all([api("/api/estado"), api("/api/eventos?n=60")]);
     if (!P.ubic || !e.ubicaciones.some((u) => u.id === P.ubic)) P.ubic = e.ubicaciones[0]?.id;
-    P.disp = e.dispositivos.filter((d) => d.ubicacion === P.ubic); P.todos = ev; P.eventos = ev.filter((x) => x.ubic === P.ubic);
+    P.disp = e.dispositivos.filter((d) => d.ubicacion === P.ubic); P.carino = e.dispositivos.find((d) => d.remoto) || null; P.todos = ev; P.eventos = ev.filter((x) => x.ubic === P.ubic);
     pintar();
   } catch {}
 }
@@ -663,11 +663,11 @@ function pintar() {
 let ultimoT = 0, quieto = 0, arranque = 0, finDirecto = null, fotoT = null;
 const enDirecto = () => !!$("#cam iframe");
 // privacidad: la imagen tapa el directo y no se pide vídeo; si llaman al timbre se ve igualmente
-// qué se ve en el recuadro: "timbre", "porche" o "nada" (cada toque pasa al siguiente; si llaman, timbre)
+// qué se ve en el recuadro: "timbre", "porche", "carino" o "nada" (cada toque pasa al siguiente; si llaman, timbre)
 let MODO = "timbre", llamando = false;
 try { MODO = localStorage.getItem("mc_cam") || (localStorage.getItem("mc_priv") === "1" ? "nada" : "timbre"); } catch {}
 const PORCHE = () => P.disp.find((d) => d.marca === "reolink" && /porche/i.test(d.nombre)) || P.disp.find((d) => d.marca === "reolink");
-const CAM = () => (!llamando && MODO === "porche" && PORCHE()) || P.timbre;
+const CAM = () => (!llamando && ((MODO === "porche" && PORCHE()) || (MODO === "carino" && P.carino))) || P.timbre;
 let PRIV = false; const oculto = () => MODO === "nada" && !llamando;
 function pintaPriv() { $("#cam").classList.toggle("priv", oculto()); }
 function ponModo(m) {
@@ -677,12 +677,13 @@ function ponModo(m) {
   if (!oculto() && CAM()) { pausado = false; $("#sin").style.display = ""; $("#sin").textContent = "Cargando…"; directo(); }
 }
 let ultCambio = 0;
-function siguienteCam() { if (Date.now() - ultCambio < 600) return; ultCambio = Date.now(); ponModo(MODO === "timbre" ? (PORCHE() ? "porche" : "nada") : MODO === "porche" ? "nada" : "timbre"); }
+function siguienteCam() { if (Date.now() - ultCambio < 600) return; ultCambio = Date.now(); const orden = ["timbre", ...(PORCHE() ? ["porche"] : []), ...(P.carino ? ["carino"] : []), "nada"]; ponModo(orden[(orden.indexOf(MODO) + 1) % orden.length]); }
 const ponPriv = (v) => ponModo(v ? "nada" : "timbre");
 function forma(w, h) { if (w > 50 && h > 50) { const ar = `${w}/${h}`; if ($("#cam").style.getPropertyValue("--ar") !== ar) { $("#cam").style.setProperty("--ar", ar); try { localStorage.setItem("mc_ar", ar); } catch {} } } }
 try { const ar = localStorage.getItem("mc_ar"); if (ar) $("#cam").style.setProperty("--ar", ar); } catch {}
 function foto() {
   const C = CAM(); if (!C || enDirecto() || oculto()) return;
+  if (C.remoto) { $("#camNom").textContent = C.nombre; $("#sin").style.display = ""; $("#sin").textContent = "Cariño no da imagen ahora mismo"; return; }
   let img = $("#cam img.foto");
   if (!img) { img = document.createElement("img"); img.className = "foto"; img.alt = ""; img.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:contain"; $("#cam").appendChild(img);
     img.onload = () => { $("#sin").style.display = "none"; }; }
@@ -713,7 +714,7 @@ function directo(min = 0, suave = false) {
 }
 // foto del timbre debajo del vídeo mientras arranca
 function fotoDetras() {
-  const C = CAM(); if (!C) return;
+  const C = CAM(); if (!C || C.remoto) return;
   let img = $("#cam img.foto");
   if (!img) { img = document.createElement("img"); img.className = "foto"; img.alt = ""; img.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover"; $("#cam").prepend(img); }
   const n = new Image(); n.onload = () => { img.src = n.src; $("#sin").style.display = "none"; }; n.src = `/api/foto/${encodeURIComponent(C.id)}?t=${Date.now()}`;
@@ -752,7 +753,7 @@ setInterval(() => {
   if (v && v.videoWidth > 0) { $("#sin").style.display = "none"; forma(v.videoWidth, v.videoHeight); }
   if (t > ultimoT) { ultimoT = t; quieto = 0; return; }
   quieto += 10;
-  if ((ultimoT > 0 && quieto >= (llamando ? 10 : 20)) || (ultimoT === 0 && Date.now() - arranque > 60000)) { try { fetch("/api/diag", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ src: "panel", fase: ultimoT ? "congelado" : "no-arranca", fr: t }) }); } catch {} if (!puedeReintentar()) return; reintento();
+  if ((ultimoT > 0 && quieto >= (llamando ? 10 : 20)) || (ultimoT === 0 && Date.now() - arranque > 60000)) { try { fetch("/api/diag", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ src: CAM()?.remoto ? "panel-carino" : "panel", fase: ultimoT ? "congelado" : "no-arranca", fr: t }) }); } catch {} if (!puedeReintentar()) return; reintento();
     if (REINT.n >= 3 && !llamando && Date.now() > graciaHasta) { cortarDirecto(); return; } // tras 2 intentos fallidos: foto, y el de 30 s lo vuelve a probar más tarde
     if (SEGUIDO && !pausado) directo(0, true); else if (Date.now() > graciaHasta) cortarDirecto(); }
 }, 10000);

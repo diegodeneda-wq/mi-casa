@@ -371,6 +371,7 @@ async function rlPedirClave(d, query, body, ms = 8000) {
   catch (e) { const otro = pri === "https" ? "http" : "https"; const r = await rlPeticion(d, otro, query, body, ms); rlProto.set(d.id, otro); return r; }
 }
 async function reolinkFoto(d) {
+  if (d.remoto) throw new Error("Esta cámara solo da vídeo en directo");
   // si la cámara ya está en Home Assistant, la foto se pide allí (no se vuelve a entrar en la cámara: evita bloqueos)
   if (d.haCam && HA_TOKEN) {
     for (const base of haBase ? [haBase] : HA_BASES) {
@@ -390,7 +391,7 @@ async function reolinkMovimiento(d) {
 }
 const rlMov = new Map();
 async function reolinkVigilar() {
-  for (const d of dispositivos.filter((x) => x.marca === "reolink" && !x.haCam)) {
+  for (const d of dispositivos.filter((x) => x.marca === "reolink" && !x.haCam && !x.remoto)) {
     try {
       const m = await reolinkMovimiento(d), antes = rlMov.get(d.id);
       rlMov.set(d.id, { m, online: true, t: Date.now() });
@@ -408,6 +409,7 @@ let go2rtc = null;
 function go2rtcConfig() {
   const streams = {};
   for (const d of dispositivos.filter((x) => x.marca === "reolink")) {
+    if (d.remoto) { streams[d.id] = [`rtsp://127.0.0.1:${PUERTO_CARINO}/carino/sub`]; streams[d.id + "_hd"] = [`rtsp://127.0.0.1:${PUERTO_CARINO}/carino/main`]; continue; }
     const ch = String(Number(d.canal || 0) + 1).padStart(2, "0");
     const cred = `${encodeURIComponent(rlUser(d))}:${encodeURIComponent(rlPass(d))}`;
     streams[d.id] = [`rtsp://${cred}@${d.ip}:554/h264Preview_${ch}_sub`];
@@ -423,6 +425,21 @@ function go2rtcConfig() {
   if (!Object.keys(streams).length) y.push("  {}");
   fs.writeFileSync(file("go2rtc.yaml"), y.join("\n").replace("streams:\n  {}", "streams: {}") + "\n");
 }
+// TIMBRE DE CARIÑO: está en otra casa; lo trae el complemento aparte "Timbre de Cariño" (Neolink) a 127.0.0.1:8561.
+// Cuando ese complemento está en marcha se añade solo (una vez). Es tipo "camara" para no mezclarlo con el timbre de Sansa.
+const PUERTO_CARINO = 8561;
+const puertoAbierto = (port) => new Promise((ok) => { const c = net.connect({ host: "127.0.0.1", port, timeout: 2000 }); const fin = (v) => { c.destroy(); ok(v); }; c.on("connect", () => fin(true)); c.on("timeout", () => fin(false)); c.on("error", () => fin(false)); });
+async function carinoVigilar() {
+  const hay = await puertoAbierto(PUERTO_CARINO); let d = dispositivos.find((x) => x.remoto);
+  if (!d && hay && !secretos.carino_alta) {
+    const u = ubicaciones.find((x) => x.id === "carino" || /cari[ñn]o/i.test(x.nombre)); if (!u) return;
+    d = { id: "timbrecarino", nombre: "Timbre Cariño", tipo: "camara", marca: "reolink", remoto: true, ubicacion: u.id };
+    dispositivos.push(d); save("dispositivos.json", dispositivos); secretos.carino_alta = true; save("secretos.json", secretos);
+    log("Timbre de Cariño añadido"); go2rtcArrancar();
+  }
+  if (d) rlMov.set(d.id, { m: false, online: hay, t: Date.now() });
+}
+setTimeout(carinoVigilar, 15000); setInterval(carinoVigilar, 60000);
 let go2rtcInicio = 0;
 function go2rtcArrancar() {
   if (!fs.existsSync(GO2RTC_BIN)) return;
