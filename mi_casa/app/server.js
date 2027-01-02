@@ -731,7 +731,24 @@ async function reolinkSeguir() {
   } catch (er) { log("Reolink seguir:", er.message); }
   finally { reolinkSiguiendo = false; }
 }
-setTimeout(reolinkSeguir, 60000); setInterval(reolinkSeguir, 5 * 60000);
+// lo mismo para la dirección que usa Mi Casa para el vídeo (go2rtc): se apunta la MAC de cada cámara
+// y, si deja de contestar en su IP, se busca por la MAC y se corrige sola
+const REOLINK_MAC = { "98460f5b26": "44:0f:b4:77:a8:9c" }; // porche (visto en la app de Reolink)
+async function reolinkSeguirMiCasa() {
+  for (const d of dispositivos.filter((x) => x.marca === "reolink" && x.ip)) {
+    if (!d.mac && REOLINK_MAC[d.id]) { d.mac = REOLINK_MAC[d.id]; save("dispositivos.json", dispositivos); }
+    if (await abierto443(d.ip)) { if (!d.mac) { const m = tablaArp().find((a) => a.ip === d.ip)?.mac; if (m && m !== "00:00:00:00:00:00") { d.mac = m; save("dispositivos.json", dispositivos); } } continue; }
+    if (!d.mac) continue;
+    let ip = tablaArp().find((a) => a.mac === d.mac && a.ip !== d.ip)?.ip;
+    if (!ip || !(await abierto443(ip))) {
+      ip = null; const ips = [68, 69, 70, 71].flatMap((k) => Array.from({ length: 254 }, (_, i) => `192.168.${k}.${i + 1}`));
+      for (let i = 0; i < ips.length && !ip; i += 128) { await Promise.all(ips.slice(i, i + 128).map(abierto443)); ip = tablaArp().find((a) => a.mac === d.mac && a.ip !== d.ip)?.ip; }
+    }
+    if (ip) { log(`Reolink ${d.nombre}: cambió de IP ${d.ip} → ${ip}`); d.ip = ip; save("dispositivos.json", dispositivos); go2rtcArrancar(); }
+    else log(`Reolink ${d.nombre}: no contesta y no la encuentro en la red`);
+  }
+}
+setTimeout(() => reolinkSeguir().then(reolinkSeguirMiCasa), 20000); setInterval(() => reolinkSeguir().then(reolinkSeguirMiCasa), 5 * 60000);
 async function shellyApuntarMac(d) {
   if (d.mac) return;
   try { const j = await getJson(`http://${d.ip}/shelly`, {}, 3000); if (j.mac) { d.mac = String(j.mac).toLowerCase(); save("dispositivos.json", dispositivos); } } catch {}
