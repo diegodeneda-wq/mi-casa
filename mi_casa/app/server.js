@@ -7,6 +7,7 @@ import https from "node:https";
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import net from "node:net";
 import { spawn, execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { interpretar, hecho, esSi } from "./voz.js";
@@ -688,6 +689,49 @@ const shellyFallos = {}, shellyBuscando = new Set();
   }
   if (c) { save("dispositivos.json", dispositivos); log("Shelly: IPs del portal y las bombas actualizadas"); }
 })();
+/* ---------------- CÁMARAS REOLINK EN HOME ASSISTANT: seguirlas si cambian de IP ----------------
+   Si el router les da otra dirección (pasa tras un corte de luz), Home Assistant se queda buscándolas en la vieja.
+   Cada 5 min: si una integración Reolink no carga, se barre la red (puerto 443), se busca su MAC en la tabla ARP
+   y se le pone la IP nueva a Home Assistant (reconfigurar solo la IP: usuario y clave se quedan los que tiene). */
+// una llamada suelta por el websocket de Home Assistant (para lo que no tiene API REST, como el registro de dispositivos)
+function haWsLlamar(msg) {
+  return new Promise((ok, mal) => {
+    if (typeof WebSocket === "undefined") return mal(new Error("sin WebSocket"));
+    const ws = new WebSocket((haBase || HA_BASES[0]).replace(/^http/, "ws").replace(/\/api$/, "/websocket"));
+    const t = setTimeout(() => { try { ws.close(); } catch {} mal(new Error("tiempo agotado")); }, 15000);
+    ws.onmessage = (ev) => { const j = JSON.parse(ev.data);
+      if (j.type === "auth_required") ws.send(JSON.stringify({ type: "auth", access_token: HA_TOKEN }));
+      else if (j.type === "auth_ok") ws.send(JSON.stringify({ id: 1, ...msg }));
+      else if (j.type === "result") { clearTimeout(t); try { ws.close(); } catch {} j.success ? ok(j.result) : mal(new Error(j.error?.message || "error")); } };
+    ws.onerror = () => { clearTimeout(t); mal(new Error("sin conexión")); };
+  });
+}
+let reolinkSiguiendo = false;
+const abierto443 = (ip) => new Promise((ok) => { const s = net.connect({ host: ip, port: 443, timeout: 700 }); const fin = (v) => { s.destroy(); ok(v); }; s.on("connect", () => fin(true)); s.on("timeout", () => fin(false)); s.on("error", () => fin(false)); });
+function tablaArp() { try { return fs.readFileSync("/proc/net/arp", "utf8").split("\n").slice(1).map((l) => l.trim().split(/\s+/)).filter((c) => c.length > 3).map((c) => ({ ip: c[0], mac: c[3].toLowerCase() })); } catch { return []; } }
+async function reolinkSeguir() {
+  if (reolinkSiguiendo || !HA_TOKEN) return; reolinkSiguiendo = true;
+  try {
+    const ents = (await ha("/config/config_entries/entry")).filter((e) => e.domain === "reolink" && e.state === "setup_retry");
+    if (!ents.length) return;
+    const devs = await haWsLlamar({ type: "config/device_registry/list" });
+    for (const e of ents) {
+      const mac = devs.filter((d) => d.config_entries?.includes(e.entry_id)).flatMap((d) => d.connections || []).find((c) => c[0] === "mac")?.[1]?.toLowerCase();
+      if (!mac) { log(`Reolink ${e.title}: no sé su MAC, no la puedo seguir`); continue; }
+      let ip = tablaArp().find((a) => a.mac === mac)?.ip;
+      if (!ip) { // barrido de la red para que la cámara aparezca en la tabla ARP
+        const ips = [68, 69, 70, 71].flatMap((k) => Array.from({ length: 254 }, (_, i) => `192.168.${k}.${i + 1}`));
+        for (let i = 0; i < ips.length && !ip; i += 128) { await Promise.all(ips.slice(i, i + 128).map(abierto443)); ip = tablaArp().find((a) => a.mac === mac)?.ip; }
+      }
+      if (!ip) { log(`Reolink ${e.title}: no la encuentro en la red (¿sin corriente o sin wifi?)`); continue; }
+      const f = await ha("/config/config_entries/flow", { handler: "reolink", entry_id: e.entry_id, source: "reconfigure", show_advanced_options: false });
+      const r = await ha(`/config/config_entries/flow/${f.flow_id}`, { host: ip });
+      log(`Reolink ${e.title}: estaba en otra IP, ahora en ${ip} → ${r.reason || r.type}`);
+    }
+  } catch (er) { log("Reolink seguir:", er.message); }
+  finally { reolinkSiguiendo = false; }
+}
+setTimeout(reolinkSeguir, 60000); setInterval(reolinkSeguir, 5 * 60000);
 async function shellyApuntarMac(d) {
   if (d.mac) return;
   try { const j = await getJson(`http://${d.ip}/shelly`, {}, 3000); if (j.mac) { d.mac = String(j.mac).toLowerCase(); save("dispositivos.json", dispositivos); } } catch {}
